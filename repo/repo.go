@@ -645,6 +645,11 @@ type VerifyOptions struct {
 	// Config checks that sesam.yml does not declare a change that already
 	// arrived committed (see docs/src/design.md, "Invalid modified config").
 	Config bool
+
+	// SignKey unlocks the caller's own sign key and checks it against the
+	// audit log. Off in hooks: it costs a decryption (a touch or KMS request
+	// for plugin identities).
+	SignKey bool
 }
 
 // VerifyReport carries the per-check outcome from Verify.
@@ -652,6 +657,7 @@ type VerifyReport struct {
 	Success      bool                  `json:"success"`
 	Integrity    *core.IntegrityReport `json:"integrity,omitempty"`
 	HistoryError error                 `json:"history_error,omitempty"`
+	SignKeyError error                 `json:"sign_key_error,omitempty"`
 	// HistoryStoppedAt is the commit the history check could not read past.
 	HistoryStoppedAt string                 `json:"history_stopped_at,omitempty"`
 	KeySources       *core.KeySourceReport  `json:"key_sources,omitempty"`
@@ -674,6 +680,10 @@ func (rep *VerifyReport) OK() bool {
 	}
 
 	if rep.HistoryError != nil {
+		return false
+	}
+
+	if rep.SignKeyError != nil {
 		return false
 	}
 
