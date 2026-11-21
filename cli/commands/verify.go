@@ -252,6 +252,20 @@ func printReport(opts repo.VerifyOptions, report *repo.VerifyReport) {
 // HandleVerify verifies repository audit and crypt state.
 func HandleVerify(ctx context.Context, cmd *cli.Command, r *repo.Repo) error {
 	opts := verifyOpts(cmd)
+	if !r.HasGit() {
+		if cmd.Bool("history") {
+			return fmt.Errorf("--history: %w", repo.ErrNoGit)
+		} else if opts.History {
+			opts.History, opts.HistoryWorktree = false, false
+			slog.Info("History: skipped (no git)")
+		}
+
+		// --all includes Config, which compares against HEAD.
+		if opts.Config && !cmd.Bool("config") {
+			opts.Config = false
+			slog.Info("Config: skipped (no git)")
+		}
+	}
 	report, err := r.Verify(ctx, opts)
 	if err != nil {
 		return err
