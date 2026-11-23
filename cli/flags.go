@@ -35,9 +35,7 @@ var flagSeal = &cli.BoolFlag{
 	Usage:   "Seal every secret from its plaintext as it is, stale and diverged ones included",
 }
 
-// userFlag builds the --user flag. Required-ness and help text differ per
-// command (init guesses from git, kill needs it), so it is parametrized rather
-// than a single shared variable.
+// userFlag builds init's --user flag.
 func userFlag(required bool, usage string) cli.Flag {
 	return &cli.StringFlag{
 		Name:     flagUser,
@@ -284,7 +282,6 @@ var flagsEdit = []cli.Flag{
 
 // flagsTell contains controls for adding or updating users.
 var flagsTell = []cli.Flag{
-	userFlag(false, "User name to add or update"),
 	recipientsFlag(false),
 	groupFlag("Group assignment (repeatable)"),
 	groupAddFlag("Add to the user's existing groups instead of replacing them"),
@@ -294,7 +291,6 @@ var flagsTell = []cli.Flag{
 
 // flagsKill contains controls for removing users.
 var flagsKill = []cli.Flag{
-	userFlag(true, "User name to remove"),
 	flagNoSeal,
 	flagSeal,
 }
@@ -307,23 +303,7 @@ var flagsListUsers = []cli.Flag{flagJSON}
 
 var flagsRenameUser = []cli.Flag{}
 
-var flagsUserChangeGroups = []cli.Flag{
-	userFlag(true, "Which user should be changed"),
-	groupFlag("Group assignment for the user (repeatable) - 'admin' is implicit"),
-	groupAddFlag("Add to the user's existing groups instead of replacing them"),
-	flagNoSeal,
-	flagSeal,
-}
-
-var flagsUserAddRecipient = []cli.Flag{
-	userFlag(true, "Which user receives the new recipient"),
-	recipientsFlag(true),
-	flagNoSeal,
-	flagSeal,
-}
-
 var flagsUserRemoveRecipient = []cli.Flag{
-	userFlag(true, "Which user loses the specified recipient"),
 	recipientsFlag(true),
 	flagNoSeal,
 	flagSeal,
@@ -335,7 +315,6 @@ var flagsUserRemoveRecipient = []cli.Flag{
 }
 
 var flagsUserRegenerateSignKey = []cli.Flag{
-	userFlag(true, "Which user gets a new signing key"),
 	flagNoSeal,
 	flagSeal,
 }

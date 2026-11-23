@@ -5,13 +5,13 @@
 
 sesam-repo
 
-exec sesam tell --user bob --recipient $BOB_PUBKEY --group dev
+exec sesam tell bob --recipient $BOB_PUBKEY --group dev
 exec git add -A
 exec git commit -m 'add bob'
 
 # OURS: an unrelated change, so the audit-log driver runs at all.
 exec git checkout -b ours
-exec sesam user change-groups --user bob --group-add ops
+exec sesam tell bob --group-add ops
 exec git add -A
 exec git commit -m 'ours: bob += ops'
 

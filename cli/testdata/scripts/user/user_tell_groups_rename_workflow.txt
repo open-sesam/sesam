@@ -1,4 +1,4 @@
-# Verify `sesam user change-groups` and `sesam user rename` write the right
+# Verify `sesam tell` group changes and `sesam user rename` write the right
 # audit entries and update the verified state, and that the log stays valid.
 
 exec git init
@@ -10,12 +10,12 @@ exec git add -A
 exec git commit -m 'init sesam'
 
 # Add bob as a dev.
-exec sesam tell --user bob --recipient $BOB_PUBKEY --group dev
+exec sesam tell bob --recipient $BOB_PUBKEY --group dev
 exec sesam user list
 stdout 'bob'
 
 # Change bob's groups: dev -> dev, ops.
-exec sesam user change-groups --user bob --group dev --group ops
+exec sesam tell bob --group dev --group ops
 exec sesam show .sesam/audit/log.jsonl
 stdout '"user.change_groups"'
 exec sesam log

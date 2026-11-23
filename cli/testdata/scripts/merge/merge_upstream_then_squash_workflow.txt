@@ -14,7 +14,7 @@ exec git branch develop
 
 # feature: own entry.
 exec git checkout -b feature
-exec sesam tell --user bob --recipient $BOB_PUBKEY --group dev
+exec sesam tell bob --recipient $BOB_PUBKEY --group dev
 exec git add -A
 exec git commit -m 'feature: tell bob'
 
@@ -34,7 +34,7 @@ stderr 'Audit log history: ok'
 
 # develop moves on again; second update.
 exec git checkout develop
-exec sesam tell --user carol --recipient $CAROL_PUBKEY --group dev
+exec sesam tell carol --recipient $CAROL_PUBKEY --group dev
 exec git add -A
 exec git commit -m 'develop: tell carol'
 

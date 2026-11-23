@@ -5,21 +5,21 @@
 sesam-repo
 
 # bob has two recipient keys; carol's key can decrypt the log via bob.
-exec sesam tell --user bob --recipient $BOB_PUBKEY --recipient $CAROL_PUBKEY --group dev
+exec sesam tell bob --recipient $BOB_PUBKEY --recipient $CAROL_PUBKEY --group dev
 exec git add -A
 exec git commit -m 'add bob with two keys'
 exec sesam --identity $CAROL_KEY show .sesam/audit/log.jsonl
 
 # OURS revokes carol's key.
 exec git checkout -b ours
-exec sesam user remove-recipient --user bob --recipient $CAROL_PUBKEY
+exec sesam user remove-recipient bob --recipient $CAROL_PUBKEY
 exec git add -A
 exec git commit -m 'ours: revoke carol key'
 
 # THEIRS revokes then re-adds carol's key (net: still present on theirs).
 exec git checkout -b theirs ours~1
-exec sesam user remove-recipient --user bob --recipient $CAROL_PUBKEY
-exec sesam user add-recipient --user bob --recipient $CAROL_PUBKEY
+exec sesam user remove-recipient bob --recipient $CAROL_PUBKEY
+exec sesam tell bob --recipient $CAROL_PUBKEY
 exec git add -A
 exec git commit -m 'theirs: churn carol key'
 

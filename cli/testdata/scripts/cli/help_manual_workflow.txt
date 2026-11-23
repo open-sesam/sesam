@@ -46,7 +46,8 @@ stdout '\.SH GIT INTEGRATION'
 # Subcommands are spelled out in full: roff has no third heading level, so
 # "pre-commit" alone would read as a top-level command.
 stdout '\.SS hook pre-commit'
-stdout '\.SS user add-recipient, ar'
+stdout '\.SS user remove-recipient, rr'
+! stdout '\.SS user add-recipient'
 
 # Environment variables of a flag are part of the generated CLI reference.
 exec sesam docgen cli

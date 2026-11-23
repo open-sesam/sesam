@@ -15,7 +15,7 @@ exec git add -A
 exec git commit -m 'init sesam'
 
 exec sesam add secret.txt --group dev
-exec sesam tell --user bob --recipient $BOB_PUBKEY --group dev
+exec sesam tell bob --recipient $BOB_PUBKEY --group dev
 
 exec sesam ls --json
 stdout '"revealed_path"'

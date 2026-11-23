@@ -8,7 +8,7 @@ exec sesam add s --group dev
 exec git add -A
 exec git commit -m 'add s'
 
-exec sesam tell --user bob --recipient $BOB_PUBKEY --group dev
+exec sesam tell bob --recipient $BOB_PUBKEY --group dev
 exec git add -A
 exec git commit -m 'tell bob'
 

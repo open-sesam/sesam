@@ -15,10 +15,10 @@ exec sesam verify --key-reuse
 stderr 'Key re-use: ok'
 
 # Add bob with his key.
-exec sesam tell --user bob --recipient $BOB_PUBKEY --group dev
+exec sesam tell bob --recipient $BOB_PUBKEY --group dev
 
 # Giving carol a key already registered to bob is rejected at add time.
-! exec sesam tell --user carol --recipient $BOB_PUBKEY --group dev
+! exec sesam tell carol --recipient $BOB_PUBKEY --group dev
 stderr 'user bob already has recipient'
 
 # So the repo stays clean under the key-reuse check.

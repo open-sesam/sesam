@@ -18,7 +18,7 @@ exec git add -A
 exec git commit -m 'topic: change s'
 
 exec git checkout master
-exec sesam tell --user bob --recipient $BOB_PUBKEY --group dev
+exec sesam tell bob --recipient $BOB_PUBKEY --group dev
 exec git add -A
 exec git commit -m 'ours: add bob'
 

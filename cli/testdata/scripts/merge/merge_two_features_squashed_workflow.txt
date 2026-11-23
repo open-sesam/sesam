@@ -13,12 +13,12 @@ exec git branch f1
 exec git branch f2
 
 exec git checkout f1
-exec sesam tell --user bob --recipient $BOB_PUBKEY --group dev
+exec sesam tell bob --recipient $BOB_PUBKEY --group dev
 exec git add -A
 exec git commit -m 'f1: tell bob'
 
 exec git checkout f2
-exec sesam tell --user carol --recipient $CAROL_PUBKEY --group dev
+exec sesam tell carol --recipient $CAROL_PUBKEY --group dev
 exec git add -A
 exec git commit -m 'f2: tell carol'
 

@@ -13,7 +13,7 @@ exec git commit -m 'init sesam'
 # Tell: add 'yubi' as a dev with the mock plugin's recipient. ParseRecipient
 # must dispatch the `age1sesamtest1…` HRP to the plugin client, and the
 # reseal at the end of tell calls Wrap through the plugin.
-exec sesam tell --user yubi --recipient $PLUGIN_PUBKEY --group dev
+exec sesam tell yubi --recipient $PLUGIN_PUBKEY --group dev
 
 # Audit log now records the plugin recipient verbatim.
 exec sesam show .sesam/audit/log.jsonl
@@ -27,5 +27,5 @@ stdout '"user.tell"'
 stdout '"yubi"'
 
 # Kill 'yubi': rotates the audit key so the plugin identity loses access.
-exec sesam kill --user yubi
+exec sesam kill yubi
 ! exec sesam --identity $PLUGIN_KEY show .sesam/audit/log.jsonl

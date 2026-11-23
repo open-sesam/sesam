@@ -452,7 +452,7 @@ Plan and execute secret rotation
 \fB--help, -h\fP: show help
 
 .SS tell
-Add a person to a group and re-encrypt files
+Add or update a user and re-encrypt files
 
 .PP
 \fB--group, -g\fP="": Group assignment (repeatable)
@@ -472,11 +472,8 @@ Add a person to a group and re-encrypt files
 .PP
 \fB--seal-all, --all\fP: Seal every secret from its plaintext as it is, stale and diverged ones included
 
-.PP
-\fB--user, -u\fP="": User name to add or update
-
 .SS kill
-Remove a person from the sesam repo entirely
+Remove a user from the sesam repo entirely
 
 .PP
 \fB--help, -h\fP: show help
@@ -486,9 +483,6 @@ Remove a person from the sesam repo entirely
 
 .PP
 \fB--seal-all, --all\fP: Seal every secret from its plaintext as it is, stale and diverged ones included
-
-.PP
-\fB--user, -u\fP="": User name to remove
 
 .SS user, u
 User management commands
@@ -497,52 +491,13 @@ User management commands
 \fB--help, -h\fP: show help
 
 .SS user list, ls
-List persons, groups, and access
+List users, groups, and access
 
 .PP
 \fB--help, -h\fP: show help
 
 .PP
 \fB--json\fP: Print output as JSON
-
-.SS user change-groups
-Change the groups a user is in
-
-.PP
-\fB--group, -g\fP="": Group assignment for the user (repeatable) - 'admin' is implicit
-
-.PP
-\fB--group-add, -G\fP="": Add to the user's existing groups instead of replacing them
-
-.PP
-\fB--help, -h\fP: show help
-
-.PP
-\fB--no-seal\fP: Do not run 'sesam seal' afterwards - useful when batching
-
-.PP
-\fB--seal-all, --all\fP: Seal every secret from its plaintext as it is, stale and diverged ones included
-
-.PP
-\fB--user, -u\fP="": Which user should be changed
-
-.SS user add-recipient, ar
-Add a recipient to an existing user
-
-.PP
-\fB--help, -h\fP: show help
-
-.PP
-\fB--no-seal\fP: Do not run 'sesam seal' afterwards - useful when batching
-
-.PP
-\fB--recipient\fP="": Recipient key spec (e.g. github:alice) - can be given several times
-
-.PP
-\fB--seal-all, --all\fP: Seal every secret from its plaintext as it is, stale and diverged ones included
-
-.PP
-\fB--user, -u\fP="": Which user receives the new recipient
 
 .SS user remove-recipient, rr
 Remove a recipient from an existing user (may not be the last one)
@@ -562,9 +517,6 @@ Remove a recipient from an existing user (may not be the last one)
 .PP
 \fB--seal-all, --all\fP: Seal every secret from its plaintext as it is, stale and diverged ones included
 
-.PP
-\fB--user, -u\fP="": Which user loses the specified recipient
-
 .SS user regen-sign-key, rsk
 Regenerate the signing key of a specific user
 
@@ -576,9 +528,6 @@ Regenerate the signing key of a specific user
 
 .PP
 \fB--seal-all, --all\fP: Seal every secret from its plaintext as it is, stale and diverged ones included
-
-.PP
-\fB--user, -u\fP="": Which user gets a new signing key
 
 .SS user rename
 Give a user a different name
@@ -1453,8 +1402,8 @@ You can have the same effect without editing configs:
 
 .EX
 # Add users like above:
-sesam tell --user alice --recipient "github:alice"
-sesam tell --user peter --recipient "file://keys/peter.txt"
+sesam tell alice --recipient "github:alice" --group deployment
+sesam tell peter --recipient "file://keys/peter.txt" --group deployment
 # --group  can be given several times:
 sesam add some_password.txt --group deploy --group ops
 .EE
@@ -1462,17 +1411,17 @@ sesam add some_password.txt --group deploy --group ops
 .PP
 \fBsesam tell\fR also works on a user that already exists: it changes their groups
 (\fB--group\fR replaces the set, \fB--group-add\fR/\fB-G\fR adds to it) and adds any
-\fB--recipient\fR you pass. For an existing user both are optional, but you have to
-give at least one. Creating a brand-new user requires a \fB--recipient\fR; groups
-are optional there too.
+\fB--recipient\fR you pass. For an existing user groups and recipients are optional;
+passing neither is a no-op. Creating a brand-new user requires a \fB--recipient\fR
+and at least one group.
 
 .EX
 # alice already exists: set her groups to just "ops"
-sesam tell --user alice --group ops
+sesam tell alice --group ops
 # ...and additionally put her in "deploy" without dropping "ops"
-sesam tell --user alice --group-add deploy
+sesam tell alice --group-add deploy
 # register a second device key for her without touching her groups
-sesam tell --user alice --recipient "file://keys/alice-laptop.txt"
+sesam tell alice --recipient "file://keys/alice-laptop.txt"
 .EE
 
 .PP
@@ -1483,7 +1432,7 @@ If you want to work in batches then add \fB--no-seal\fR and seal explicitly once
 Removing users is also something only admins can do:
 
 .EX
-sesam kill --user alice
+sesam kill alice
 .EE
 
 .PP
@@ -1511,36 +1460,16 @@ sesam user list
 .EE
 
 .EX
-# Change the groups a user is in
-sesam user change-groups --user alice --group a --group b
-
-# Append, instead of overwriting:
-sesam user change-groups --user alice --group-add c
-
-# Can be also done by tell for existing users:
-sesam tell --user alice --group a --group b
-
-.EE
-
-.EX
-# Add one or more recipients to an existing user
-sesam user add-recipient --user alice --recipient "..." --recipient "..."
-
-# Can be also done by tell for existing users:
-sesam tell --user alice --recipient "..."
-.EE
-
-.EX
 # Remove one or more recipients from an existing user.
-sesam user remove-recipient --user alice --recipient "..."
+sesam user remove-recipient alice --recipient "..."
 
 # Alternatively, invert it and delete all but the specified:
-sesam user remove-recipient --user alice --all-except --recipient "..."
+sesam user remove-recipient alice --all-except --recipient "..."
 .EE
 
 .EX
 # Regenerate the signing key of a user (seldomly useful)
-sesam user regen-sign-key --user alice
+sesam user regen-sign-key alice
 .EE
 
 .EX

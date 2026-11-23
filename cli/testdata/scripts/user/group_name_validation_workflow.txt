@@ -11,9 +11,9 @@ exec git add -A
 exec git commit -m 'init sesam'
 
 # Telling a user into a group git would never accept as a name.
-! exec sesam tell --user bob --recipient $BOB_PUBKEY --group 'dev ops'
+! exec sesam tell bob --recipient $BOB_PUBKEY --group 'dev ops'
 stderr 'group name'
-! exec sesam tell --user bob --recipient $BOB_PUBKEY --group 'dev/ops'
+! exec sesam tell bob --recipient $BOB_PUBKEY --group 'dev/ops'
 stderr 'group name'
 
 # The refused tell left nothing behind - the stage rolled its fork back.
@@ -29,7 +29,7 @@ exec sesam ls
 ! stdout 'db\.env'
 
 # A name that follows the rules still works, for both.
-exec sesam tell --user bob --recipient $BOB_PUBKEY --group dev-ops
+exec sesam tell bob --recipient $BOB_PUBKEY --group dev-ops
 exec sesam add db.env --group dev-ops
 exec sesam ls
 stdout 'db\.env'

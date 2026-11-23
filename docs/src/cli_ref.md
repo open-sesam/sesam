@@ -308,7 +308,7 @@ Plan and execute secret rotation
 
 ## tell
 
-Add a person to a group and re-encrypt files
+Add or update a user and re-encrypt files
 
 **--group, -g**="": Group assignment (repeatable)
 
@@ -322,19 +322,15 @@ Add a person to a group and re-encrypt files
 
 **--seal-all, --all**: Seal every secret from its plaintext as it is, stale and diverged ones included
 
-**--user, -u**="": User name to add or update
-
 ## kill
 
-Remove a person from the sesam repo entirely
+Remove a user from the sesam repo entirely
 
 **--help, -h**: show help
 
 **--no-seal**: Do not run 'sesam seal' afterwards - useful when batching
 
 **--seal-all, --all**: Seal every secret from its plaintext as it is, stale and diverged ones included
-
-**--user, -u**="": User name to remove
 
 ## user, u
 
@@ -344,41 +340,11 @@ User management commands
 
 ### list, ls
 
-List persons, groups, and access
+List users, groups, and access
 
 **--help, -h**: show help
 
 **--json**: Print output as JSON
-
-### change-groups
-
-Change the groups a user is in
-
-**--group, -g**="": Group assignment for the user (repeatable) - 'admin' is implicit
-
-**--group-add, -G**="": Add to the user's existing groups instead of replacing them
-
-**--help, -h**: show help
-
-**--no-seal**: Do not run 'sesam seal' afterwards - useful when batching
-
-**--seal-all, --all**: Seal every secret from its plaintext as it is, stale and diverged ones included
-
-**--user, -u**="": Which user should be changed
-
-### add-recipient, ar
-
-Add a recipient to an existing user
-
-**--help, -h**: show help
-
-**--no-seal**: Do not run 'sesam seal' afterwards - useful when batching
-
-**--recipient**="": Recipient key spec (e.g. github:alice) - can be given several times
-
-**--seal-all, --all**: Seal every secret from its plaintext as it is, stale and diverged ones included
-
-**--user, -u**="": Which user receives the new recipient
 
 ### remove-recipient, rr
 
@@ -394,8 +360,6 @@ Remove a recipient from an existing user (may not be the last one)
 
 **--seal-all, --all**: Seal every secret from its plaintext as it is, stale and diverged ones included
 
-**--user, -u**="": Which user loses the specified recipient
-
 ### regen-sign-key, rsk
 
 Regenerate the signing key of a specific user
@@ -405,8 +369,6 @@ Regenerate the signing key of a specific user
 **--no-seal**: Do not run 'sesam seal' afterwards - useful when batching
 
 **--seal-all, --all**: Seal every secret from its plaintext as it is, stale and diverged ones included
-
-**--user, -u**="": Which user gets a new signing key
 
 ### rename
 

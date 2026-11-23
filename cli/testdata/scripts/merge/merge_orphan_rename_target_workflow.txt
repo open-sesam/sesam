@@ -4,21 +4,21 @@
 
 sesam-repo
 
-exec sesam tell --user alice --recipient $BOB_PUBKEY --group dev
+exec sesam tell alice --recipient $BOB_PUBKEY --group dev
 exec git add -A
 exec git commit -m 'add alice'
 
 # OURS: alice is killed and an unrelated user that happens to be called bob joins.
 exec git checkout -b ours
-exec sesam kill --user alice
-exec sesam tell --user bob --recipient $CAROL_PUBKEY --group dev
+exec sesam kill alice
+exec sesam tell bob --recipient $CAROL_PUBKEY --group dev
 exec git add -A
 exec git commit -m 'ours: alice out, unrelated bob in'
 
 # THEIRS: alice is renamed to bob and made an admin.
 exec git checkout -b theirs ours~1
 exec sesam user rename alice bob
-exec sesam user change-groups --user bob --group-add admin
+exec sesam tell bob --group-add admin
 exec git add -A
 exec git commit -m 'theirs: alice -> bob, bob += admin'
 

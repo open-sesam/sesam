@@ -13,7 +13,7 @@ exec git commit -m 'add db'
 
 # OURS: add bob - a distinctive audit entry that must survive any merge.
 exec git checkout -b ours
-exec sesam tell --user bob --recipient $BOB_PUBKEY --group dev
+exec sesam tell bob --recipient $BOB_PUBKEY --group dev
 exec git add -A
 exec git commit -m 'ours: tell bob'
 
