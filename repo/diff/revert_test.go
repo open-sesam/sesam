@@ -49,11 +49,14 @@ func TestRevertDescribesVerifiedState(t *testing.T) {
 		},
 		[]core.SecretAccess{
 			{RevealedPath: "README.md", AccessGroups: []string{"admin"}},
-			{RevealedPath: "db.env", AccessGroups: []string{"admin", "dev"}},
+			{RevealedPath: "db.env", AccessGroups: []string{"admin", "dev"}, Mode: 0o640},
 		},
 	)
 
-	cfg := loadTestConfig(t, "users:\n"+
+	// The defaults change the mode of db.env and the one new.env is added with.
+	cfg := loadTestConfig(t, "defaults:\n"+
+		"  mode: 0644\n"+
+		"users:\n"+
 		"  - name: admin\n"+
 		"    key:\n"+
 		"      - "+newKey.String()+"\n"+
@@ -85,6 +88,7 @@ func TestRevertDescribesVerifiedState(t *testing.T) {
 		core.OpUserChangeGroups,   // carol: dev, ops -> ops
 		core.OpSecretAdd,          // new.env
 		core.OpSecretChangeAccess, // db.env: dev -> ops
+		core.OpSecretChangeMode,   // db.env: 0640 -> 0644
 		core.OpSecretRemove,       // README.md
 		core.OpUserRmRecipients,   // admin's recorded key
 		core.OpUserKill,           // bob
@@ -165,6 +169,16 @@ func TestRevertChange(t *testing.T) {
 			name:     "secret removal is undone by declaring it as recorded",
 			change:   Change{Op: core.OpSecretRemove, Path: "db.env"},
 			contains: []string{"db.env"},
+		},
+		{
+			name:     "mode change is undone by restoring the old mode",
+			change:   Change{Op: core.OpSecretChangeMode, Path: "db.env", Mode: 0, OldMode: 0o644},
+			contains: []string{"mode: 0644"},
+		},
+		{
+			name:        "mode change back to the default drops the key",
+			change:      Change{Op: core.OpSecretChangeMode, Path: "db.env", Mode: 0o644, OldMode: 0},
+			notContains: []string{"mode"},
 		},
 	}
 

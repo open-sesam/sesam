@@ -344,7 +344,7 @@ func Init(ctx context.Context, sesamDir string, idPaths []string, opts RepoInitO
 		return nil, err
 	}
 
-	if _, err := r.secret.SecretAdd("README.md", []string{"admin"}, false); err != nil {
+	if _, err := r.secret.SecretAdd("README.md", []string{"admin"}, 0, false); err != nil {
 		return nil, fmt.Errorf("failed to bootstrap readme secret: %w", err)
 	}
 

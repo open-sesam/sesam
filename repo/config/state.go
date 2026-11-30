@@ -75,6 +75,11 @@ func (c *Config) State() (*State, error) {
 		return nil, err
 	}
 
+	defaultMode, err := c.DefaultMode()
+	if err != nil {
+		return nil, err
+	}
+
 	entries, err := c.secretEntries()
 	if err != nil {
 		return nil, err
@@ -144,12 +149,18 @@ func (c *Config) State() (*State, error) {
 		}
 		seenSecrets[path] = true
 
+		mode := defaultMode
+		if e.secret.Mode != 0 {
+			mode = core.SecretMode(e.secret.Mode).Canonical()
+		}
+
 		state.Secrets = append(state.Secrets, core.SecretAccess{
 			RevealedPath: path,
 			// Normalized the way the audit log records it: "admin" is
 			// implicit in the file and explicit here, so the declared and
 			// the verified access list compare as they are.
 			AccessGroups: util.WithAdmin(e.secret.Access),
+			Mode:         mode,
 		})
 	}
 

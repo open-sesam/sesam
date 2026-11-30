@@ -1,0 +1,53 @@
+package config
+
+import (
+	"fmt"
+
+	"github.com/goccy/go-yaml/ast"
+	"opensesam.org/sesam/core"
+)
+
+// Mode is a file mode as written in sesam.yml: octal with a leading zero
+// (0644 or 0o644), quoted or not. The zero value means "not declared".
+//
+// It is decoded from the raw token rather than the parsed number: YAML 1.1
+// reads 0755 as octal but 755 as decimal 755, which would be a nonsense mode
+// accepted without a word.
+type Mode core.SecretMode
+
+// UnmarshalYAML implements yaml.NodeUnmarshaler.
+func (m *Mode) UnmarshalYAML(node ast.Node) error {
+	var raw string
+	switch n := node.(type) {
+	case *ast.IntegerNode:
+		raw = n.GetToken().Value
+	case *ast.StringNode:
+		raw = n.Value
+	default:
+		return fmt.Errorf("mode must be an octal number like 0644, got %s", node.Type())
+	}
+
+	parsed, err := core.ParseSecretMode(raw)
+	if err != nil {
+		return err
+	}
+
+	*m = Mode(parsed)
+	return nil
+}
+
+// MarshalYAML implements yaml.BytesMarshaler, writing the mode as an
+// unquoted octal literal (0644).
+func (m Mode) MarshalYAML() ([]byte, error) {
+	return []byte(core.SecretMode(m).String()), nil
+}
+
+// MarshalJSON writes the mode as an octal string, as the audit log does.
+func (m Mode) MarshalJSON() ([]byte, error) {
+	return core.SecretMode(m).MarshalJSON()
+}
+
+// UnmarshalJSON reads an octal string as written by MarshalJSON.
+func (m *Mode) UnmarshalJSON(data []byte) error {
+	return (*core.SecretMode)(m).UnmarshalJSON(data)
+}

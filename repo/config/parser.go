@@ -469,6 +469,73 @@ func (c *Config) Groups() (map[string][]string, error) {
 	return groups, nil
 }
 
+// Defaults returns the defaults: of the main file. A main file without one
+// yields the zero Defaults.
+func (c *Config) Defaults() (Defaults, error) {
+	mv, err := findRootValue(c.MainFile.RootNode, "defaults")
+	if err != nil {
+		return Defaults{}, nil //nolint:nilerr // absent defaults: key means no defaults
+	}
+
+	dec, err := primedDecoder(c.MainFile)
+	if err != nil {
+		return Defaults{}, err
+	}
+
+	var d Defaults
+	if err := dec.DecodeFromNode(mv.Value, &d); err != nil {
+		return Defaults{}, fmt.Errorf("%s: decoding defaults: %w", c.MainFile.Path, err)
+	}
+
+	return d, nil
+}
+
+// DefaultMode returns the mode a secret without its own mode: gets, in
+// canonical form (see core.SecretMode.Canonical).
+func (c *Config) DefaultMode() (core.SecretMode, error) {
+	d, err := c.Defaults()
+	if err != nil {
+		return 0, err
+	}
+
+	return core.SecretMode(d.Mode).Canonical(), nil
+}
+
+// SecretMode returns the effective mode of the secret at the sesam-relative
+// rel: its own mode: when declared, the default otherwise - also for a secret
+// the config does not declare (yet).
+func (c *Config) SecretMode(rel string) (core.SecretMode, error) {
+	def, err := c.DefaultMode()
+	if err != nil {
+		return 0, err
+	}
+
+	entries, err := c.secretEntries()
+	if err != nil {
+		return 0, err
+	}
+
+	rel = filepath.Clean(rel)
+	for _, e := range entries {
+		if filepath.Clean(revealedPath(e)) == rel && e.secret.Mode != 0 {
+			return core.SecretMode(e.secret.Mode).Canonical(), nil
+		}
+	}
+
+	return def, nil
+}
+
+// DeclaresSecret reports whether any loaded file declares a secret at the
+// sesam-relative rel.
+func (c *Config) DeclaresSecret(rel string) (bool, error) {
+	tracked, err := c.trackedRevealedPaths()
+	if err != nil {
+		return false, err
+	}
+
+	return tracked[filepath.Clean(rel)], nil
+}
+
 // Merged returns the config as one document: sub-configs are flattened into
 // secrets and their paths resolved relative to the main file, so the result
 // loads as a single sesam.yml.
@@ -479,6 +546,11 @@ func (c *Config) Merged() (*Document, error) {
 	}
 
 	groups, err := c.Groups()
+	if err != nil {
+		return nil, err
+	}
+
+	defaults, err := c.Defaults()
 	if err != nil {
 		return nil, err
 	}
@@ -503,7 +575,12 @@ func (c *Config) Merged() (*Document, error) {
 		groups = map[string][]string{}
 	}
 
-	return &Document{Users: users, Groups: groups, Secrets: secrets}, nil
+	doc := &Document{Users: users, Groups: groups, Secrets: secrets}
+	if defaults != (Defaults{}) {
+		doc.Defaults = &defaults
+	}
+
+	return doc, nil
 }
 
 // EnsureSecretsKey adds an empty secrets: key to the main file if it has none.

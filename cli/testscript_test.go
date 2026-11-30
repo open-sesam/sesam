@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -173,6 +174,7 @@ func TestWorkflows(t *testing.T) {
 					"sesam-repo": sesamRepoCmd,
 					"envsubst":   cmdEnvsubst,
 					"hide-git":   cmdHideGit,
+					"filemode":   cmdFileMode,
 				},
 				Condition: func(cond string) (bool, error) {
 					if cond == "docgen" {
@@ -226,6 +228,28 @@ func cmdHideGit(ts *testscript.TestScript, neg bool, args []string) {
 	}
 
 	ts.Fatalf("no $PATH entry holds the sesam test binary")
+}
+
+// cmdFileMode asserts the permission bits of a file, in the octal form
+// sesam.yml uses: `filemode 0644 path`. Portable where `stat` is not.
+func cmdFileMode(ts *testscript.TestScript, neg bool, args []string) {
+	if len(args) != 2 {
+		ts.Fatalf("usage: filemode <octal mode> file")
+	}
+
+	want, err := strconv.ParseUint(args[0], 8, 32)
+	ts.Check(err)
+
+	info, err := os.Stat(ts.MkAbs(args[1]))
+	ts.Check(err)
+
+	got := info.Mode().Perm()
+	switch {
+	case neg && uint64(got) == want:
+		ts.Fatalf("%s has mode %04o, want anything else", args[1], uint32(got))
+	case !neg && uint64(got) != want:
+		ts.Fatalf("%s has mode %04o, want %s", args[1], uint32(got), args[0])
+	}
 }
 
 func writeEncryptedIdentity(path string, plaintext []byte, passphrase string) error {

@@ -273,6 +273,7 @@ renaming files atomically easier.
 | Read-only attacker on the git remote                          | Yes          | age hybrid encryption of all files in `.sesam/objects`        |
 | Repo-write collaborator self-elevating to admin               | Yes          | New audit entries must be signed by an admin already pinned   |
 | Repo-write collaborator adding self to a secret's reveal list | Yes          | Same - must be signed by an existing recipient                |
+| Repo-write collaborator widening a secret's file mode          | Yes          | Same - `secret.change_mode` must be signed by a recipient     |
 | Audit log truncation / substitution                           | Yes          | Init-file pin + prefix check across git history (see below)   |
 | Repo-write collaborator pushing broken state (DoS)            | Partial      | `sesam verify` flags it, but the repo state needs to be reverted |
 | Compromise of forge public-key directory (e.g. github:user)   | Partial      | Resolved keys + alias pinned in audit log ([TOFU](https://en.wikipedia.org/wiki/Trust_on_first_use)); manual exchange is safer |
@@ -501,8 +502,9 @@ Operation types:
 | `user.add_recipients`      | User, PubKeys                       | Add age recipient key(s) to a user.            |
 | `user.rm_recipients`       | User, PubKeys                       | Remove age recipient key(s) from a user.       |
 | `user.regenerate_sign_key` | User, NewSignPubKey                 | Rotate a user's signing key.                   |
-| `secret.add`               | RevealedPath, AccessGroups          | Add a new secret and its access list.          |
+| `secret.add`               | RevealedPath, AccessGroups, Mode    | Add a new secret, its access list and mode.    |
 | `secret.change_access`     | RevealedPath, AccessGroups          | Change an existing secret's access list.       |
+| `secret.change_mode`       | RevealedPath, Mode                  | Change the file mode a secret is revealed with.|
 | `secret.move`              | OldRevealedPath, NewRevealedPath    | Rename or move a secret.                        |
 | `secret.remove`            | RevealedPath                        | Only users with access may remove.             |
 | `seal`                     | RootHash, FilesSealed               | Hash over all sorted signatures.               |
@@ -510,6 +512,12 @@ Operation types:
 Initial group membership is part of the `user.tell` detail; later changes go
 through `user.change_groups`. Admin status is determined by membership in the
 "admin" group.
+
+A secret's mode is signed like its access list, so a pushed `sesam.yml` alone
+cannot make plaintext readable to other local users: it takes effect only once
+someone with access to the secret applies it. `secret.add` omits the default
+mode (`0600`); older entries without a mode replay to it. Mode changes need no
+seal, since the encrypted object does not change.
 
 ```admonish note
 The set of operations may still grow as sesam gains features.

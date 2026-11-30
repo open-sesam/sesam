@@ -101,6 +101,10 @@ func (s *BaseState[U]) BuildIndexes() {
 type SecretAccess struct {
 	RevealedPath string   `json:"revealed_path"`
 	AccessGroups []string `json:"access_groups"`
+
+	// Mode is the mode the plaintext is revealed with, in canonical form (zero
+	// for DefaultSecretMode, see SecretMode.Canonical).
+	Mode SecretMode `json:"mode,omitempty"`
 }
 
 // VerifiedUser is a user that has been verified by the audit log.
@@ -790,6 +794,10 @@ func verifySecretAdd(log *AuditLog, state *VerifiedState, entry *AuditEntrySigne
 
 	scd.AccessGroups = normalizeAccessGroups(scd.AccessGroups)
 
+	if err := scd.Mode.Validate(); err != nil {
+		return fmt.Errorf("secret %s: %w", scd.RevealedPath, err)
+	}
+
 	_, exists := state.SecretExists(scd.RevealedPath)
 	if exists {
 		return fmt.Errorf("cannot add already existing secret: %s", scd.RevealedPath)
@@ -812,6 +820,7 @@ func verifySecretAdd(log *AuditLog, state *VerifiedState, entry *AuditEntrySigne
 	state.addSecret(SecretAccess{
 		RevealedPath: scd.RevealedPath,
 		AccessGroups: scd.AccessGroups,
+		Mode:         scd.Mode.Canonical(),
 	})
 
 	state.SealRequiredSeqID = entry.SeqID
@@ -846,6 +855,27 @@ func verifySecretChangeAccess(log *AuditLog, state *VerifiedState, entry *AuditE
 
 	existingSecret.AccessGroups = newGroups
 	state.SealRequiredSeqID = entry.SeqID
+	return nil
+}
+
+func verifySecretChangeMode(log *AuditLog, state *VerifiedState, entry *AuditEntrySigned) error {
+	scm, err := parseDetail[DetailSecretChangeMode](entry)
+	if err != nil {
+		return fmt.Errorf("parse detail: %w", err)
+	}
+
+	existingSecret, err := state.requireSecretAccess(scm.RevealedPath, "change mode of", entry)
+	if err != nil {
+		return err
+	}
+
+	// SecretMode's UnmarshalJSON validates already, but a detail fed directly
+	// (not parsed from JSON) skips that.
+	if err := scm.Mode.Validate(); err != nil {
+		return fmt.Errorf("secret %s: %w", scm.RevealedPath, err)
+	}
+
+	existingSecret.Mode = scm.Mode.Canonical()
 	return nil
 }
 
@@ -1196,6 +1226,8 @@ func replay(state *VerifiedState, batched bool, upTo uint64) error {
 			err = verifySecretRemove(log, &newState, entry)
 		case OpSecretChangeAccess:
 			err = verifySecretChangeAccess(log, &newState, entry)
+		case OpSecretChangeMode:
+			err = verifySecretChangeMode(log, &newState, entry)
 		case OpSecretMove:
 			err = verifySecretMove(log, &newState, entry)
 		case OpUserKill, OpUserRename, OpUserRegenerateSignKey:

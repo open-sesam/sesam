@@ -242,6 +242,8 @@ Add a secret file or directory at `PATH`
 
 **--help, -h**: show help
 
+**--mode**="": File mode the secret is revealed with, in octal with a leading zero (e.g. 0644); defaults to defaults.mode from sesam.yml, else 0600
+
 **--nested**: When the secret lives in a subdirectory, give that directory its own sesam.yml instead of adding it to the nearest existing one
 
 **--no-seal**: Do not run 'sesam seal' afterwards - useful when batching
