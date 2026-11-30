@@ -142,6 +142,13 @@ func TestSchema_MatchesStructs(t *testing.T) {
 		{"swap unknown field", "secrets:\n  - path: a\n    swap:\n      - cmd: x\n        bogus: y\n", false},
 		{"swap without cmd", "secrets:\n  - path: a\n    swap:\n      - {}\n", false},
 		{"unknown secret field", "secrets:\n  - path: a\n    bogus: 1\n", false},
+		{"secret mode", "secrets:\n  - path: a\n    mode: 0644\n", true},
+		{"quoted secret mode", "secrets:\n  - path: a\n    mode: \"0o644\"\n", true},
+		{"secret mode as words", "secrets:\n  - path: a\n    mode: rw-r--r--\n", false},
+
+		// defaults: holds only the keys it documents.
+		{"defaults mode", "defaults:\n  mode: 0640\nsecrets: []\n", true},
+		{"defaults unknown field", "defaults:\n  access:\n    - g1\nsecrets: []\n", false},
 
 		// Only the root tolerates x- keys, so anchors have somewhere to live.
 		{"toplevel x- key", "x-anchors:\n  access:\n    - g1\nsecrets:\n  - path: a\n", true},
@@ -172,6 +179,8 @@ func TestSchema_MatchesStructs(t *testing.T) {
 			_, err = cr.Users()
 			require.NoError(t, err)
 			_, err = cr.Secrets()
+			require.NoError(t, err)
+			_, err = cr.Defaults()
 			require.NoError(t, err)
 		})
 	}

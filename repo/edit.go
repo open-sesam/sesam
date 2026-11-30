@@ -96,6 +96,11 @@ func (r *Repo) copyEditedSecret(tmpPath, revealedPath string) error {
 		return fmt.Errorf("create revealed dir: %w", err)
 	}
 
+	perm := core.DefaultSecretMode.Perm()
+	if vs, ok := r.vstate.SecretExists(revealedPath); ok {
+		perm = vs.Mode.Perm()
+	}
+
 	src, err := r.root.Open(tmpPath)
 	if err != nil {
 		return fmt.Errorf("open edited secret: %w", err)
@@ -106,7 +111,7 @@ func (r *Repo) copyEditedSecret(tmpPath, revealedPath string) error {
 		revealedPath,
 		renameio.WithRoot(r.root),
 		renameio.WithTempDir(core.SesamTmpDir()),
-		renameio.WithPermissions(0o600),
+		renameio.WithPermissions(perm),
 	)
 	if err != nil {
 		return fmt.Errorf("create revealed file: %w", err)
@@ -116,7 +121,7 @@ func (r *Repo) copyEditedSecret(tmpPath, revealedPath string) error {
 	if _, err := io.Copy(dst, src); err != nil {
 		return fmt.Errorf("copy edited secret: %w", err)
 	}
-	_ = dst.Chmod(0o600)
+	_ = dst.Chmod(perm)
 	if err := dst.CloseAtomicallyReplace(); err != nil {
 		return fmt.Errorf("replace revealed file: %w", err)
 	}
