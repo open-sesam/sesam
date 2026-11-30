@@ -228,6 +228,10 @@ var flagsReveal = []cli.Flag{
 var flagsAdd = []cli.Flag{
 	groupFlag("Group assignment for the secret (repeatable) - 'admin' is implicit"),
 	groupAddFlag("Add to the secret's existing groups instead of replacing them"),
+	&cli.StringFlag{
+		Name:  "mode",
+		Usage: "File mode the secret is revealed with, in octal with a leading zero (e.g. 0644); defaults to defaults.mode from sesam.yml, else 0600",
+	},
 	flagNoSeal,
 	flagSeal,
 	&cli.BoolFlag{

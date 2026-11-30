@@ -6,9 +6,10 @@ import (
 
 // Document is the whole config as a single sesam.yml would declare it.
 type Document struct {
-	Users   []User              `yaml:"users" json:"users"`
-	Groups  map[string][]string `yaml:"groups" json:"groups"`
-	Secrets []Secret            `yaml:"secrets" json:"secrets"`
+	Defaults *Defaults           `yaml:"defaults,omitempty" json:"defaults,omitempty"`
+	Users    []User              `yaml:"users" json:"users"`
+	Groups   map[string][]string `yaml:"groups" json:"groups"`
+	Secrets  []Secret            `yaml:"secrets" json:"secrets"`
 }
 
 // FileSource carries the parsed AST for one on-disk YAML file. Every file the
@@ -22,6 +23,16 @@ type Document struct {
 type FileSource struct {
 	Path     string
 	RootNode ast.Node
+}
+
+/////////////////////
+// DEFAULTS CONFIG //
+/////////////////////
+
+// Defaults are the main file's defaults: settings that apply to every secret
+// not declaring its own.
+type Defaults struct {
+	Mode Mode `yaml:"mode,omitempty" json:"mode,omitempty"`
 }
 
 /////////////////
@@ -49,6 +60,7 @@ type Secret struct {
 	Path        string   `yaml:"path,omitempty" json:"path,omitempty"`
 	Access      []string `yaml:"access,omitempty" json:"access,omitempty"`
 	Description string   `yaml:"desc,omitempty" json:"desc,omitempty"`
+	Mode        Mode     `yaml:"mode,omitempty" json:"mode,omitempty"`
 	Rotate      []any    `yaml:"rotate,omitempty" json:"rotate,omitempty"`
 	Swap        []Swap   `yaml:"swap,omitempty" json:"swap,omitempty"`
 }

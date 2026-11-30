@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/require"
+	"opensesam.org/sesam/core"
 )
 
 // containsUser reports whether name is among the listed users.
@@ -229,7 +230,7 @@ func TestStageSecretAddRejectsForbiddenPath(t *testing.T) {
 	for _, path := range cases {
 		t.Run(path, func(t *testing.T) {
 			err := r.Update(func(s *Stage) error {
-				return s.SecretAdd(t.Context(), []string{path}, []string{"admin"}, false, false)
+				return s.SecretAdd(t.Context(), []string{path}, []string{"admin"}, nil, false, false)
 			})
 			require.Error(t, err, "add %q must fail", path)
 		})
@@ -255,7 +256,7 @@ func TestStageSecretMoveRejectsForbiddenDestination(t *testing.T) {
 			require.NoError(t, os.MkdirAll(filepath.Dir(src), 0o700))
 			require.NoError(t, os.WriteFile(src, []byte("hunter2\n"), 0o600))
 			require.NoError(t, r.Update(func(s *Stage) error {
-				if err := s.SecretAdd(t.Context(), []string{"secrets/api.token"}, []string{"admin"}, false, false); err != nil {
+				if err := s.SecretAdd(t.Context(), []string{"secrets/api.token"}, []string{"admin"}, nil, false, false); err != nil {
 					return err
 				}
 				_, err := s.Seal(t.Context(), SealOpts{})
@@ -289,7 +290,7 @@ func TestStageSecretMoveKeepsDestinationAndRollsBack(t *testing.T) {
 	require.NoError(t, os.WriteFile(src, []byte("hunter2\n"), 0o600))
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "notes.txt"), []byte("mine\n"), 0o600))
 	require.NoError(t, r.Update(func(s *Stage) error {
-		return s.SecretAdd(t.Context(), []string{"api.token"}, []string{"admin"}, false, false)
+		return s.SecretAdd(t.Context(), []string{"api.token"}, []string{"admin"}, nil, false, false)
 	}))
 
 	err := r.Update(func(s *Stage) error {
@@ -373,4 +374,101 @@ func TestStageCommitWithoutSealNagsOnce(t *testing.T) {
 
 	require.NoError(t, r.Close())
 	require.Equal(t, 1, strings.Count(warnings.String(), "seal is pending"), warnings.String())
+}
+
+func TestStageSecretAddMode(t *testing.T) {
+	modePtr := func(m core.SecretMode) *core.SecretMode { return &m }
+
+	tcs := []struct {
+		name string
+		// existing adds the secret first, without a mode.
+		existing bool
+		// pending rewrites sesam.yml after that, as a hand edit not yet applied.
+		pending  func(cfg string) string
+		groups   []string
+		mode     *core.SecretMode
+		wantMode core.SecretMode
+		// wantConfig is a line sesam.yml has to (or, with !, must not) contain.
+		wantConfig string
+		wantErr    string
+	}{
+		{
+			name:       "new secret records the mode",
+			mode:       modePtr(0o644),
+			wantMode:   0o644,
+			wantConfig: "mode: 0644",
+		},
+		{
+			name:       "new secret with the default mode does not spell it out",
+			mode:       modePtr(0o600),
+			wantMode:   0,
+			wantConfig: "!mode:",
+		},
+		{
+			name:       "existing secret changes its mode",
+			existing:   true,
+			mode:       modePtr(0o640),
+			wantMode:   0o640,
+			wantConfig: "mode: 0640",
+		},
+		{
+			name:     "without a mode a pending edit in sesam.yml is kept",
+			existing: true,
+			pending: func(cfg string) string {
+				return strings.Replace(cfg, "- path: api.token", "- path: api.token\n    mode: 0644", 1)
+			},
+			groups:     []string{"admin"},
+			wantMode:   0,
+			wantConfig: "mode: 0644",
+		},
+		{
+			name:    "invalid mode is refused",
+			mode:    modePtr(0o4755),
+			wantErr: "only permission bits",
+		},
+	}
+
+	for _, tc := range tcs {
+		t.Run(tc.name, func(t *testing.T) {
+			admin := writeTestIdentity(t, "admin")
+			dir, r := bootstrapRepo(t, admin)
+			require.NoError(t, os.WriteFile(filepath.Join(dir, "api.token"), []byte("hunter2\n"), 0o600))
+			cfgPath := filepath.Join(dir, "sesam.yml")
+
+			if tc.existing {
+				require.NoError(t, r.Update(func(s *Stage) error {
+					return s.SecretAdd(t.Context(), []string{"api.token"}, nil, nil, false, false)
+				}))
+			}
+
+			if tc.pending != nil {
+				cfg, err := os.ReadFile(cfgPath)
+				require.NoError(t, err)
+				require.NoError(t, os.WriteFile(cfgPath, []byte(tc.pending(string(cfg))), 0o600))
+			}
+
+			err := r.Update(func(s *Stage) error {
+				return s.SecretAdd(t.Context(), []string{"api.token"}, tc.groups, tc.mode, false, false)
+			})
+			if tc.wantErr != "" {
+				require.ErrorContains(t, err, tc.wantErr)
+				return
+			}
+			require.NoError(t, err)
+
+			vstate, err := r.VerifiedState()
+			require.NoError(t, err)
+			vs, ok := vstate.SecretExists("api.token")
+			require.True(t, ok)
+			require.Equal(t, tc.wantMode, vs.Mode)
+
+			cfg, err := os.ReadFile(cfgPath)
+			require.NoError(t, err)
+			if line, absent := strings.CutPrefix(tc.wantConfig, "!"); absent {
+				require.NotContains(t, string(cfg), line)
+			} else {
+				require.Contains(t, string(cfg), line)
+			}
+		})
+	}
 }

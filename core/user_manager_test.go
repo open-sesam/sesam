@@ -191,7 +191,7 @@ func TestTellThenSealGivesNewRecipientAccess(t *testing.T) {
 	require.NoError(t, err)
 
 	writeSecret(t, sesamDir, "secrets/api", "shared")
-	require.NoError(t, onlyErr(secMgr.SecretAdd("secrets/api", []string{"dev", "admin"}, false)))
+	require.NoError(t, onlyErr(secMgr.SecretAdd("secrets/api", []string{"dev", "admin"}, 0, false)))
 	require.NoError(t, secMgr.Seal(t.Context(), true, nil)) // sealed for admin only; "dev" is empty
 
 	um, err := BuildUserManager(testRoot(t, sesamDir), admin.Signer, al, state, secMgr)
@@ -254,7 +254,7 @@ func TestKillThenSealEvictsRecipient(t *testing.T) {
 	))
 
 	writeSecret(t, sesamDir, "secrets/api", "shared")
-	require.NoError(t, onlyErr(secMgr.SecretAdd("secrets/api", []string{"dev", "admin"}, false)))
+	require.NoError(t, onlyErr(secMgr.SecretAdd("secrets/api", []string{"dev", "admin"}, 0, false)))
 	require.NoError(t, secMgr.Seal(t.Context(), true, nil))
 
 	// Sanity: bob can decrypt before kill.

@@ -1,0 +1,110 @@
+package core
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io/fs"
+	"strconv"
+	"strings"
+)
+
+// DefaultSecretMode is the mode a revealed secret gets when none was declared.
+const DefaultSecretMode = SecretMode(0o600)
+
+// SecretMode holds the permission bits a revealed secret is written with. The
+// zero value means DefaultSecretMode
+//
+// It is encoded as an octal string ("0644") in the audit log.
+type SecretMode uint32
+
+// ParseSecretMode parses an octal mode in the form "0644" or "0o644". The
+// leading zero is required
+func ParseSecretMode(s string) (SecretMode, error) {
+	digits, ok := strings.CutPrefix(strings.ToLower(s), "0o")
+	if !ok {
+		if len(s) < 2 || s[0] != '0' {
+			return 0, fmt.Errorf("invalid mode %q: write it in octal with a leading zero, e.g. 0644", s)
+		}
+		digits = s[1:]
+	}
+
+	n, err := strconv.ParseUint(digits, 8, 32)
+	if err != nil {
+		return 0, fmt.Errorf("invalid mode %q: write it in octal with a leading zero, e.g. 0644", s)
+	}
+
+	m := SecretMode(n)
+	if m == 0 {
+		// Zero would otherwise read as "the default" further down.
+		return 0, fmt.Errorf("invalid mode %s: the owner must be able to read the secret", s)
+	}
+
+	if err := m.Validate(); err != nil {
+		return 0, err
+	}
+
+	return m, nil
+}
+
+// Validate rejects anything but permission bits and modes the owner cannot read
+func (m SecretMode) Validate() error {
+	if m == 0 {
+		return nil
+	}
+
+	if m&^0o777 != 0 {
+		return fmt.Errorf("invalid mode %s: only permission bits (0777) are allowed", m)
+	}
+
+	if m&0o400 == 0 {
+		return fmt.Errorf("invalid mode %s: the owner must be able to read the secret", m)
+	}
+
+	return nil
+}
+
+// Perm returns the effective permission bits, resolving zero to DefaultSecretMode.
+func (m SecretMode) Perm() fs.FileMode {
+	if m == 0 {
+		return fs.FileMode(DefaultSecretMode)
+	}
+
+	return fs.FileMode(m)
+}
+
+// Canonical returns the mode as stored in states and entries: zero for
+// DefaultSecretMode, the permission bits otherwise.
+func (m SecretMode) Canonical() SecretMode {
+	if m.Perm() == DefaultSecretMode.Perm() {
+		return 0
+	}
+
+	return SecretMode(m.Perm())
+}
+
+// String renders the effective mode in octal with a leading zero ("0600").
+func (m SecretMode) String() string {
+	return fmt.Sprintf("%04o", uint32(m.Perm()))
+}
+
+// MarshalJSON encodes the mode as an octal string.
+func (m SecretMode) MarshalJSON() ([]byte, error) {
+	return json.Marshal(m.String())
+}
+
+// UnmarshalJSON decodes an octal string as written by MarshalJSON.
+func (m *SecretMode) UnmarshalJSON(data []byte) error {
+	var s string
+	if err := json.Unmarshal(data, &s); err != nil {
+		return errors.New("mode must be an octal string like \"0644\"")
+	}
+
+	parsed, err := ParseSecretMode(s)
+	if err != nil {
+		return err
+	}
+
+	*m = parsed
+	return nil
+}

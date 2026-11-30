@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/require"
+	"opensesam.org/sesam/core"
 )
 
 // TestSecretChangeGroups_ReplacesAccess rewrites the access list of an existing
@@ -117,4 +118,71 @@ func TestSecretChangeGroups_NotFound(t *testing.T) {
 	cr, err := loadConfig(t, main)
 	require.NoError(t, err)
 	require.Error(t, cr.SecretChangeGroups("nope.txt", []string{"dev"}))
+}
+
+func TestSecretChangeMode(t *testing.T) {
+	tcs := []struct {
+		name string
+		body string
+		mode core.SecretMode
+		want string
+	}{
+		{
+			name: "adds the key when absent",
+			body: "secrets:\n  - path: token.txt\n    access:\n      - dev\n",
+			mode: 0o644,
+			want: "secrets:\n  - path: token.txt\n    access:\n      - dev\n    mode: 0644\n",
+		},
+		{
+			name: "replaces the key in place",
+			body: "secrets:\n  - path: token.txt\n    mode: 0640 # docker\n    access:\n      - dev\n",
+			mode: 0o644,
+			want: "secrets:\n  - path: token.txt\n    mode: 0644 # docker\n    access:\n      - dev\n",
+		},
+		{
+			name: "the default drops the key",
+			body: "secrets:\n  - path: token.txt\n    mode: 0644\n",
+			mode: 0o600,
+			want: "secrets:\n  - path: token.txt\n",
+		},
+		{
+			name: "the declared default drops the key too",
+			body: "defaults:\n  mode: 0640\nsecrets:\n  - path: token.txt\n    mode: 0644\n",
+			mode: 0o640,
+			want: "defaults:\n  mode: 0640\nsecrets:\n  - path: token.txt\n",
+		},
+		{
+			name: "the built-in default is spelled out against declared defaults",
+			body: "defaults:\n  mode: 0640\nsecrets:\n  - path: token.txt\n",
+			mode: 0,
+			want: "defaults:\n  mode: 0640\nsecrets:\n  - path: token.txt\n    mode: 0600\n",
+		},
+	}
+
+	for _, tc := range tcs {
+		t.Run(tc.name, func(t *testing.T) {
+			main := writeConfig(t, tc.body)
+
+			cr, err := loadConfig(t, main)
+			require.NoError(t, err)
+			require.NoError(t, cr.SecretChangeMode("token.txt", tc.mode))
+			require.NoError(t, cr.Save())
+
+			out, err := os.ReadFile(main)
+			require.NoError(t, err)
+			require.Equal(t, tc.want, string(out))
+
+			cr, err = loadConfig(t, main)
+			require.NoError(t, err)
+			got, err := cr.SecretMode("token.txt")
+			require.NoError(t, err)
+			require.Equal(t, tc.mode.Canonical(), got)
+		})
+	}
+
+	t.Run("unknown secret", func(t *testing.T) {
+		cr, err := loadConfig(t, writeConfig(t, "secrets: []\n"))
+		require.NoError(t, err)
+		require.ErrorIs(t, cr.SecretChangeMode("nope.txt", 0o644), ErrNoSuchSecret)
+	})
 }

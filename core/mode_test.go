@@ -1,0 +1,86 @@
+package core
+
+import (
+	"encoding/json"
+	"io/fs"
+	"testing"
+
+	"github.com/stretchr/testify/require"
+)
+
+func TestParseSecretMode(t *testing.T) {
+	tcs := []struct {
+		name    string
+		in      string
+		want    SecretMode
+		wantErr bool
+	}{
+		{name: "leading zero", in: "0644", want: 0o644},
+		{name: "0o prefix", in: "0o755", want: 0o755},
+		{name: "0O prefix", in: "0O600", want: 0o600},
+		{name: "owner only", in: "0400", want: 0o400},
+		{name: "bare decimal-looking", in: "644", wantErr: true},
+		{name: "plain zero", in: "0", wantErr: true},
+		{name: "empty", in: "", wantErr: true},
+		{name: "non octal digit", in: "0689", wantErr: true},
+		{name: "hex", in: "0x1ed", wantErr: true},
+		{name: "setuid", in: "04755", wantErr: true},
+		{name: "sticky", in: "01777", wantErr: true},
+		{name: "owner cannot read", in: "0244", wantErr: true},
+		{name: "all zero", in: "0000", wantErr: true},
+	}
+
+	for _, tc := range tcs {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := ParseSecretMode(tc.in)
+			if tc.wantErr {
+				require.Error(t, err)
+				return
+			}
+
+			require.NoError(t, err)
+			require.Equal(t, tc.want, got)
+		})
+	}
+}
+
+func TestSecretModeDefaults(t *testing.T) {
+	tcs := []struct {
+		name      string
+		mode      SecretMode
+		perm      fs.FileMode
+		canonical SecretMode
+		str       string
+	}{
+		{name: "zero is the default", mode: 0, perm: 0o600, canonical: 0, str: "0600"},
+		{name: "explicit default is canonicalized", mode: 0o600, perm: 0o600, canonical: 0, str: "0600"},
+		{name: "other mode is kept", mode: 0o644, perm: 0o644, canonical: 0o644, str: "0644"},
+	}
+
+	for _, tc := range tcs {
+		t.Run(tc.name, func(t *testing.T) {
+			require.Equal(t, tc.perm, tc.mode.Perm())
+			require.Equal(t, tc.canonical, tc.mode.Canonical())
+			require.Equal(t, tc.str, tc.mode.String())
+		})
+	}
+}
+
+func TestSecretModeJSON(t *testing.T) {
+	data, err := json.Marshal(DetailSecretChangeMode{RevealedPath: "a", Mode: 0o640})
+	require.NoError(t, err)
+	require.JSONEq(t, `{"revealed_path":"a","mode":"0640"}`, string(data))
+
+	var d DetailSecretChangeMode
+	require.NoError(t, json.Unmarshal(data, &d))
+	require.Equal(t, SecretMode(0o640), d.Mode)
+
+	// The default is left out of secret.add, so entries keep their old shape.
+	data, err = json.Marshal(DetailSecretAdd{RevealedPath: "a", AccessGroups: []string{"admin"}})
+	require.NoError(t, err)
+	require.NotContains(t, string(data), "mode")
+
+	// A hand-crafted entry must not smuggle in a mode verify would refuse.
+	require.Error(t, json.Unmarshal([]byte(`{"revealed_path":"a","mode":"04755"}`), &d))
+	require.Error(t, json.Unmarshal([]byte(`{"revealed_path":"a","mode":420}`), &d))
+}

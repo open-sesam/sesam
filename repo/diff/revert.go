@@ -73,10 +73,16 @@ func revert(cfg *config.Config, vstate *core.VerifiedState, c Change) error {
 		if !exists {
 			return fmt.Errorf("secret %q is not in the verified state", c.Path)
 		}
-		return cfg.SecretAdd(c.Path, false, secret.DeclaredGroups())
+		if err := cfg.SecretAdd(c.Path, false, secret.DeclaredGroups()); err != nil {
+			return err
+		}
+		return cfg.SecretChangeMode(c.Path, secret.Mode)
 
 	case core.OpSecretChangeAccess:
 		return cfg.SecretChangeGroups(c.Path, c.Old)
+
+	case core.OpSecretChangeMode:
+		return cfg.SecretChangeMode(c.Path, c.OldMode)
 
 	default:
 		return fmt.Errorf("unexpected core.Operation: %#v", c.Op)

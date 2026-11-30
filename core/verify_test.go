@@ -592,6 +592,87 @@ func TestVerifySecretChangeNewSecretRequiresAccess(t *testing.T) {
 
 // --- verifySecretRemove tests ---
 
+func TestVerifySecretChangeMode(t *testing.T) {
+	setup := func(t *testing.T) (*AuditLog, *testUser, *testUser) {
+		t.Helper()
+		sesamDir := testRepo(t)
+		admin := newTestUser(t, "admin")
+		al := initAuditLog(t, sesamDir, admin)
+
+		bob := newTestUser(t, "bob")
+		al.AddEntry(admin.Signer, newAuditEntry("admin", &DetailUserTell{
+			User: "bob", Groups: []string{"dev"},
+			PubKeys: []UserPubKey{{Key: bob.Recipient.String(), Source: KeySourceManual}}, SignPubKey: bob.SignPubKey,
+		}), nil)
+		al.AddEntry(admin.Signer, newAuditEntry("admin", &DetailSecretAdd{
+			RevealedPath: "secrets/db", AccessGroups: []string{"ops"}, Mode: 0o640,
+		}), nil)
+
+		return al, admin, bob
+	}
+
+	t.Run("secret.add records the mode", func(t *testing.T) {
+		al, _, _ := setup(t)
+		s, ok := verifyState(t, al, EmptyKeyring()).SecretExists("secrets/db")
+		require.True(t, ok)
+		require.Equal(t, SecretMode(0o640), s.Mode)
+	})
+
+	tcs := []struct {
+		name    string
+		user    string
+		path    string
+		mode    SecretMode
+		want    SecretMode
+		wantErr bool
+	}{
+		{name: "change applies", user: "admin", path: "secrets/db", mode: 0o644, want: 0o644},
+		{name: "default is stored canonically", user: "admin", path: "secrets/db", mode: 0o600, want: 0},
+		{name: "unknown secret", user: "admin", path: "secrets/nope", mode: 0o644, wantErr: true},
+		{name: "no access to the secret", user: "bob", path: "secrets/db", mode: 0o644, wantErr: true},
+		{name: "setuid bit", user: "admin", path: "secrets/db", mode: 0o4755, wantErr: true},
+		{name: "owner cannot read", user: "admin", path: "secrets/db", mode: 0o244, wantErr: true},
+	}
+
+	for _, tc := range tcs {
+		t.Run(tc.name, func(t *testing.T) {
+			al, admin, bob := setup(t)
+			sealRequired := verifyState(t, al, EmptyKeyring()).SealRequiredSeqID
+
+			signer := admin.Signer
+			if tc.user == "bob" {
+				signer = bob.Signer
+			}
+
+			al.AddEntry(signer, newAuditEntry(tc.user, &DetailSecretChangeMode{
+				RevealedPath: tc.path, Mode: tc.mode,
+			}), nil)
+
+			if tc.wantErr {
+				require.Error(t, verifyStateFail(t, al, EmptyKeyring()))
+				return
+			}
+
+			state := verifyState(t, al, EmptyKeyring())
+			s, ok := state.SecretExists(tc.path)
+			require.True(t, ok)
+			require.Equal(t, tc.want, s.Mode)
+			require.Equal(t, sealRequired, state.SealRequiredSeqID, "a mode change does not need a seal")
+		})
+	}
+
+	t.Run("secret.add with invalid mode", func(t *testing.T) {
+		sesamDir := testRepo(t)
+		admin := newTestUser(t, "admin")
+		al := initAuditLog(t, sesamDir, admin)
+		al.AddEntry(admin.Signer, newAuditEntry("admin", &DetailSecretAdd{
+			RevealedPath: "secrets/db", AccessGroups: []string{"admin"}, Mode: 0o1777,
+		}), nil)
+
+		require.Error(t, verifyStateFail(t, al, EmptyKeyring()))
+	})
+}
+
 func TestVerifySecretRemoveBasic(t *testing.T) {
 	sesamDir := testRepo(t)
 	admin := newTestUser(t, "admin")
