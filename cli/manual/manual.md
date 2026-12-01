@@ -120,7 +120,7 @@ built another tool.
 
 **--verbose, -v**: Print more log output
 
-**--verify-mode**="": Adjust how strong or weak the disk state is verified ('all', or 'no-disk') (default: "all")
+**--verify-mode**="": Choose whether the disk state is verified against the audit log ('disk' or 'no-disk') \[$SESAM_VERIFY_MODE\] (default: "disk")
 
 **--version**: Print the version and exit
 
@@ -1493,6 +1493,9 @@ can work around it by running this:
 # re-seal and write correct root hash:
 sesam --verify-mode no-disk seal
 ```
+
+The default mode is `disk`. The environment variable `SESAM_VERIFY_MODE` sets
+the mode as well; the option wins over it.
 
 If it happened on a multi-user system, you should be wary - maybe somebody tried to sneak in some changes.
 

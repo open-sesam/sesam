@@ -159,7 +159,7 @@ Deeper support for \fBenv\fR files.
 \fB--verbose, -v\fP: Print more log output
 
 .PP
-\fB--verify-mode\fP="": Adjust how strong or weak the disk state is verified ('all', or 'no-disk') (default: "all")
+\fB--verify-mode\fP="": Choose whether the disk state is verified against the audit log ('disk' or 'no-disk') [$SESAM_VERIFY_MODE] (default: "disk")
 
 .PP
 \fB--version\fP: Print the version and exit
@@ -1814,6 +1814,10 @@ can work around it by running this:
 # re-seal and write correct root hash:
 sesam --verify-mode no-disk seal
 .EE
+
+.PP
+The default mode is \fBdisk\fR\&. The environment variable \fBSESAM_VERIFY_MODE\fR sets
+the mode as well; the option wins over it.
 
 .PP
 If it happened on a multi-user system, you should be wary - maybe somebody tried to sneak in some changes.

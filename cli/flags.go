@@ -129,9 +129,10 @@ var flagsGeneral = []cli.Flag{
 		},
 	},
 	&cli.StringFlag{
-		Name:  "verify-mode",
-		Usage: "Adjust how strong or weak the disk state is verified ('all', or 'no-disk')",
-		Value: "all",
+		Name:    "verify-mode",
+		Usage:   "Choose whether the disk state is verified against the audit log ('disk' or 'no-disk')",
+		Value:   "disk",
+		Sources: cli.EnvVars("SESAM_VERIFY_MODE"),
 	},
 	&cli.StringFlag{
 		Name:    "cpuprofile",

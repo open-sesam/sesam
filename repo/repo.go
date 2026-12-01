@@ -55,18 +55,18 @@ type Repo struct {
 type VerifyMode string
 
 const (
-	// VerifyModeAll runs the default check (chain verify + root hash verify)
-	VerifyModeAll = "all"
+	// VerifyModeDisk runs the default check (chain verify + root hash verify)
+	VerifyModeDisk = "disk"
 
 	// VerifyModeNoDisk will skip the root hash check
 	VerifyModeNoDisk = "no-disk"
 
-	VerifyModeDefault = VerifyModeAll
+	VerifyModeDefault = VerifyModeDisk
 )
 
 func ToVerifyMode(s string) (VerifyMode, error) {
 	switch s {
-	case VerifyModeAll:
+	case VerifyModeDisk:
 	case VerifyModeNoDisk:
 	default:
 		return VerifyMode(""), fmt.Errorf("invalid verify mode: %s", s)
