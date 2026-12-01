@@ -1060,9 +1060,8 @@ var errBatchSignatureRejected = errors.New("batched signature verification rejec
 
 // verifyBatch verifies all checks in a single batch. Verification is
 // all-or-nothing: it reports only whether every signature is valid, not which
-// one failed. ed25519consensus uses ZIP-215 rules, a superset of the signatures
-// crypto/ed25519 produces, so any batch of our own signatures that is valid
-// serially is also valid here.
+// one failed. Serial verification (verifySingle) uses the same ZIP-215 rules,
+// so a batch is valid exactly when every signature is valid serially.
 func verifyBatch(checks []SigCheck) bool {
 	// ed25519consensus reports an empty batch as invalid; treat it as vacuously
 	// valid to match the serial path.
