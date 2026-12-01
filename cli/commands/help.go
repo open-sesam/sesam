@@ -68,19 +68,30 @@ func runMan(ctx context.Context, manPath string, roff []byte) error {
 	return cmd.Run()
 }
 
-// page writes text through $PAGER, or straight to out when there is none or it
-// cannot be started. A pager that ran is left alone however it exited.
+// page writes text through $PAGER, or less when there is none, or straight to
+// out when there is no terminal or the pager cannot be started. A pager that
+// ran is left alone however it exited.
 func page(ctx context.Context, out io.Writer, text string, interactive bool) error {
-	fields := strings.Fields(os.Getenv("PAGER"))
-	if !interactive || len(fields) == 0 {
+	if !interactive {
 		_, err := io.WriteString(out, text)
 		return err
+	}
+
+	fields := strings.Fields(os.Getenv("PAGER"))
+	if len(fields) == 0 {
+		fields = []string{"less"}
 	}
 
 	// $PAGER is the user's own setting, same as git and man treat it.
 	cmd := exec.CommandContext(ctx, fields[0], fields[1:]...) //nolint:gosec
 	cmd.Stdin = strings.NewReader(text)
 	cmd.Stdout, cmd.Stderr = out, os.Stderr
+
+	// Same default as git: less exits when the text fits on one screen, shows
+	// colors and leaves the text on the terminal.
+	if _, ok := os.LookupEnv("LESS"); !ok {
+		cmd.Env = append(os.Environ(), "LESS=FRX")
+	}
 
 	err := cmd.Run()
 	var exitErr *exec.ExitError

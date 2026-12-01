@@ -1784,6 +1784,10 @@ sesam log
 .EE
 
 .PP
+The newest entry comes first. On a terminal a long log opens in your \fB$PAGER\fR,
+or in \fBless\fR when that is not set. \fB--json\fR and piped output are never paged.
+
+.PP
 The audit log is a list of entries, each describing a change to the repository.
 It is stored in encrypted fashion in \fB\&.sesam/audit/log.jsonl\fR\&. Each entry is
 linked to the previous one via a hash and protected by a signature of the user

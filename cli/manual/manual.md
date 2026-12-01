@@ -1467,6 +1467,9 @@ sesam log
  #1  ★  2026 Jun 21 12:34  sahib@online.de  initialized repo 4e0d7eb1
 ```
 
+The newest entry comes first. On a terminal a long log opens in your `$PAGER`,
+or in `less` when that is not set. `--json` and piped output are never paged.
+
 The audit log is a list of entries, each describing a change to the repository.
 It is stored in encrypted fashion in `.sesam/audit/log.jsonl`. Each entry is
 linked to the previous one via a hash and protected by a signature of the user

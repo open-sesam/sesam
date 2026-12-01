@@ -12,6 +12,7 @@ import (
 	"github.com/jedib0t/go-pretty/v6/text"
 	"github.com/muesli/termenv"
 	"github.com/urfave/cli/v3"
+	"golang.org/x/term"
 	"opensesam.org/sesam/core"
 	"opensesam.org/sesam/repo"
 )
@@ -264,7 +265,6 @@ func HandleLog(ctx context.Context, cmd *cli.Command, r *repo.Repo) error {
 	userColor := termenv.ANSIBrightCyan
 
 	t := table.NewWriter()
-	t.SetOutputMirror(os.Stdout)
 	t.SuppressTrailingSpaces()
 
 	// A borderless table aligns the columns while staying ANSI-width aware, so
@@ -309,6 +309,5 @@ func HandleLog(ctx context.Context, cmd *cli.Command, r *repo.Repo) error {
 		return err
 	}
 
-	t.Render()
-	return nil
+	return page(ctx, os.Stdout, t.Render()+"\n", term.IsTerminal(int(os.Stdout.Fd())))
 }
