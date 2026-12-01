@@ -26,8 +26,8 @@ exec git commit -m 'develop: reseal s'
 # Update feature by rebase.
 exec git checkout feature
 exec git rebase develop
-exec sesam verify --truncate
-stderr 'Audit log history: ok'
+exec sesam verify --history
+stderr 'History: ok'
 
 # develop moves on (D3) before the feature lands; feature updates again.
 exec git checkout develop
@@ -37,15 +37,15 @@ exec git commit -m 'develop: tell carol'
 
 exec git checkout feature
 exec git rebase develop
-exec sesam verify --truncate
-stderr 'Audit log history: ok'
+exec sesam verify --history
+stderr 'History: ok'
 
 # Squash into develop, GitHub-style (no drivers, no hooks).
 exec git checkout develop
 exec git merge --squash feature
 exec git commit --no-verify -m 'squash feature'
-exec sesam verify --truncate
-stderr 'Audit log history: ok'
+exec sesam verify --history
+stderr 'History: ok'
 exec sesam user ls
 stdout bob
 stdout carol

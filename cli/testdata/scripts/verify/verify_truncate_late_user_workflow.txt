@@ -12,14 +12,14 @@ exec sesam tell bob --recipient $BOB_PUBKEY --group dev
 exec git add -A
 exec git commit -m 'tell bob'
 
-exec sesam verify --truncate
-stderr 'Audit log history: ok'
+exec sesam verify --history
+stderr 'History: ok'
 ! stderr 'only checked down to'
 
 env SESAM_ID=$BOB_KEY
-exec sesam verify --truncate
-stderr 'Audit log history: ok'
-stderr 'Audit log history: only checked down to commit [0-9a-f]+ - your identity cannot read the logs before'
+exec sesam verify --history
+stderr 'History: ok'
+stderr 'History: only checked down to commit [0-9a-f]+ - your identity cannot read the logs before'
 
 # The pre-commit hook runs the same walk but keeps quiet about it.
 exec sesam reveal

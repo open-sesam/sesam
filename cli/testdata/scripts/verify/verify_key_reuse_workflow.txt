@@ -12,7 +12,7 @@ exec git commit -m 'init sesam'
 
 # A clean repo shares no keys.
 exec sesam verify --key-reuse
-stderr 'Key re-use: ok'
+stderr 'Key reuse: ok'
 
 # Add bob with his key.
 exec sesam tell bob --recipient $BOB_PUBKEY --group dev
@@ -23,4 +23,4 @@ stderr 'user bob already has recipient'
 
 # So the repo stays clean under the key-reuse check.
 exec sesam verify --key-reuse
-stderr 'Key re-use: ok'
+stderr 'Key reuse: ok'

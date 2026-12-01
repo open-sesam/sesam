@@ -1,4 +1,4 @@
-# `sesam verify --forge-check` runs cleanly when no forge-backed users exist:
+# `sesam verify --key-sources` runs cleanly when no forge-backed users exist:
 # age-key users have no upstream keys to re-fetch. Detecting real upstream drift
 # needs a live forge, which is out of scope for the offline test suite.
 
@@ -12,5 +12,23 @@ exec git commit -m 'init sesam'
 
 exec sesam tell bob --recipient $BOB_PUBKEY --group dev
 
-exec sesam verify --forge-check
-stderr 'Forge Check: ok'
+exec sesam verify --key-sources
+stderr 'Key sources: ok'
+! stderr 'History|Config'
+
+# A bare verify runs the standard checks and leaves out the config check.
+exec sesam verify
+stderr 'History: ok'
+stderr 'Key sources: ok'
+stderr 'Key reuse: ok'
+stderr 'Integrity: ok'
+! stderr 'Config'
+
+# --all adds the config check.
+exec sesam verify --all
+stderr 'Integrity: ok'
+stderr 'Config: ok'
+
+# The old flag names are gone.
+! exec sesam verify --forge-check
+! exec sesam verify --truncate

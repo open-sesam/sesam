@@ -100,13 +100,13 @@ Removes git integration and optionally all of the sesam repo
 
 Verify sesam signatures and encryption state
 
-**--all**: Run all verifications
+**--all**: Run every check, including --config
 
-**--config**: Check sesam.yml does not declare a change that already arrived committed (not part of --all)
-
-**--forge-check**: Verify the forge public keys did not change since adding users
+**--config**: Check sesam.yml does not declare a change that already arrived committed (not part of a bare verify)
 
 **--help, -h**: show help
+
+**--history**: Verify the audit log only grew over the git history
 
 **--integrity**: Check file integrity on disk
 
@@ -114,7 +114,7 @@ Verify sesam signatures and encryption state
 
 **--key-reuse**: Double-check that no key is re-used between users
 
-**--truncate**: Verify the audit log was not truncated over history
+**--key-sources**: Verify the keys at each user's key source (forge, https, file) did not change since adding users
 
 ## clean
 

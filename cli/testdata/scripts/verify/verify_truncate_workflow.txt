@@ -1,4 +1,4 @@
-# `sesam verify --truncate` walks git history and detects a shortened audit log:
+# `sesam verify --history` walks git history and detects a shortened audit log:
 # the log at each commit must be a prefix of the next, never shrink.
 
 exec git init
@@ -17,8 +17,8 @@ cp .sesam/audit/log.jsonl log-c1.jsonl
 exec sesam add s.txt --group dev
 exec git add -A
 exec git commit -m 'c2'
-exec sesam verify --truncate
-stderr 'Audit log history: ok'
+exec sesam verify --history
+stderr 'History: ok'
 
 # Roll the log back to its (shorter) c1 content but move HEAD forward: the
 # parent commit's log is now longer than HEAD's -> truncation. The pre-commit
@@ -31,12 +31,12 @@ exec git commit --no-verify -m 'c3'
 
 # no-disk isolates the history check from the on-disk root-hash mismatch the
 # rollback also introduces.
-! exec sesam --verify-mode no-disk verify --truncate
+! exec sesam --verify-mode no-disk verify --history
 stderr 'not a prefix'
 
 # --json carries the reason, not an empty object.
-! exec sesam --verify-mode no-disk verify --truncate --json
-stdout '"truncate_error": ".*not a prefix'
+! exec sesam --verify-mode no-disk verify --history --json
+stdout '"history_error": ".*not a prefix'
 
 -- s.txt --
 top secret

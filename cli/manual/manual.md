@@ -156,13 +156,13 @@ Removes git integration and optionally all of the sesam repo
 
 Verify sesam signatures and encryption state
 
-**--all**: Run all verifications
+**--all**: Run every check, including --config
 
-**--config**: Check sesam.yml does not declare a change that already arrived committed (not part of --all)
-
-**--forge-check**: Verify the forge public keys did not change since adding users
+**--config**: Check sesam.yml does not declare a change that already arrived committed (not part of a bare verify)
 
 **--help, -h**: show help
+
+**--history**: Verify the audit log only grew over the git history
 
 **--integrity**: Check file integrity on disk
 
@@ -170,7 +170,7 @@ Verify sesam signatures and encryption state
 
 **--key-reuse**: Double-check that no key is re-used between users
 
-**--truncate**: Verify the audit log was not truncated over history
+**--key-sources**: Verify the keys at each user's key source (forge, https, file) did not change since adding users
 
 ### clean
 
@@ -702,7 +702,7 @@ cannot detect it from the rewritten remote alone.
 > - **Self-hosted:** `receive.denyNonFastForwards = true`, or a pre-receive hook.
 >
 > If a force-push does happen, do not trust the remote state. Compare against a
-> known-good clone and run `sesam verify --all` before relying on any secret.
+> known-good clone and run `sesam verify` before relying on any secret.
 >
 > The linear-history requirement is usually the better default anyway, and most
 > forges make it a one-click setting.
@@ -1275,7 +1275,7 @@ and no accidental tampering was done. This is done by this hook before every com
 - Reveal secrets whose object changed while their plaintext did not (might happen on merge or single-file checkout)
 - Seal all files you edited.
 - Refuse when a secret changed on both sides - you edited it and `git` replaced its object - and name both ways out.
-- Run `sesam verify --all`.
+- Run the history, key reuse and integrity checks of `sesam verify`.
 
 If errors happen the commit will be aborted and you can check if there is indeed something wrong.
 If you decide that all is good you can still continue with `git commit --no-verify` (this skips running the hook temporarily).
@@ -1446,7 +1446,7 @@ and warn the user. There are several checks that are being run on commits, which
 >
 > TL;DR:
 >
-> We recommend running `sesam verify --all` as part of your CI/CD pipeline.
+> We recommend running `sesam verify` as part of your CI/CD pipeline.
 > If it fails, you should fail the pipeline and let a human look over it.
 
 ### Audit Log
@@ -1502,7 +1502,7 @@ Apart from this default verification we have the `sesam verify` command. It
 will do some slightly more costly checks to see if anything malicious might be
 going on.
 
-### Audit Log truncation check
+### Audit log history check
 
 Check git history from the working tree's audit log over the staged one
 through `HEAD` back to the init commit to see if each older audit log is a
@@ -1515,7 +1515,7 @@ Including the staged log means a rewritten log is refused by the pre-commit hook
 instead of surfacing later in CI. The hook stages `.sesam` before it checks and
 leaves out the working tree, since only the staged log gets committed.
 
-This will be run on `sesam verify --truncate` and by the pre-commit hook.
+This will be run on `sesam verify --history` and by the pre-commit hook.
 
 ### File integrity check
 
@@ -1528,19 +1528,20 @@ sealers, and root-hash mismatches.
 
 This will be run on `sesam verify --integrity`
 
-### Forge synchronicity check
+### Key source check
 
-When using forge user IDs like `github:sahib`, `sesam verify --forge-check`
+When a user's keys come from a key source - a forge ID like `github:sahib`, an
+https link or a file - `sesam verify --key-sources`
 re-fetches the live keys and checks them against the values recorded in the
 audit log when the user was added. A mismatch is not a security issue per-se -
 it can also mean a user has rotated their keys upstream and might have locked
 themselves out - but it is something an admin should investigate.
 
-This will be run on `sesam verify --forge-check`
+This will be run on `sesam verify --key-sources`
 
 It does not give `sesam verify` a non-zero exit code if keys are not in sync.
 
-### Key re-use check
+### Key reuse check
 
 Each user should have their own keys. `sesam` already refuses to add a
 recipient that another user already holds, but a hand-edited or tampered audit
@@ -1549,11 +1550,20 @@ keyring and flags any public key that maps to more than one user.
 
 This will be run on `sesam verify --key-reuse`
 
+### Config check
+
+Check that `sesam.yml` does not declare a change that already arrived committed
+(see Invalid modified config). Right after an ordinary merge the
+config and the audit log can differ for honest reasons, so this check only runs
+when you ask for it.
+
+This will be run on `sesam verify --config`
+
 ### Running everything
 
-`sesam verify --all` (also the default when no check is selected) runs all of
-the above at once. It exits non-zero if any check other than the forge
-synchronicity check fails.
+`sesam verify` without a check selected runs all of the above at once, except
+the config check. `sesam verify --all` runs the config check too. Both exit
+non-zero if any check other than the key source check fails.
 
 # TEMPLATE SECRETS
 
@@ -1806,11 +1816,11 @@ the groups it needs) and point `sesam` at it explicitly so nothing prompts on a
 missing TTY:
 
 ```bash
-sesam --identity /secure/ci-key.age verify --all
+sesam --identity /secure/ci-key.age verify
 sesam --identity /secure/ci-key.age open
 ```
 
-Run `sesam verify --all` **before** you deploy and let a non-zero exit stop the
+Run `sesam verify` **before** you deploy and let a non-zero exit stop the
 pipeline. This is the integrity-vs-availability trade-off: a stronger check
 means a broken or tampered repo fails the build instead of shipping stale or
 malicious secrets. A scheduled verify job that alerts you before deploy time is

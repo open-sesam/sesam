@@ -441,15 +441,15 @@ var flagsStatus = []cli.Flag{
 var flagsVerify = []cli.Flag{
 	&cli.BoolFlag{
 		Name:  "all",
-		Usage: "Run all verifications",
+		Usage: "Run every check, including --config",
 	},
 	&cli.BoolFlag{
-		Name:  "truncate",
-		Usage: "Verify the audit log was not truncated over history",
+		Name:  "history",
+		Usage: "Verify the audit log only grew over the git history",
 	},
 	&cli.BoolFlag{
-		Name:  "forge-check",
-		Usage: "Verify the forge public keys did not change since adding users",
+		Name:  "key-sources",
+		Usage: "Verify the keys at each user's key source (forge, https, file) did not change since adding users",
 	},
 	&cli.BoolFlag{
 		Name:  "key-reuse",
@@ -461,7 +461,7 @@ var flagsVerify = []cli.Flag{
 	},
 	&cli.BoolFlag{
 		Name:  "config",
-		Usage: "Check sesam.yml does not declare a change that already arrived committed (not part of --all)",
+		Usage: "Check sesam.yml does not declare a change that already arrived committed (not part of a bare verify)",
 	},
 	flagJSON,
 }

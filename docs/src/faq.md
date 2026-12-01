@@ -165,11 +165,11 @@ the groups it needs) and point `sesam` at it explicitly so nothing prompts on a
 missing TTY:
 
 ```bash
-sesam --identity /secure/ci-key.age verify --all
+sesam --identity /secure/ci-key.age verify
 sesam --identity /secure/ci-key.age open
 ```
 
-Run `sesam verify --all` **before** you deploy and let a non-zero exit stop the
+Run `sesam verify` **before** you deploy and let a non-zero exit stop the
 pipeline. This is the integrity-vs-availability trade-off: a stronger check
 means a broken or tampered repo fails the build instead of shipping stale or
 malicious secrets. A scheduled verify job that alerts you before deploy time is

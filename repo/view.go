@@ -361,16 +361,16 @@ func (v *View) Verify(ctx context.Context, opts VerifyOptions) (*VerifyReport, e
 		}
 	}
 
-	if opts.ForgeCheck {
-		report.ForgeCheckReport = core.VerifyForgeIds(ctx, v.root, v.vstate, v.keyring, v.opts.pluginUI())
-		if report.ForgeCheckReport.IsZero() {
-			report.ForgeCheckReport = nil
+	if opts.KeySources {
+		report.KeySources = core.VerifyKeySources(ctx, v.root, v.vstate, v.keyring, v.opts.pluginUI())
+		if report.KeySources.IsZero() {
+			report.KeySources = nil
 		}
 	}
 
-	if opts.Truncation {
+	if opts.History {
 		var worktree *os.Root
-		if opts.TruncationWorktree {
+		if opts.HistoryWorktree {
 			worktree = v.root
 		}
 
@@ -381,10 +381,10 @@ func (v *View) Verify(ctx context.Context, opts VerifyOptions) (*VerifyReport, e
 			v.sesamDir, v.gitRepo, v.identities, v.opts.pluginUI(), v.vstate.InitCommit(), worktree,
 		)
 		if err != nil {
-			report.TruncateError = core.JSONError{Err: err}
+			report.HistoryError = core.JSONError{Err: err}
 		}
 
-		report.TruncateStoppedAt = stoppedAt
+		report.HistoryStoppedAt = stoppedAt
 	}
 
 	if opts.KeyReuse {

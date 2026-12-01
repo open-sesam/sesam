@@ -29,8 +29,8 @@ exec git commit -m 'develop: reseal s'
 exec git checkout feature
 ! exec git merge --no-edit develop
 exec git commit --no-edit
-exec sesam verify --truncate
-stderr 'Audit log history: ok'
+exec sesam verify --history
+stderr 'History: ok'
 
 # develop moves on again; second update.
 exec git checkout develop
@@ -41,16 +41,16 @@ exec git commit -m 'develop: tell carol'
 exec git checkout feature
 ! exec git merge --no-edit develop
 exec git commit --no-edit
-exec sesam verify --truncate
-stderr 'Audit log history: ok'
+exec sesam verify --history
+stderr 'History: ok'
 
 # Squash into develop. feature already contains develop, so git takes feature's
 # tree without calling any driver - same as GitHub. --no-verify: GitHub runs no hooks.
 exec git checkout develop
 exec git merge --squash feature
 exec git commit --no-verify -m 'squash feature'
-exec sesam verify --truncate
-stderr 'Audit log history: ok'
+exec sesam verify --history
+stderr 'History: ok'
 exec sesam user ls
 stdout bob
 stdout carol
@@ -58,8 +58,8 @@ stdout carol
 # Same with a real merge commit (GitHub "Create a merge commit").
 exec git reset --hard HEAD~1
 exec git merge --no-ff --no-verify --no-edit feature
-exec sesam verify --truncate
-stderr 'Audit log history: ok'
+exec sesam verify --history
+stderr 'History: ok'
 
 -- base.txt --
 S=BASE

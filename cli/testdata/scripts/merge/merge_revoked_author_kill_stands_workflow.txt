@@ -41,8 +41,8 @@ exec sesam user ls
 exec git checkout develop
 exec git merge --squash feature
 exec git commit --no-verify -m 'squash feature'
-exec sesam verify --truncate
-stderr 'Audit log history: ok'
+exec sesam verify --history
+stderr 'History: ok'
 exec sesam user ls
 ! stdout carol
 ! stdout bob

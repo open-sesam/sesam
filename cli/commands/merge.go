@@ -439,7 +439,7 @@ func ensureTheirsVerified(ctx context.Context, sesamDir, rev string, identityPat
 
 	defer func() { _ = theirs.Close() }()
 
-	// Truncation and forge checks need the history and the network; neither says
+	// History and key source checks need the history and the network; neither says
 	// anything about whether the objects we are about to merge are sound.
 	report, err := theirs.Verify(ctx, repo.VerifyOptions{Integrity: true, KeyReuse: true})
 	if err != nil {
