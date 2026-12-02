@@ -13,6 +13,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -579,6 +580,55 @@ func parseDetail[T AuditDetail](e *AuditEntrySigned) (*T, error) {
 
 	e.unmarshaledDetail = &d
 	return &d, nil
+}
+
+// DecodeDetail unmarshals the detail into its operation's type, so RawDetail
+// returns it. Unknown operations are left as they are.
+func (aes *AuditEntrySigned) DecodeDetail() error {
+	var err error
+	switch aes.Operation {
+	case OpInit:
+		_, err = parseDetail[DetailInit](aes)
+	case OpUserTell:
+		_, err = parseDetail[DetailUserTell](aes)
+	case OpUserKill:
+		_, err = parseDetail[DetailUserKill](aes)
+	case OpUserRename:
+		_, err = parseDetail[DetailUserRename](aes)
+	case OpUserChangeGroups:
+		_, err = parseDetail[DetailUserChangeGroups](aes)
+	case OpUserAddRecipients:
+		_, err = parseDetail[DetailUserAddRecipients](aes)
+	case OpUserRmRecipients:
+		_, err = parseDetail[DetailUserRmRecipients](aes)
+	case OpUserRegenerateSignKey:
+		_, err = parseDetail[DetailUserRegenerateSignKey](aes)
+	case OpSecretAdd:
+		_, err = parseDetail[DetailSecretAdd](aes)
+	case OpSecretRemove:
+		_, err = parseDetail[DetailSecretRemove](aes)
+	case OpSecretMove:
+		_, err = parseDetail[DetailSecretMove](aes)
+	case OpSecretChangeAccess:
+		_, err = parseDetail[DetailSecretChangeAccess](aes)
+	case OpSeal:
+		_, err = parseDetail[DetailSeal](aes)
+	case OpMerge:
+		_, err = parseDetail[DetailMerge](aes)
+	}
+
+	return err
+}
+
+// decodedCopy copies entries with their details decoded, for showing them. An
+// entry whose detail does not decode keeps a nil RawDetail.
+func decodedCopy(entries []AuditEntrySigned) []AuditEntrySigned {
+	out := slices.Clone(entries)
+	for i := range out {
+		_ = out[i].DecodeDetail()
+	}
+
+	return out
 }
 
 // Hash computes the current hash of the entry when all fields (including signature) are set.

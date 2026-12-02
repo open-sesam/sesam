@@ -1013,3 +1013,18 @@ func TestLegacyAuditLogStillLoads(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, anchor, again.Entries[0].Hash())
 }
+
+// TestDecodeDetail: an entry read from disk carries only the detail JSON;
+// decoding it yields the same type its operation was written with.
+func TestDecodeDetail(t *testing.T) {
+	for _, want := range formatReferenceLog(t).Entries {
+		t.Run(string(want.Operation), func(t *testing.T) {
+			got := want
+			got.unmarshaledDetail = nil
+
+			require.NoError(t, got.DecodeDetail())
+			require.IsType(t, want.RawDetail(), got.RawDetail())
+			require.Equal(t, want.RawDetail(), got.RawDetail())
+		})
+	}
+}

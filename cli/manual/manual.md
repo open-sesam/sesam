@@ -1574,6 +1574,73 @@ $ git commit -am 'merge'
 - Secrets only the other side changed keep your plaintext until you finish: `sesam status` lists them as stale (S) and the finalize takes the incoming version. Edit one of them before finishing and it is diverged (!) - the finalize refuses, and you pick per secret: `sesam reveal <path>` takes the incoming version, `sesam seal <path>` keeps yours (`--force-diverged` for all of them).
 - A rebase or cherry-pick uses the same machinery, but `git` runs no hook when they finish. Check `sesam status` afterwards: it names the operation and what is left to do. Secrets that lag behind show as stale there; `sesam reveal` refreshes them and `sesam seal` leaves them alone until you do.
 
+### Reverting commits
+
+`git revert <commit>` undoes a commit by applying its diff in reverse. For the
+audit log that would mean removing the entries the commit appended, which an
+append-only log must never do. A sesam change is undone with *new* entries that
+do the opposite instead: a kill for a tell, a `sesam rm` for an added secret, and
+so on. `git` cannot write those, so `sesam` does not stop you from running
+`git revert`, but it tells you what to do afterwards:
+
+- **Reverting the latest vault commit** takes its parent's audit log. The revert
+  commits fine (`git revert` runs no `pre-commit` hook), but `sesam verify`, and
+  with it the `pre-commit` hook of every later commit, reports a truncated log.
+  It lists the entries the revert removed and the commands that undo them.
+- **Reverting an older vault commit** runs the audit log merge driver. It keeps
+  the log as it is and prints the same recipe. The rest of the vault, signing
+  keys for instance, is still reverted by `git`, so the change stays in effect
+  until you undo it with `sesam`.
+
+For a revert that is already committed, the recipe redoes it on the vault from
+before it:
+
+```shell
+# Keep the revert's other changes staged:
+git reset --soft HEAD^
+# The vault as it was before the revert:
+git checkout HEAD -- :/.sesam ':(top,glob)**/sesam.yml'
+# The inverse of what the reverted commit recorded:
+sesam kill --user bob
+# Commit again, with the revert's message:
+git add :/.sesam ':(top,glob)**/sesam.yml'
+git commit -C ORIG_HEAD
+```
+
+`git revert --no-commit <commit>` is the easier way, since nothing has to be
+redone. Take the vault back from `HEAD`, record the inverse with `sesam` and finish
+with `git revert --continue`.
+
+What each entry needs to be undone:
+
+| Entry                       | Undo with                                                                  |
+|-----------------------------|----------------------------------------------------------------------------|
+| told a user                 | `sesam kill --user <user>`                                                 |
+| removed a user              | `sesam tell --user <user> --recipient <key> --group <groups>` as before    |
+| renamed a user              | `sesam user rename <new> <old>`                                            |
+| changed a user's groups     | `sesam user change-groups --user <user> --group <groups>` as before        |
+| added / removed recipients  | `sesam user remove-recipient` / `sesam user add-recipient`                 |
+| added a secret              | `sesam rm <path>`                                                          |
+| removed a secret            | restore the plaintext (see below), then `sesam add <path> --group <groups>` |
+| moved a secret              | `sesam mv <new> <old>`                                                     |
+| changed a secret's access   | `sesam add <path> --group <groups>` as before                              |
+| sealed content              | restore the plaintext (see below), then `sesam seal <path>`                |
+| regenerated a signing key   | nothing - a signing key is never rolled back                               |
+| a merge                     | undo the changes it brought in one by one                                  |
+
+`sesam log` shows what groups and keys were in place before. The plaintext a
+secret had before a commit is in git:
+
+```shell
+git show --textconv '<commit>^:.sesam/objects/<path>.sesam' > <path>
+```
+
+> **Warning**
+>
+> Fixing a committed revert rewrites history. If it was pushed already, you will
+> have to force-push - which a protected branch does not allow. There the
+> truncated log stays in the history for good, so prefer `git revert --no-commit`.
+
 # VERIFYING
 
 Since `sesam` is a tool focused on security, we need to constantly check whether we have been compromised
@@ -1909,7 +1976,9 @@ verified state and what's on disk disagree; the cause is usually one of:
   `git revert` of a vault commit or an audit log merge conflict resolved by
   taking one side, followed by a sesam command that writes on top of it. The
   pre-commit hook refuses such a commit; `git checkout HEAD -- .sesam` and
-  redoing the change with sesam fixes it.
+  redoing the change with sesam fixes it. For a `git revert`, verify lists the
+  sesam commands that undo the reverted commit (see
+  Reverting commits).
 - **Genuine tampering.** Truncation or substitution of the audit log (see below).
 
 If verify reports the **audit log was truncated** or the **init file changed**,

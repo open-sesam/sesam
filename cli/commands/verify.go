@@ -77,8 +77,29 @@ func verifyOpts(cmd *cli.Command) repo.VerifyOptions {
 
 // rewrittenHints explains a rewritten audit log: why it matters, how it
 // usually happens and how to get out.
-func rewrittenHints(e *core.AuditLogRewrittenError) []string {
+func rewrittenHints(ctx context.Context, sesamDir string, e *core.AuditLogRewrittenError) []string {
 	sesam := e.SesamPath
+	if rev := revertedCommit(ctx, sesamDir, e); rev != "" {
+		staged := e.Newer == core.SnapshotStaged
+		state := revertCommitted
+		if staged {
+			state = revertStaged
+		}
+
+		lines := append([]string{
+			"`git revert` cannot undo a sesam change: the audit log may only grow, so git removed the entries of " + short(rev) + " instead.",
+		}, revertHints(sesamDir, sesam, rev, state, e.Dropped)...)
+
+		if !staged && !isHead(ctx, sesamDir, e.Newer) {
+			lines = append(lines,
+				"The revert "+short(e.Newer)+" is not the latest commit: run `git rebase -i "+short(e.Newer)+"^`, mark it `edit`",
+				"and run the steps above when the rebase stops there, then `git rebase --continue`.",
+			)
+		}
+
+		return indent(lines)
+	}
+
 	lines := []string{
 		"  Note that sesam's audit log may only grow. Every commit has to keep all entries of its parent's log.",
 		"  Dropped or rewritten entries could otherwise undo what was recorded, e.g. bring back a removed user.",
@@ -113,7 +134,7 @@ func rewrittenHints(e *core.AuditLogRewrittenError) []string {
 	)
 }
 
-func printReport(opts repo.VerifyOptions, report *repo.VerifyReport) {
+func printReport(ctx context.Context, sesamDir string, opts repo.VerifyOptions, report *repo.VerifyReport) {
 	out := termenv.NewOutput(os.Stdout)
 
 	orange := func(s string) string {
@@ -164,7 +185,7 @@ func printReport(opts repo.VerifyOptions, report *repo.VerifyReport) {
 
 			var rewritten *core.AuditLogRewrittenError
 			if errors.As(report.HistoryError, &rewritten) {
-				for _, line := range rewrittenHints(rewritten) {
+				for _, line := range rewrittenHints(ctx, sesamDir, rewritten) {
 					slog.Warn(line)
 				}
 			}
@@ -304,7 +325,7 @@ func HandleVerify(ctx context.Context, cmd *cli.Command, r *repo.Repo) error {
 			return err
 		}
 	} else {
-		printReport(opts, report)
+		printReport(ctx, r.SesamDir(), opts, report)
 	}
 
 	if !report.OK() {

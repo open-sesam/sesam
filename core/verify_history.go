@@ -40,6 +40,10 @@ type AuditLogRewrittenError struct {
 	// SesamPath is the vault's .sesam directory, relative to the worktree root.
 	SesamPath string
 
+	// Dropped are the entries of Older that Newer lacks, from the first one it
+	// does not hold on. Nil when Older's log was not read.
+	Dropped []AuditEntrySigned
+
 	Err error
 }
 
@@ -361,6 +365,18 @@ func auditLogIsPrefix(new, old *AuditLog) error {
 	return nil
 }
 
+// droppedEntries returns the entries of `old` from the first one `new` does
+// not hold at the same index, nil if `new` extends `old`.
+func droppedEntries(new, old *AuditLog) []AuditEntrySigned {
+	for idx := range old.Entries {
+		if idx >= len(new.Entries) || new.Entries[idx].Signature != old.Entries[idx].Signature {
+			return decodedCopy(old.Entries[idx:])
+		}
+	}
+
+	return nil
+}
+
 // auditLogCovers tests that every entry of `old` is accounted for in `new`:
 // either `old` is a prefix of `new`, or `new` holds a merge that took in
 // exactly `old`. The latter is what a branch looks like that merged its
@@ -538,6 +554,7 @@ func VerifyHistory(
 					Older:     curr.Commit,
 					Newer:     prev.Commit,
 					SesamPath: sesamPath,
+					Dropped:   droppedEntries(prev.Log, curr.Log),
 					Err:       err,
 				}
 			}

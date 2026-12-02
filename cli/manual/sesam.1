@@ -1924,6 +1924,96 @@ Secrets only the other side changed keep your plaintext until you finish: \fBses
 .IP \(bu 2
 A rebase or cherry-pick uses the same machinery, but \fBgit\fR runs no hook when they finish. Check \fBsesam status\fR afterwards: it names the operation and what is left to do. Secrets that lag behind show as stale there; \fBsesam reveal\fR refreshes them and \fBsesam seal\fR leaves them alone until you do.
 
+.SS Reverting commits
+\fBgit revert <commit>\fR undoes a commit by applying its diff in reverse. For the
+audit log that would mean removing the entries the commit appended, which an
+append-only log must never do. A sesam change is undone with \fInew\fP entries that
+do the opposite instead: a kill for a tell, a \fBsesam rm\fR for an added secret, and
+so on. \fBgit\fR cannot write those, so \fBsesam\fR does not stop you from running
+\fBgit revert\fR, but it tells you what to do afterwards:
+.IP \(bu 2
+\fBReverting the latest vault commit\fP takes its parent's audit log. The revert
+commits fine (\fBgit revert\fR runs no \fBpre-commit\fR hook), but \fBsesam verify\fR, and
+with it the \fBpre-commit\fR hook of every later commit, reports a truncated log.
+It lists the entries the revert removed and the commands that undo them.
+.IP \(bu 2
+\fBReverting an older vault commit\fP runs the audit log merge driver. It keeps
+the log as it is and prints the same recipe. The rest of the vault, signing
+keys for instance, is still reverted by \fBgit\fR, so the change stays in effect
+until you undo it with \fBsesam\fR\&.
+
+.PP
+For a revert that is already committed, the recipe redoes it on the vault from
+before it:
+
+.EX
+# Keep the revert's other changes staged:
+git reset --soft HEAD^
+# The vault as it was before the revert:
+git checkout HEAD -- :/.sesam ':(top,glob)**/sesam.yml'
+# The inverse of what the reverted commit recorded:
+sesam kill --user bob
+# Commit again, with the revert's message:
+git add :/.sesam ':(top,glob)**/sesam.yml'
+git commit -C ORIG_HEAD
+.EE
+
+.PP
+\fBgit revert --no-commit <commit>\fR is the easier way, since nothing has to be
+redone. Take the vault back from \fBHEAD\fR, record the inverse with \fBsesam\fR and finish
+with \fBgit revert --continue\fR\&.
+
+.PP
+What each entry needs to be undone:
+
+.TS
+allbox;
+l l 
+l l .
+\fBEntry\fP	\fBUndo with\fP
+told a user	\fBsesam kill --user <user>\fR
+removed a user	\fBsesam tell --user <user> --recipient <key> --group <groups>\fR as before
+renamed a user	\fBsesam user rename <new> <old>\fR
+changed a user's groups	\fBsesam user change-groups --user <user> --group <groups>\fR as before
+added / removed recipients	\fBsesam user remove-recipient\fR / \fBsesam user add-recipient\fR
+added a secret	\fBsesam rm <path>\fR
+removed a secret	T{
+restore the plaintext (see below), then \fBsesam add <path> --group <groups>\fR
+T}
+moved a secret	\fBsesam mv <new> <old>\fR
+changed a secret's access	\fBsesam add <path> --group <groups>\fR as before
+sealed content	T{
+restore the plaintext (see below), then \fBsesam seal <path>\fR
+T}
+regenerated a signing key	T{
+nothing - a signing key is never rolled back
+T}
+a merge	T{
+undo the changes it brought in one by one
+T}
+.TE
+
+.PP
+\fBsesam log\fR shows what groups and keys were in place before. The plaintext a
+secret had before a commit is in git:
+
+.EX
+git show --textconv '<commit>^:.sesam/objects/<path>.sesam' > <path>
+.EE
+
+.PP
+.RS
+
+.PP
+\fBWarning\fP
+
+.PP
+Fixing a committed revert rewrites history. If it was pushed already, you will
+have to force-push - which a protected branch does not allow. There the
+truncated log stays in the history for good, so prefer \fBgit revert --no-commit\fR\&.
+
+.RE
+
 
 .SH VERIFYING
 Since \fBsesam\fR is a tool focused on security, we need to constantly check whether we have been compromised
@@ -2328,7 +2418,9 @@ the hooks normally do this for you on checkout.
 \fBgit revert\fR of a vault commit or an audit log merge conflict resolved by
 taking one side, followed by a sesam command that writes on top of it. The
 pre-commit hook refuses such a commit; \fBgit checkout HEAD -- .sesam\fR and
-redoing the change with sesam fixes it.
+redoing the change with sesam fixes it. For a \fBgit revert\fR, verify lists the
+sesam commands that undo the reverted commit (see
+Reverting commits).
 .IP \(bu 2
 \fBGenuine tampering.\fP Truncation or substitution of the audit log (see below).
 

@@ -63,6 +63,10 @@ import (
 type ConflictResolution struct {
 	Resolutions []ConflictResolutionEntry
 	Conflicts   int
+
+	// Reverted is set instead of merging when the incoming log is a truncation
+	// of the base, i.e. a `git revert`: the entries it would drop. Ours is kept.
+	Reverted []AuditEntrySigned
 }
 
 // mergeStates are the four states a resolver needs to place one of theirs'
@@ -175,6 +179,21 @@ func commonPrefix(a, b *AuditLog) *AuditLog {
 	}
 
 	return &AuditLog{Entries: append([]AuditEntrySigned(nil), a.Entries[:n]...)}
+}
+
+// TruncatedEntries returns the entries of `older` that `newer` lacks, if
+// `newer` is a strict prefix of it - what a `git revert` of a commit that
+// appended to the log hands the merge driver as theirs. Nil otherwise.
+func TruncatedEntries(newer, older *AuditLog) []AuditEntrySigned {
+	if newer == nil || older == nil || len(newer.Entries) >= len(older.Entries) {
+		return nil
+	}
+
+	if n := len(newer.Entries); len(commonPrefix(newer, older).Entries) == n {
+		return decodedCopy(older.Entries[n:])
+	}
+
+	return nil
 }
 
 // AuditMerge rebases 'theirs' entries onto 'ours', using 'origin' as the merge
