@@ -6,7 +6,7 @@ exec git config user.email test@sesam.dev
 exec git config user.name 'Sesam Test'
 
 exec sesam init --user admin
-exec sesam tell --user bob --recipient age1tdy2pxsfwpxxe0c9cuwty8zpsv6uuhf4zyug5f9lfl982lh3tctqrw2ll7 --group dev
+exec sesam tell bob --recipient age1tdy2pxsfwpxxe0c9cuwty8zpsv6uuhf4zyug5f9lfl982lh3tctqrw2ll7 --group dev
 
 # A secret in a sub-config of its own.
 mkdir svc

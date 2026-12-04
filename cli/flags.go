@@ -35,9 +35,7 @@ var flagSeal = &cli.BoolFlag{
 	Usage:   "Seal every secret from its plaintext as it is, stale and diverged ones included",
 }
 
-// userFlag builds the --user flag. Required-ness and help text differ per
-// command (init guesses from git, kill needs it), so it is parametrized rather
-// than a single shared variable.
+// userFlag builds init's --user flag.
 func userFlag(required bool, usage string) cli.Flag {
 	return &cli.StringFlag{
 		Name:     flagUser,
@@ -115,6 +113,11 @@ var flagsGeneral = []cli.Flag{
 		Sources: cli.EnvVars("SESAM_NO_COLOR"),
 	},
 	&cli.BoolFlag{
+		Name:    "no-pager",
+		Usage:   "Never open a pager, print long output directly",
+		Sources: cli.EnvVars("SESAM_NO_PAGER"),
+	},
+	&cli.BoolFlag{
 		Name:    "verbose",
 		Aliases: []string{"v"},
 		Usage:   "Print more log output",
@@ -131,9 +134,10 @@ var flagsGeneral = []cli.Flag{
 		},
 	},
 	&cli.StringFlag{
-		Name:  "verify-mode",
-		Usage: "Adjust how strong or weak the disk state is verified ('all', or 'no-disk')",
-		Value: "all",
+		Name:    "verify-mode",
+		Usage:   "Choose whether the disk state is verified against the audit log ('disk' or 'no-disk')",
+		Value:   "disk",
+		Sources: cli.EnvVars("SESAM_VERIFY_MODE"),
 	},
 	&cli.StringFlag{
 		Name:    "cpuprofile",
@@ -285,7 +289,6 @@ var flagsEdit = []cli.Flag{
 
 // flagsTell contains controls for adding or updating users.
 var flagsTell = []cli.Flag{
-	userFlag(false, "User name to add or update"),
 	recipientsFlag(false),
 	groupFlag("Group assignment (repeatable)"),
 	groupAddFlag("Add to the user's existing groups instead of replacing them"),
@@ -295,7 +298,6 @@ var flagsTell = []cli.Flag{
 
 // flagsKill contains controls for removing users.
 var flagsKill = []cli.Flag{
-	userFlag(true, "User name to remove"),
 	flagNoSeal,
 	flagSeal,
 }
@@ -308,23 +310,7 @@ var flagsListUsers = []cli.Flag{flagJSON}
 
 var flagsRenameUser = []cli.Flag{}
 
-var flagsUserChangeGroups = []cli.Flag{
-	userFlag(true, "Which user should be changed"),
-	groupFlag("Group assignment for the user (repeatable) - 'admin' is implicit"),
-	groupAddFlag("Add to the user's existing groups instead of replacing them"),
-	flagNoSeal,
-	flagSeal,
-}
-
-var flagsUserAddRecipient = []cli.Flag{
-	userFlag(true, "Which user receives the new recipient"),
-	recipientsFlag(true),
-	flagNoSeal,
-	flagSeal,
-}
-
 var flagsUserRemoveRecipient = []cli.Flag{
-	userFlag(true, "Which user loses the specified recipient"),
 	recipientsFlag(true),
 	flagNoSeal,
 	flagSeal,
@@ -336,7 +322,6 @@ var flagsUserRemoveRecipient = []cli.Flag{
 }
 
 var flagsUserRegenerateSignKey = []cli.Flag{
-	userFlag(true, "Which user gets a new signing key"),
 	flagNoSeal,
 	flagSeal,
 }
@@ -463,15 +448,15 @@ var flagsStatus = []cli.Flag{
 var flagsVerify = []cli.Flag{
 	&cli.BoolFlag{
 		Name:  "all",
-		Usage: "Run all verifications",
+		Usage: "Run every check, including --config",
 	},
 	&cli.BoolFlag{
-		Name:  "truncate",
-		Usage: "Verify the audit log was not truncated over history",
+		Name:  "history",
+		Usage: "Verify the audit log only grew over the git history",
 	},
 	&cli.BoolFlag{
-		Name:  "forge-check",
-		Usage: "Verify the forge public keys did not change since adding users",
+		Name:  "key-sources",
+		Usage: "Verify the keys at each user's key source (forge, https, file) did not change since adding users",
 	},
 	&cli.BoolFlag{
 		Name:  "key-reuse",
@@ -483,7 +468,7 @@ var flagsVerify = []cli.Flag{
 	},
 	&cli.BoolFlag{
 		Name:  "config",
-		Usage: "Check sesam.yml does not declare a change that already arrived committed (not part of --all)",
+		Usage: "Check sesam.yml does not declare a change that already arrived committed (not part of a bare verify)",
 	},
 	flagJSON,
 }

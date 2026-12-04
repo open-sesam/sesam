@@ -6,13 +6,13 @@ sesam-repo
 
 # OURS: add bob.
 exec git checkout -b ours
-exec sesam tell --user bob --recipient $BOB_PUBKEY --group dev
+exec sesam tell bob --recipient $BOB_PUBKEY --group dev
 exec git add -A
 exec git commit -m 'ours: add bob'
 
 # THEIRS: branch off the init commit and add carol.
 exec git checkout -b theirs ours~1
-exec sesam tell --user carol --recipient $CAROL_PUBKEY --group dev
+exec sesam tell carol --recipient $CAROL_PUBKEY --group dev
 exec git add -A
 exec git commit -m 'theirs: add carol'
 

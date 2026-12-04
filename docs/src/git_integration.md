@@ -64,7 +64,7 @@ and no accidental tampering was done. This is done by this hook before every com
 - Reveal secrets whose object changed while their plaintext did not (might happen on merge or single-file checkout)
 - Seal all files you edited.
 - Refuse when a secret changed on both sides - you edited it and `git` replaced its object - and name both ways out.
-- Run `sesam verify --all`.
+- Run the history, key reuse and integrity checks of `sesam verify`.
 
 If errors happen the commit will be aborted and you can check if there is indeed something wrong.
 If you decide that all is good you can still continue with `git commit --no-verify` (this skips running the hook temporarily).

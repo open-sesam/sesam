@@ -4,7 +4,7 @@
 sesam-repo
 
 # Base: bob in dev.
-exec sesam tell --user bob --recipient $BOB_PUBKEY --group dev
+exec sesam tell bob --recipient $BOB_PUBKEY --group dev
 exec git add -A
 exec git commit -m 'add bob'
 

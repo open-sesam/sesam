@@ -5,18 +5,18 @@ sesam-repo
 
 # bob is a dev (non-admin) but a recipient of the audit key, so he can decrypt
 # the log - he just may not merge it.
-exec sesam tell --user bob --recipient $BOB_PUBKEY --group dev
+exec sesam tell bob --recipient $BOB_PUBKEY --group dev
 exec git add -A
 exec git commit -m 'add bob'
 
 # Two log-only divergences so the audit-log driver is invoked on merge.
 exec git checkout -b ours
-exec sesam user change-groups --user bob --group-add ops
+exec sesam tell bob --group-add ops
 exec git add -A
 exec git commit -m 'ours: bob += ops'
 
 exec git checkout -b theirs ours~1
-exec sesam user change-groups --user bob --group-add sec
+exec sesam tell bob --group-add sec
 exec git add -A
 exec git commit -m 'theirs: bob += sec'
 

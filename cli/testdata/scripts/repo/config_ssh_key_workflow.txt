@@ -22,8 +22,8 @@ exec sesam config apply
 
 # Removing the key via the CLI (which passes the recorded, comment-less form)
 # still finds the commented entry in sesam.yml.
-exec sesam tell --user bob --recipient age1tdy2pxsfwpxxe0c9cuwty8zpsv6uuhf4zyug5f9lfl982lh3tctqrw2ll7
-exec sesam user remove-recipient --user bob --recipient 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGton+aQGCo+e3c/DPpR6qXCZwBNlh15Aqwua74O/SFA'
+exec sesam tell bob --recipient age1tdy2pxsfwpxxe0c9cuwty8zpsv6uuhf4zyug5f9lfl982lh3tctqrw2ll7
+exec sesam user remove-recipient bob --recipient 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGton+aQGCo+e3c/DPpR6qXCZwBNlh15Aqwua74O/SFA'
 ! grep 'bob@laptop' sesam.yml
 exec sesam config diff
 ! stdout .

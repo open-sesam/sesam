@@ -6,20 +6,20 @@
 
 sesam-repo
 
-exec sesam tell --user bob --recipient $BOB_PUBKEY --group dev
+exec sesam tell bob --recipient $BOB_PUBKEY --group dev
 exec git add -A
 exec git commit -m 'base: bob'
 
 # X changes bob's groups; Y adds carol. (Tags pin the pre-merge tips so we can
 # build the criss-cross without capturing hashes.)
 exec git checkout -b X
-exec sesam user change-groups --user bob --group-add opsx
+exec sesam tell bob --group-add opsx
 exec git add -A
 exec git commit -m 'x1'
 exec git tag x1
 
 exec git checkout -b Y X~1
-exec sesam tell --user carol --recipient $CAROL_PUBKEY --group dev
+exec sesam tell carol --recipient $CAROL_PUBKEY --group dev
 exec git add -A
 exec git commit -m 'y1'
 exec git tag y1

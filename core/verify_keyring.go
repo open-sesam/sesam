@@ -42,35 +42,35 @@ func VerifyKeyReuse(kr Keyring) []SharedPublicKey {
 	return results
 }
 
-type ForgeReportEntry struct {
+type KeySourceReportEntry struct {
 	User   string `json:"user"`
 	PubKey string `json:"pubkey"`
 }
 
-type ForgeReportError struct {
+type KeySourceReportError struct {
 	User   string    `json:"user"`
 	Source KeySource `json:"source"`
 	Error  error     `json:"error"`
 }
 
-type ForgeReport struct {
+type KeySourceReport struct {
 	// Added are public keys that are in the specified source
-	Added []ForgeReportEntry `json:"added,omitempty"`
+	Added []KeySourceReportEntry `json:"added,omitempty"`
 
 	// Deleted are public keys that are not anymore in any of the specified sources.
-	Deleted []ForgeReportEntry `json:"deleted,omitempty"`
+	Deleted []KeySourceReportEntry `json:"deleted,omitempty"`
 
 	// Errored are public keys that could not be retrieved at this time any more.
-	Errored []ForgeReportError `json:"errored,omitempty"`
+	Errored []KeySourceReportError `json:"errored,omitempty"`
 }
 
-func (fr *ForgeReport) IsZero() bool {
+func (fr *KeySourceReport) IsZero() bool {
 	return len(fr.Added) == 0 && len(fr.Deleted) == 0 && len(fr.Errored) == 0
 }
 
-// VerifyForgeIds checks the public keys of all users and will re-fetch the source they were from.
-// Difference to the current state will be highlighted in the returned ForgeReport.
-func VerifyForgeIds(ctx context.Context, root *os.Root, vstate *VerifiedState, kr Keyring, pluginUI *PluginUI) *ForgeReport {
+// VerifyKeySources checks the public keys of all users and will re-fetch the source they were from.
+// Difference to the current state will be highlighted in the returned KeySourceReport.
+func VerifyKeySources(ctx context.Context, root *os.Root, vstate *VerifiedState, kr Keyring, pluginUI *PluginUI) *KeySourceReport {
 	currUserMap := make(map[string]Recipients)
 	for user, recps := range kr.ListUsers() {
 		currUserMap[user] = slices.Clone(recps)
@@ -83,7 +83,7 @@ func VerifyForgeIds(ctx context.Context, root *os.Root, vstate *VerifiedState, k
 	}
 
 	var mapMu sync.Mutex
-	errMap := make(map[string][]ForgeReportError)
+	errMap := make(map[string][]KeySourceReportError)
 	newUserMap := make(map[string]Recipients)
 
 	wg := &sync.WaitGroup{}
@@ -98,7 +98,7 @@ func VerifyForgeIds(ctx context.Context, root *os.Root, vstate *VerifiedState, k
 				newRecps, err := ParseAndResolveRecipients(ctx, root, []string{string(job.Source)}, pluginUI)
 				if err != nil {
 					mapMu.Lock()
-					errMap[job.User] = append(errMap[job.User], ForgeReportError{
+					errMap[job.User] = append(errMap[job.User], KeySourceReportError{
 						User:   job.User,
 						Source: job.Source,
 						Error:  JSONError{Err: err},
@@ -137,7 +137,7 @@ func VerifyForgeIds(ctx context.Context, root *os.Root, vstate *VerifiedState, k
 	close(jobsCh)
 	wg.Wait()
 
-	report := ForgeReport{}
+	report := KeySourceReport{}
 	for _, errResults := range errMap {
 		report.Errored = append(report.Errored, errResults...)
 
@@ -173,7 +173,7 @@ func VerifyForgeIds(ctx context.Context, root *os.Root, vstate *VerifiedState, k
 			}
 
 			// Key seems to be new:
-			report.Added = append(report.Added, ForgeReportEntry{
+			report.Added = append(report.Added, KeySourceReportEntry{
 				User:   user,
 				PubKey: newPubKey.String(),
 			})
@@ -187,20 +187,20 @@ func VerifyForgeIds(ctx context.Context, root *os.Root, vstate *VerifiedState, k
 				continue
 			}
 
-			report.Deleted = append(report.Deleted, ForgeReportEntry{
+			report.Deleted = append(report.Deleted, KeySourceReportEntry{
 				User:   user,
 				PubKey: leftOverPubKey.String(),
 			})
 		}
 	}
 
-	sortByUser := func(i, j ForgeReportEntry) int {
+	sortByUser := func(i, j KeySourceReportEntry) int {
 		return strings.Compare(i.User, j.User)
 	}
 
 	slices.SortStableFunc(report.Added, sortByUser)
 	slices.SortStableFunc(report.Deleted, sortByUser)
-	slices.SortStableFunc(report.Errored, func(i, j ForgeReportError) int {
+	slices.SortStableFunc(report.Errored, func(i, j KeySourceReportError) int {
 		return strings.Compare(i.User, j.User)
 	})
 

@@ -16,6 +16,7 @@ sesam
 [--lock-timeout]=[value]
 [--memprofile]=[value]
 [--no-color]
+[--no-pager]
 [--quiet|-q]
 [--sesam-dir|-r|--repo]=[value]
 [--verbose|-v]
@@ -57,13 +58,15 @@ sesam [GLOBAL OPTIONS] [command [COMMAND OPTIONS]] [ARGUMENTS...]
 
 **--no-color**: Disable color always (a non-empty $NO_COLOR does the same) \[$SESAM_NO_COLOR\]
 
+**--no-pager**: Never open a pager, print long output directly \[$SESAM_NO_PAGER\]
+
 **--quiet, -q**: Print less log output
 
 **--sesam-dir, -r, --repo**="": Directory where .sesam lives \[$SESAM_DIR\] (default: ".")
 
 **--verbose, -v**: Print more log output
 
-**--verify-mode**="": Adjust how strong or weak the disk state is verified ('all', or 'no-disk') (default: "all")
+**--verify-mode**="": Choose whether the disk state is verified against the audit log ('disk' or 'no-disk') \[$SESAM_VERIFY_MODE\] (default: "disk")
 
 **--version**: Print the version and exit
 
@@ -102,13 +105,13 @@ Removes git integration and optionally all of the sesam repo
 
 Verify sesam signatures and encryption state
 
-**--all**: Run all verifications
+**--all**: Run every check, including --config
 
-**--config**: Check sesam.yml does not declare a change that already arrived committed (not part of --all)
-
-**--forge-check**: Verify the forge public keys did not change since adding users
+**--config**: Check sesam.yml does not declare a change that already arrived committed (not part of a bare verify)
 
 **--help, -h**: show help
+
+**--history**: Verify the audit log only grew over the git history
 
 **--integrity**: Check file integrity on disk
 
@@ -116,7 +119,7 @@ Verify sesam signatures and encryption state
 
 **--key-reuse**: Double-check that no key is re-used between users
 
-**--truncate**: Verify the audit log was not truncated over history
+**--key-sources**: Verify the keys at each user's key source (forge, https, file) did not change since adding users
 
 ## clean
 
@@ -310,7 +313,7 @@ Plan and execute secret rotation
 
 ## tell
 
-Add a person to a group and re-encrypt files
+Add or update a user and re-encrypt files
 
 **--group, -g**="": Group assignment (repeatable)
 
@@ -324,19 +327,15 @@ Add a person to a group and re-encrypt files
 
 **--seal-all, --all**: Seal every secret from its plaintext as it is, stale and diverged ones included
 
-**--user, -u**="": User name to add or update
+## forget, kill
 
-## kill
-
-Remove a person from the sesam repo entirely
+Remove a user from the sesam repo entirely
 
 **--help, -h**: show help
 
 **--no-seal**: Do not run 'sesam seal' afterwards - useful when batching
 
 **--seal-all, --all**: Seal every secret from its plaintext as it is, stale and diverged ones included
-
-**--user, -u**="": User name to remove
 
 ## user, u
 
@@ -346,41 +345,11 @@ User management commands
 
 ### list, ls
 
-List persons, groups, and access
+List users, groups, and access
 
 **--help, -h**: show help
 
 **--json**: Print output as JSON
-
-### change-groups
-
-Change the groups a user is in
-
-**--group, -g**="": Group assignment for the user (repeatable) - 'admin' is implicit
-
-**--group-add, -G**="": Add to the user's existing groups instead of replacing them
-
-**--help, -h**: show help
-
-**--no-seal**: Do not run 'sesam seal' afterwards - useful when batching
-
-**--seal-all, --all**: Seal every secret from its plaintext as it is, stale and diverged ones included
-
-**--user, -u**="": Which user should be changed
-
-### add-recipient, ar
-
-Add a recipient to an existing user
-
-**--help, -h**: show help
-
-**--no-seal**: Do not run 'sesam seal' afterwards - useful when batching
-
-**--recipient**="": Recipient key spec (e.g. github:alice) - can be given several times
-
-**--seal-all, --all**: Seal every secret from its plaintext as it is, stale and diverged ones included
-
-**--user, -u**="": Which user receives the new recipient
 
 ### remove-recipient, rr
 
@@ -396,8 +365,6 @@ Remove a recipient from an existing user (may not be the last one)
 
 **--seal-all, --all**: Seal every secret from its plaintext as it is, stale and diverged ones included
 
-**--user, -u**="": Which user loses the specified recipient
-
 ### regen-sign-key, rsk
 
 Regenerate the signing key of a specific user
@@ -407,8 +374,6 @@ Regenerate the signing key of a specific user
 **--no-seal**: Do not run 'sesam seal' afterwards - useful when batching
 
 **--seal-all, --all**: Seal every secret from its plaintext as it is, stale and diverged ones included
-
-**--user, -u**="": Which user gets a new signing key
 
 ### rename
 

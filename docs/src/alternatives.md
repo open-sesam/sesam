@@ -180,7 +180,7 @@ recipient listed there is equal.
 | sesam                                                            | ✓       | ✓              | ✓ (encrypted, signed, hash-chained) | manual         | ✓ (automatic)    |
 
 ² `gopass recipients remove` re-encrypts every secret to the remaining recipients. It is a
-separate step you have to remember; sesam does it as part of `sesam kill` and rotates the
+separate step you have to remember; sesam does it as part of `sesam forget` and rotates the
 underlying key while doing so. Neither can help with what the removed person already read,
 or with old revisions still sitting in the git history - gopass says so plainly in its docs,
 and it applies to sesam just the same.

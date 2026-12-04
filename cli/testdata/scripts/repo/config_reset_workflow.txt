@@ -11,7 +11,7 @@ exec git config user.email test@sesam.dev
 exec git config user.name 'Sesam Test'
 
 exec sesam init --user admin
-exec sesam tell --user bob --recipient $BOB_PUBKEY --group dev
+exec sesam tell bob --recipient $BOB_PUBKEY --group dev
 exec git add -A
 exec git commit -m 'init sesam'
 

@@ -10,10 +10,10 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// HTTP is intentionally not exercised here: VerifyForgeIds delegates to
+// HTTP is intentionally not exercised here: VerifyKeySources delegates to
 // ParseAndResolveRecipients, which dispatches on the KeySource prefix. The
 // file:// branch and the https:// / forge branches are equivalent from
-// VerifyForgeIds' point of view — both yield a non-manual KeySource that is
+// VerifyKeySources' point of view — both yield a non-manual KeySource that is
 // re-fetched on each call. Using file:// keeps the test hermetic; the
 // HTTP-specific resolveLink code path is covered by recipient_test.go.
 
@@ -28,7 +28,7 @@ func writeForgeFile(t *testing.T, dir, name, key string) KeySource {
 }
 
 // recipientFromKey parses an age public-key string and tags it with src so the
-// producer in VerifyForgeIds dispatches a re-fetch job for it.
+// producer in VerifyKeySources dispatches a re-fetch job for it.
 func recipientFromKey(t *testing.T, key string, src KeySource) *Recipient {
 	t.Helper()
 	r, err := ParseRecipient(key, NewNonInteractivePluginUI())
@@ -75,7 +75,7 @@ func keyOf(t *testing.T, name string) string {
 	return newTestUser(t, name).Recipient.String()
 }
 
-func TestVerifyForgeIds_NoForgeUsers(t *testing.T) {
+func TestVerifyKeySources_NoForgeUsers(t *testing.T) {
 	// Only manual keys: no jobs dispatched, no fetches, empty report.
 	f := newForgeFixture(t)
 	pu := NewNonInteractivePluginUI()
@@ -85,37 +85,37 @@ func TestVerifyForgeIds_NoForgeUsers(t *testing.T) {
 	require.Equal(t, KeySourceManual, r.Source)
 	f.addUser(t, "alice", r)
 
-	report := VerifyForgeIds(context.Background(), f.Root, f.State, f.Kr, pu)
+	report := VerifyKeySources(context.Background(), f.Root, f.State, f.Kr, pu)
 	require.NotNil(t, report)
 	require.Empty(t, report.Added)
 	require.Empty(t, report.Deleted)
 	require.Empty(t, report.Errored)
 }
 
-func TestVerifyForgeIds_EmptyState(t *testing.T) {
+func TestVerifyKeySources_EmptyState(t *testing.T) {
 	// Truly nothing to verify.
 	f := newForgeFixture(t)
-	report := VerifyForgeIds(context.Background(), f.Root, f.State, f.Kr, NewNonInteractivePluginUI())
+	report := VerifyKeySources(context.Background(), f.Root, f.State, f.Kr, NewNonInteractivePluginUI())
 	require.NotNil(t, report)
 	require.Empty(t, report.Added)
 	require.Empty(t, report.Deleted)
 	require.Empty(t, report.Errored)
 }
 
-func TestVerifyForgeIds_Stable(t *testing.T) {
+func TestVerifyKeySources_Stable(t *testing.T) {
 	// Forge content matches keyring exactly: no diff.
 	f := newForgeFixture(t)
 	aliceKey := keyOf(t, "alice")
 	src := writeForgeFile(t, f.Dir, "alice.pub", aliceKey)
 	f.addUser(t, "alice", recipientFromKey(t, aliceKey, src))
 
-	report := VerifyForgeIds(context.Background(), f.Root, f.State, f.Kr, NewNonInteractivePluginUI())
+	report := VerifyKeySources(context.Background(), f.Root, f.State, f.Kr, NewNonInteractivePluginUI())
 	require.Empty(t, report.Added)
 	require.Empty(t, report.Deleted)
 	require.Empty(t, report.Errored)
 }
 
-func TestVerifyForgeIds_KeySwap(t *testing.T) {
+func TestVerifyKeySources_KeySwap(t *testing.T) {
 	// Forge rotated: keyring has k1, source now returns k2. Both Added and
 	// Deleted are populated, with PubKey pointers matching the swapped keys.
 	f := newForgeFixture(t)
@@ -127,7 +127,7 @@ func TestVerifyForgeIds_KeySwap(t *testing.T) {
 	src := writeForgeFile(t, f.Dir, "alice.pub", newKey)
 	f.addUser(t, "alice", recipientFromKey(t, oldKey, src))
 
-	report := VerifyForgeIds(context.Background(), f.Root, f.State, f.Kr, NewNonInteractivePluginUI())
+	report := VerifyKeySources(context.Background(), f.Root, f.State, f.Kr, NewNonInteractivePluginUI())
 	require.Len(t, report.Added, 1)
 	require.Len(t, report.Deleted, 1)
 	require.Empty(t, report.Errored)
@@ -139,7 +139,7 @@ func TestVerifyForgeIds_KeySwap(t *testing.T) {
 	require.Equal(t, oldKey, report.Deleted[0].PubKey)
 }
 
-func TestVerifyForgeIds_DeletedKey(t *testing.T) {
+func TestVerifyKeySources_DeletedKey(t *testing.T) {
 	// alice has two recipients tagged the same source, but the source only
 	// returns the first one. The second must be reported as Deleted (and the
 	// duplicate-job dedup must hold: without it, the iteration in the Add
@@ -155,7 +155,7 @@ func TestVerifyForgeIds_DeletedKey(t *testing.T) {
 		recipientFromKey(t, dropKey, src),
 	)
 
-	report := VerifyForgeIds(context.Background(), f.Root, f.State, f.Kr, NewNonInteractivePluginUI())
+	report := VerifyKeySources(context.Background(), f.Root, f.State, f.Kr, NewNonInteractivePluginUI())
 	require.Empty(t, report.Added,
 		"dedup regression: false-positive Added entry caused by duplicate (user,source) jobs")
 	require.Empty(t, report.Errored)
@@ -164,7 +164,7 @@ func TestVerifyForgeIds_DeletedKey(t *testing.T) {
 	require.Equal(t, dropKey, report.Deleted[0].PubKey)
 }
 
-func TestVerifyForgeIds_ErroredOnMissingSource(t *testing.T) {
+func TestVerifyKeySources_ErroredOnMissingSource(t *testing.T) {
 	// Source points at a non-existent file: ParseAndResolveRecipients errors
 	// and the user lands in Errored. A failed fetch must NOT be conflated
 	// with the key being deleted upstream — the error-clearing loop sweeps
@@ -174,7 +174,7 @@ func TestVerifyForgeIds_ErroredOnMissingSource(t *testing.T) {
 	missingSrc := KeySource("file://does-not-exist.pub")
 	f.addUser(t, "alice", recipientFromKey(t, aliceKey, missingSrc))
 
-	report := VerifyForgeIds(context.Background(), f.Root, f.State, f.Kr, NewNonInteractivePluginUI())
+	report := VerifyKeySources(context.Background(), f.Root, f.State, f.Kr, NewNonInteractivePluginUI())
 	require.Empty(t, report.Added)
 	require.Empty(t, report.Deleted,
 		"a fetch failure must not be conflated with the key being deleted upstream")
@@ -184,7 +184,7 @@ func TestVerifyForgeIds_ErroredOnMissingSource(t *testing.T) {
 	require.Error(t, report.Errored[0].Error)
 }
 
-func TestVerifyForgeIds_PartialErrorPreservesUnaffectedSources(t *testing.T) {
+func TestVerifyKeySources_PartialErrorPreservesUnaffectedSources(t *testing.T) {
 	// alice has two keys from two different sources. S2 fetch fails; S1
 	// succeeds and matches its current recipient. Only S2 should land in
 	// Errored — k1 must not appear in Deleted, and k2 must not either (we
@@ -200,7 +200,7 @@ func TestVerifyForgeIds_PartialErrorPreservesUnaffectedSources(t *testing.T) {
 		recipientFromKey(t, k2, s2),
 	)
 
-	report := VerifyForgeIds(context.Background(), f.Root, f.State, f.Kr, NewNonInteractivePluginUI())
+	report := VerifyKeySources(context.Background(), f.Root, f.State, f.Kr, NewNonInteractivePluginUI())
 	require.Empty(t, report.Added)
 	require.Empty(t, report.Deleted)
 	require.Len(t, report.Errored, 1)
@@ -208,7 +208,7 @@ func TestVerifyForgeIds_PartialErrorPreservesUnaffectedSources(t *testing.T) {
 	require.Equal(t, s2, report.Errored[0].Source)
 }
 
-func TestVerifyForgeIds_ManualKeyNeverReportedAsDeleted(t *testing.T) {
+func TestVerifyKeySources_ManualKeyNeverReportedAsDeleted(t *testing.T) {
 	// alice has one manual key and one forge key that disappears from its
 	// source. The manual key must not appear in Deleted (the leftover sweep
 	// has to filter KeySourceManual out — without that filter, every manual
@@ -226,7 +226,7 @@ func TestVerifyForgeIds_ManualKeyNeverReportedAsDeleted(t *testing.T) {
 	src := writeForgeFile(t, f.Dir, "alice.pub", otherKey)
 	f.addUser(t, "alice", manual, recipientFromKey(t, forgeKey, src))
 
-	report := VerifyForgeIds(context.Background(), f.Root, f.State, f.Kr, NewNonInteractivePluginUI())
+	report := VerifyKeySources(context.Background(), f.Root, f.State, f.Kr, NewNonInteractivePluginUI())
 
 	for _, entry := range report.Deleted {
 		require.NotEqual(t, manualKey, entry.PubKey,
@@ -240,9 +240,9 @@ func TestVerifyForgeIds_ManualKeyNeverReportedAsDeleted(t *testing.T) {
 	require.Equal(t, otherKey, report.Added[0].PubKey)
 }
 
-func TestVerifyForgeIds_KeyringNotMutated(t *testing.T) {
+func TestVerifyKeySources_KeyringNotMutated(t *testing.T) {
 	// Regression test for the slices.Delete-on-shared-backing-array bug:
-	// VerifyForgeIds used to walk the keyring's own slices in-place, which
+	// VerifyKeySources used to walk the keyring's own slices in-place, which
 	// silently zeroed tail entries of MemoryKeyring.recipients. After the
 	// slices.Clone fix, the keyring must be byte-identical after a call,
 	// including the case that did mutate (a user whose forge dropped a key).
@@ -259,18 +259,18 @@ func TestVerifyForgeIds_KeyringNotMutated(t *testing.T) {
 	before := slices.Clone(f.Kr.ListUsers()["alice"])
 	require.Equal(t, Recipients{r1, r2}, before)
 
-	report := VerifyForgeIds(context.Background(), f.Root, f.State, f.Kr, NewNonInteractivePluginUI())
+	report := VerifyKeySources(context.Background(), f.Root, f.State, f.Kr, NewNonInteractivePluginUI())
 	require.Len(t, report.Deleted, 1, "fixture must actually exercise the previously-mutating code path")
 
 	after := f.Kr.ListUsers()["alice"]
 	require.Equal(t, before, after,
-		"keyring slice must be untouched (no reorder, no nil tail) after VerifyForgeIds")
+		"keyring slice must be untouched (no reorder, no nil tail) after VerifyKeySources")
 	for i, r := range after {
 		require.NotNil(t, r, "recipient at index %d went nil — slices.Delete leaked through", i)
 	}
 }
 
-func TestVerifyForgeIds_MultipleUsersSorted(t *testing.T) {
+func TestVerifyKeySources_MultipleUsersSorted(t *testing.T) {
 	// Cover concurrent fan-out across users and assert the sort produced by
 	// the final SortStableFunc-by-User call (within-user ordering is not
 	// guaranteed today; we have one entry per user here to avoid relying on
@@ -293,7 +293,7 @@ func TestVerifyForgeIds_MultipleUsersSorted(t *testing.T) {
 	charlieSrc := KeySource("file://charlie-missing.pub")
 	f.addUser(t, "charlie", recipientFromKey(t, charlieKey, charlieSrc))
 
-	report := VerifyForgeIds(context.Background(), f.Root, f.State, f.Kr, NewNonInteractivePluginUI())
+	report := VerifyKeySources(context.Background(), f.Root, f.State, f.Kr, NewNonInteractivePluginUI())
 
 	require.Len(t, report.Added, 1)
 	require.Equal(t, "bob", report.Added[0].User)
@@ -310,18 +310,18 @@ func TestVerifyForgeIds_MultipleUsersSorted(t *testing.T) {
 	// Sort assertion: with multiple users, Added/Deleted/Errored are ordered
 	// by User. This is more interesting once any of those slices has >1 entry
 	// per call, but checking it now pins the contract.
-	require.True(t, slices.IsSortedFunc(report.Added, func(a, b ForgeReportEntry) int {
+	require.True(t, slices.IsSortedFunc(report.Added, func(a, b KeySourceReportEntry) int {
 		return cmpStr(a.User, b.User)
 	}))
-	require.True(t, slices.IsSortedFunc(report.Deleted, func(a, b ForgeReportEntry) int {
+	require.True(t, slices.IsSortedFunc(report.Deleted, func(a, b KeySourceReportEntry) int {
 		return cmpStr(a.User, b.User)
 	}))
-	require.True(t, slices.IsSortedFunc(report.Errored, func(a, b ForgeReportError) int {
+	require.True(t, slices.IsSortedFunc(report.Errored, func(a, b KeySourceReportError) int {
 		return cmpStr(a.User, b.User)
 	}))
 }
 
-func TestVerifyForgeIds_AddedAcrossMultipleUsers(t *testing.T) {
+func TestVerifyKeySources_AddedAcrossMultipleUsers(t *testing.T) {
 	// Two distinct users each with one Added entry: exercises the worker
 	// fan-out and the sort-by-user output ordering.
 	f := newForgeFixture(t)
@@ -336,7 +336,7 @@ func TestVerifyForgeIds_AddedAcrossMultipleUsers(t *testing.T) {
 	bobSrc := writeForgeFile(t, f.Dir, "bob.pub", bobNew)
 	f.addUser(t, "bob", recipientFromKey(t, bobOld, bobSrc))
 
-	report := VerifyForgeIds(context.Background(), f.Root, f.State, f.Kr, NewNonInteractivePluginUI())
+	report := VerifyKeySources(context.Background(), f.Root, f.State, f.Kr, NewNonInteractivePluginUI())
 	require.Len(t, report.Added, 2)
 	require.Equal(t, "alice", report.Added[0].User)
 	require.Equal(t, "bob", report.Added[1].User)

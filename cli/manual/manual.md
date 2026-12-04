@@ -17,6 +17,7 @@ sesam
 [--lock-timeout]=[value]
 [--memprofile]=[value]
 [--no-color]
+[--no-pager]
 [--quiet|-q]
 [--sesam-dir|-r|--repo]=[value]
 [--verbose|-v]
@@ -114,13 +115,15 @@ built another tool.
 
 **--no-color**: Disable color always (a non-empty $NO_COLOR does the same) \[$SESAM_NO_COLOR\]
 
+**--no-pager**: Never open a pager, print long output directly \[$SESAM_NO_PAGER\]
+
 **--quiet, -q**: Print less log output
 
 **--sesam-dir, -r, --repo**="": Directory where .sesam lives \[$SESAM_DIR\] (default: ".")
 
 **--verbose, -v**: Print more log output
 
-**--verify-mode**="": Adjust how strong or weak the disk state is verified ('all', or 'no-disk') (default: "all")
+**--verify-mode**="": Choose whether the disk state is verified against the audit log ('disk' or 'no-disk') \[$SESAM_VERIFY_MODE\] (default: "disk")
 
 **--version**: Print the version and exit
 
@@ -158,13 +161,13 @@ Removes git integration and optionally all of the sesam repo
 
 Verify sesam signatures and encryption state
 
-**--all**: Run all verifications
+**--all**: Run every check, including --config
 
-**--config**: Check sesam.yml does not declare a change that already arrived committed (not part of --all)
-
-**--forge-check**: Verify the forge public keys did not change since adding users
+**--config**: Check sesam.yml does not declare a change that already arrived committed (not part of a bare verify)
 
 **--help, -h**: show help
+
+**--history**: Verify the audit log only grew over the git history
 
 **--integrity**: Check file integrity on disk
 
@@ -172,7 +175,7 @@ Verify sesam signatures and encryption state
 
 **--key-reuse**: Double-check that no key is re-used between users
 
-**--truncate**: Verify the audit log was not truncated over history
+**--key-sources**: Verify the keys at each user's key source (forge, https, file) did not change since adding users
 
 ### clean
 
@@ -366,7 +369,7 @@ Plan and execute secret rotation
 
 ### tell
 
-Add a person to a group and re-encrypt files
+Add or update a user and re-encrypt files
 
 **--group, -g**="": Group assignment (repeatable)
 
@@ -380,19 +383,15 @@ Add a person to a group and re-encrypt files
 
 **--seal-all, --all**: Seal every secret from its plaintext as it is, stale and diverged ones included
 
-**--user, -u**="": User name to add or update
+### forget, kill
 
-### kill
-
-Remove a person from the sesam repo entirely
+Remove a user from the sesam repo entirely
 
 **--help, -h**: show help
 
 **--no-seal**: Do not run 'sesam seal' afterwards - useful when batching
 
 **--seal-all, --all**: Seal every secret from its plaintext as it is, stale and diverged ones included
-
-**--user, -u**="": User name to remove
 
 ### user, u
 
@@ -402,41 +401,11 @@ User management commands
 
 ### user list, ls
 
-List persons, groups, and access
+List users, groups, and access
 
 **--help, -h**: show help
 
 **--json**: Print output as JSON
-
-### user change-groups
-
-Change the groups a user is in
-
-**--group, -g**="": Group assignment for the user (repeatable) - 'admin' is implicit
-
-**--group-add, -G**="": Add to the user's existing groups instead of replacing them
-
-**--help, -h**: show help
-
-**--no-seal**: Do not run 'sesam seal' afterwards - useful when batching
-
-**--seal-all, --all**: Seal every secret from its plaintext as it is, stale and diverged ones included
-
-**--user, -u**="": Which user should be changed
-
-### user add-recipient, ar
-
-Add a recipient to an existing user
-
-**--help, -h**: show help
-
-**--no-seal**: Do not run 'sesam seal' afterwards - useful when batching
-
-**--recipient**="": Recipient key spec (e.g. github:alice) - can be given several times
-
-**--seal-all, --all**: Seal every secret from its plaintext as it is, stale and diverged ones included
-
-**--user, -u**="": Which user receives the new recipient
 
 ### user remove-recipient, rr
 
@@ -452,8 +421,6 @@ Remove a recipient from an existing user (may not be the last one)
 
 **--seal-all, --all**: Seal every secret from its plaintext as it is, stale and diverged ones included
 
-**--user, -u**="": Which user loses the specified recipient
-
 ### user regen-sign-key, rsk
 
 Regenerate the signing key of a specific user
@@ -463,8 +430,6 @@ Regenerate the signing key of a specific user
 **--no-seal**: Do not run 'sesam seal' afterwards - useful when batching
 
 **--seal-all, --all**: Seal every secret from its plaintext as it is, stale and diverged ones included
-
-**--user, -u**="": Which user gets a new signing key
 
 ### user rename
 
@@ -742,7 +707,7 @@ cannot detect it from the rewritten remote alone.
 > - **Self-hosted:** `receive.denyNonFastForwards = true`, or a pre-receive hook.
 >
 > If a force-push does happen, do not trust the remote state. Compare against a
-> known-good clone and run `sesam verify --all` before relying on any secret.
+> known-good clone and run `sesam verify` before relying on any secret.
 >
 > The linear-history requirement is usually the better default anyway, and most
 > forges make it a one-click setting.
@@ -1182,25 +1147,25 @@ You can have the same effect without editing configs:
 
 ```bash
 # Add users like above:
-sesam tell --user alice --recipient "github:alice"
-sesam tell --user peter --recipient "file://keys/peter.txt"
+sesam tell alice --recipient "github:alice" --group deployment
+sesam tell peter --recipient "file://keys/peter.txt" --group deployment
 # --group  can be given several times:
 sesam add some_password.txt --group deploy --group ops
 ```
 
 `sesam tell` also works on a user that already exists: it changes their groups
 (`--group` replaces the set, `--group-add`/`-G` adds to it) and adds any
-`--recipient` you pass. For an existing user both are optional, but you have to
-give at least one. Creating a brand-new user requires a `--recipient`; groups
-are optional there too.
+`--recipient` you pass. For an existing user groups and recipients are optional;
+passing neither is a no-op. Creating a brand-new user requires a `--recipient`
+and at least one group.
 
 ```bash
 # alice already exists: set her groups to just "ops"
-sesam tell --user alice --group ops
+sesam tell alice --group ops
 # ...and additionally put her in "deploy" without dropping "ops"
-sesam tell --user alice --group-add deploy
+sesam tell alice --group-add deploy
 # register a second device key for her without touching her groups
-sesam tell --user alice --recipient "file://keys/alice-laptop.txt"
+sesam tell alice --recipient "file://keys/alice-laptop.txt"
 ```
 
 Files automatically get re-encrypted ("sealed") after each operation.
@@ -1211,7 +1176,7 @@ If you want to work in batches then add `--no-seal` and seal explicitly once at 
 Removing users is also something only admins can do:
 
 ```bash
-sesam kill --user alice
+sesam forget alice
 ```
 
 This will remove `alice` from all the access, delete any group that is now empty and then re-encrypt all files.
@@ -1232,36 +1197,16 @@ sesam user list
 ```
 
 ```bash
-# Change the groups a user is in
-sesam user change-groups --user alice --group a --group b
-
-# Append, instead of overwriting:
-sesam user change-groups --user alice --group-add c
-
-# Can be also done by tell for existing users:
-sesam tell --user alice --group a --group b
-
-```
-
-```bash
-# Add one or more recipients to an existing user
-sesam user add-recipient --user alice --recipient "..." --recipient "..."
-
-# Can be also done by tell for existing users:
-sesam tell --user alice --recipient "..."
-```
-
-```bash
 # Remove one or more recipients from an existing user.
-sesam user remove-recipient --user alice --recipient "..."
+sesam user remove-recipient alice --recipient "..."
 
 # Alternatively, invert it and delete all but the specified:
-sesam user remove-recipient --user alice --all-except --recipient "..."
+sesam user remove-recipient alice --all-except --recipient "..."
 ```
 
 ```bash
 # Regenerate the signing key of a user (seldomly useful)
-sesam user regen-sign-key --user alice
+sesam user regen-sign-key alice
 ```
 
 ```bash
@@ -1335,7 +1280,7 @@ and no accidental tampering was done. This is done by this hook before every com
 - Reveal secrets whose object changed while their plaintext did not (might happen on merge or single-file checkout)
 - Seal all files you edited.
 - Refuse when a secret changed on both sides - you edited it and `git` replaced its object - and name both ways out.
-- Run `sesam verify --all`.
+- Run the history, key reuse and integrity checks of `sesam verify`.
 
 If errors happen the commit will be aborted and you can check if there is indeed something wrong.
 If you decide that all is good you can still continue with `git commit --no-verify` (this skips running the hook temporarily).
@@ -1506,7 +1451,7 @@ and warn the user. There are several checks that are being run on commits, which
 >
 > TL;DR:
 >
-> We recommend running `sesam verify --all` as part of your CI/CD pipeline.
+> We recommend running `sesam verify` as part of your CI/CD pipeline.
 > If it fails, you should fail the pipeline and let a human look over it.
 
 ### Audit Log
@@ -1526,6 +1471,11 @@ sesam log
  #2  +  2026 Jun 21 12:34  sahib@online.de  added README.md (admin)
  #1  ★  2026 Jun 21 12:34  sahib@online.de  initialized repo 4e0d7eb1
 ```
+
+The newest entry comes first. On a terminal a long log opens in your `$PAGER`,
+or in `less` when that is not set. `sesam status`, `sesam ls` and
+`sesam user ls` do the same. `--json` and piped output are never paged, and
+`sesam --no-pager` (or `SESAM_NO_PAGER=1`) turns the pager off.
 
 The audit log is a list of entries, each describing a change to the repository.
 It is stored in encrypted fashion in `.sesam/audit/log.jsonl`. Each entry is
@@ -1554,6 +1504,9 @@ can work around it by running this:
 sesam --verify-mode no-disk seal
 ```
 
+The default mode is `disk`. The environment variable `SESAM_VERIFY_MODE` sets
+the mode as well; the option wins over it.
+
 If it happened on a multi-user system, you should be wary - maybe somebody tried to sneak in some changes.
 
 ### Extended checks
@@ -1562,7 +1515,7 @@ Apart from this default verification we have the `sesam verify` command. It
 will do some slightly more costly checks to see if anything malicious might be
 going on.
 
-### Audit Log truncation check
+### Audit log history check
 
 Check git history from the working tree's audit log over the staged one
 through `HEAD` back to the init commit to see if each older audit log is a
@@ -1575,7 +1528,7 @@ Including the staged log means a rewritten log is refused by the pre-commit hook
 instead of surfacing later in CI. The hook stages `.sesam` before it checks and
 leaves out the working tree, since only the staged log gets committed.
 
-This will be run on `sesam verify --truncate` and by the pre-commit hook.
+This will be run on `sesam verify --history` and by the pre-commit hook.
 
 ### File integrity check
 
@@ -1588,19 +1541,20 @@ sealers, and root-hash mismatches.
 
 This will be run on `sesam verify --integrity`
 
-### Forge synchronicity check
+### Key source check
 
-When using forge user IDs like `github:sahib`, `sesam verify --forge-check`
+When a user's keys come from a key source - a forge ID like `github:sahib`, an
+https link or a file - `sesam verify --key-sources`
 re-fetches the live keys and checks them against the values recorded in the
 audit log when the user was added. A mismatch is not a security issue per-se -
 it can also mean a user has rotated their keys upstream and might have locked
 themselves out - but it is something an admin should investigate.
 
-This will be run on `sesam verify --forge-check`
+This will be run on `sesam verify --key-sources`
 
 It does not give `sesam verify` a non-zero exit code if keys are not in sync.
 
-### Key re-use check
+### Key reuse check
 
 Each user should have their own keys. `sesam` already refuses to add a
 recipient that another user already holds, but a hand-edited or tampered audit
@@ -1609,11 +1563,20 @@ keyring and flags any public key that maps to more than one user.
 
 This will be run on `sesam verify --key-reuse`
 
+### Config check
+
+Check that `sesam.yml` does not declare a change that already arrived committed
+(see Invalid modified config). Right after an ordinary merge the
+config and the audit log can differ for honest reasons, so this check only runs
+when you ask for it.
+
+This will be run on `sesam verify --config`
+
 ### Running everything
 
-`sesam verify --all` (also the default when no check is selected) runs all of
-the above at once. It exits non-zero if any check other than the forge
-synchronicity check fails.
+`sesam verify` without a check selected runs all of the above at once, except
+the config check. `sesam verify --all` runs the config check too. Both exit
+non-zero if any check other than the key source check fails.
 
 # TEMPLATE SECRETS
 
@@ -1763,12 +1726,12 @@ sesam --lock-timeout 30s open
 If a process was killed hard and left the lock behind, remove `.sesam.lock`
 manually **after** making sure nothing else is running.
 
-### I removed a user with `kill` but they can still read secrets
+### I removed a user with `forget` but they can still read secrets
 
 This is expected and it is sadly just a fact of life.
 You have to consider all secrets they had access to as lost (see rotation).
 
-`sesam kill` removes the user from the current state so they can no longer be
+`sesam forget` (old name: `sesam kill`) removes the user from the current state so they can no longer be
 added as a recipient of *future* seals. It does **not** revoke access to what
 they could already read:
 
@@ -1776,9 +1739,9 @@ they could already read:
    forever.
 2. Past commits still contain those secrets encrypted to their old key.
 
-> **kill is not revocation**
+> **forget is not revocation**
 >
-> To actually revoke access, follow `kill` with a rotation of every secret the
+> To actually revoke access, follow `forget` with a rotation of every secret the
 > user was able to read. Then re-deploy the secrets.
 
 ### `sesam verify` fails after a pull or merge
@@ -1866,11 +1829,11 @@ the groups it needs) and point `sesam` at it explicitly so nothing prompts on a
 missing TTY:
 
 ```bash
-sesam --identity /secure/ci-key.age verify --all
+sesam --identity /secure/ci-key.age verify
 sesam --identity /secure/ci-key.age open
 ```
 
-Run `sesam verify --all` **before** you deploy and let a non-zero exit stop the
+Run `sesam verify` **before** you deploy and let a non-zero exit stop the
 pipeline. This is the integrity-vs-availability trade-off: a stronger check
 means a broken or tampered repo fails the build instead of shipping stale or
 malicious secrets. A scheduled verify job that alerts you before deploy time is

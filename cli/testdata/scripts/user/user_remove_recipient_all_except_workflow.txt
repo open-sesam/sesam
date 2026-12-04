@@ -12,7 +12,7 @@ exec git commit -m 'init sesam'
 
 # Give bob three recipients: his own key, carol's key (a real second device we
 # can test lock-out with) and an extra device key with no private half.
-exec sesam tell --user bob --recipient $BOB_PUBKEY --recipient $CAROL_PUBKEY --recipient age1gtfhwme5a3sg9r7sp9vqu5awdzft4xd5qjesdq8lhry5wy8tfsfqw7fgt6 --group dev
+exec sesam tell bob --recipient $BOB_PUBKEY --recipient $CAROL_PUBKEY --recipient age1gtfhwme5a3sg9r7sp9vqu5awdzft4xd5qjesdq8lhry5wy8tfsfqw7fgt6 --group dev
 
 # All three of bob's recipients decrypt the log to start with.
 exec sesam --identity $BOB_KEY show .sesam/audit/log.jsonl
@@ -20,14 +20,14 @@ exec sesam --identity $CAROL_KEY show .sesam/audit/log.jsonl
 
 # Keep specs are resolved before matching: a file:// spec keeps the key it holds
 # and only carol's key goes.
-exec sesam user remove-recipient --user bob --all-except --recipient $BOB_PUBKEY --recipient file://keys/extra.pub
+exec sesam user remove-recipient bob --all-except --recipient $BOB_PUBKEY --recipient file://keys/extra.pub
 exec sesam --identity $BOB_KEY show .sesam/audit/log.jsonl
 ! exec sesam --identity $CAROL_KEY show .sesam/audit/log.jsonl
 exec sesam user list --json
 stdout 'age1gtfhwme5a3sg9r7sp9vqu5awdzft4xd5qjesdq8lhry5wy8tfsfqw7fgt6'
 
 # Keep only bob's own key; carol and the extra device are removed at once.
-exec sesam user remove-recipient --user bob --all-except --recipient $BOB_PUBKEY
+exec sesam user remove-recipient bob --all-except --recipient $BOB_PUBKEY
 
 # The audit log records the removal of both dropped keys.
 exec sesam show .sesam/audit/log.jsonl
@@ -43,14 +43,14 @@ exec sesam verify
 # The short alias behaves the same and, with only the kept key left, is a no-op
 # that leaves bob's remaining recipient in place.
 cp .sesam/audit/log.jsonl before.jsonl
-exec sesam user remove-recipient --user bob -a --recipient $BOB_PUBKEY
+exec sesam user remove-recipient bob -a --recipient $BOB_PUBKEY
 stderr 'nothing to remove'
 cmp .sesam/audit/log.jsonl before.jsonl
 exec sesam --identity $BOB_KEY show .sesam/audit/log.jsonl
 
 # A plugin recipient as keep spec needs a PluginUI to parse.
-exec sesam user add-recipient --user bob --recipient $PLUGIN_PUBKEY
-exec sesam user remove-recipient --user bob --all-except --recipient $PLUGIN_PUBKEY
+exec sesam tell bob --recipient $PLUGIN_PUBKEY
+exec sesam user remove-recipient bob --all-except --recipient $PLUGIN_PUBKEY
 ! exec sesam --identity $BOB_KEY show .sesam/audit/log.jsonl
 exec sesam --identity $PLUGIN_KEY show .sesam/audit/log.jsonl
 

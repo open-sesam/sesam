@@ -18,13 +18,13 @@ func verifyOpts(cmd *cli.Command) repo.VerifyOptions {
 	opts := repo.VerifyOptions{}
 
 	var anySpecified bool
-	if cmd.Bool("truncate") {
-		opts.Truncation = true
+	if cmd.Bool("history") {
+		opts.History = true
 		anySpecified = true
 	}
 
-	if cmd.Bool("forge-check") {
-		opts.ForgeCheck = true
+	if cmd.Bool("key-sources") {
+		opts.KeySources = true
 		anySpecified = true
 	}
 
@@ -43,20 +43,25 @@ func verifyOpts(cmd *cli.Command) repo.VerifyOptions {
 		anySpecified = true
 	}
 
-	if cmd.Bool("all") || !anySpecified {
+	all := cmd.Bool("all")
+	if all || !anySpecified {
 		opts.Integrity = true
-		opts.ForgeCheck = true
+		opts.KeySources = true
 		opts.KeyReuse = true
-		opts.Truncation = true
-		// Config is deliberately not part of --all: sesam.yml's plain-text
-		// merge and the audit log's own semantic merge can legitimately
-		// disagree right after an ordinary merge (see VerifyOptions.Config),
-		// which would make ordinary verify fail after routine merge activity.
-		// Pass --config explicitly to check for it, e.g. before applying a
-		// branch you did not author yourself.
+		opts.History = true
+		// Config is deliberately not part of a bare verify: sesam.yml's
+		// plain-text merge and the audit log's own semantic merge can
+		// legitimately disagree right after an ordinary merge (see
+		// VerifyOptions.Config), which would make ordinary verify fail after
+		// routine merge activity. Pass --config or --all to check for it,
+		// e.g. before applying a branch you did not author yourself.
 	}
 
-	opts.TruncationWorktree = opts.Truncation
+	if all {
+		opts.Config = true
+	}
+
+	opts.HistoryWorktree = opts.History
 	return opts
 }
 
@@ -124,33 +129,33 @@ func printReport(opts repo.VerifyOptions, report *repo.VerifyReport) {
 		}
 	}
 
-	if opts.Truncation {
-		if report.TruncateError != nil {
+	if opts.History {
+		if report.HistoryError != nil {
 			slog.Error(fmt.Sprintf(
-				"Audit Log History: %s - %s",
+				"History: %s - %s",
 				red("truncated"),
-				red(report.TruncateError.Error()),
+				red(report.HistoryError.Error()),
 			))
 
 			var rewritten *core.AuditLogRewrittenError
-			if errors.As(report.TruncateError, &rewritten) {
+			if errors.As(report.HistoryError, &rewritten) {
 				for _, line := range rewrittenHints(rewritten) {
 					slog.Warn(line)
 				}
 			}
 		} else {
-			slog.Info(fmt.Sprintf("Audit log history: %s", green("ok")))
+			slog.Info(fmt.Sprintf("History: %s", green("ok")))
 		}
 
-		if report.TruncateStoppedAt != "" {
+		if report.HistoryStoppedAt != "" {
 			slog.Warn(fmt.Sprintf(
-				"Audit log history: only checked down to commit %s - your identity cannot read the logs before",
-				report.TruncateStoppedAt,
+				"History: only checked down to commit %s - your identity cannot read the logs before",
+				report.HistoryStoppedAt,
 			))
 		}
 	}
 
-	printForgeReportEntries := func(name string, entries []core.ForgeReportEntry) {
+	printKeySourceEntries := func(name string, entries []core.KeySourceReportEntry) {
 		if len(entries) == 0 {
 			return
 		}
@@ -161,23 +166,23 @@ func printReport(opts repo.VerifyOptions, report *repo.VerifyReport) {
 		}
 	}
 
-	if opts.ForgeCheck {
-		if report.ForgeCheckReport == nil || report.ForgeCheckReport.IsZero() {
-			slog.Info(fmt.Sprintf("Forge Check: %s", green("ok")))
+	if opts.KeySources {
+		if report.KeySources == nil || report.KeySources.IsZero() {
+			slog.Info(fmt.Sprintf("Key sources: %s", green("ok")))
 		} else {
-			added := report.ForgeCheckReport.Added
-			deleted := report.ForgeCheckReport.Deleted
-			errored := report.ForgeCheckReport.Errored
+			added := report.KeySources.Added
+			deleted := report.KeySources.Deleted
+			errored := report.KeySources.Errored
 
 			slog.Info(fmt.Sprintf(
-				"Forge Check: %d added, %d deleted, %d errored",
+				"Key sources: %d added, %d deleted, %d errored",
 				len(added),
 				len(deleted),
 				len(errored),
 			))
 
-			printForgeReportEntries("Added", added)
-			printForgeReportEntries("Deleted", deleted)
+			printKeySourceEntries("Added", added)
+			printKeySourceEntries("Deleted", deleted)
 
 			if len(errored) > 0 {
 				slog.Error("  - Errored:")
@@ -197,11 +202,11 @@ func printReport(opts repo.VerifyOptions, report *repo.VerifyReport) {
 
 	if opts.KeyReuse {
 		if len(report.SharedPublicKeys) == 0 {
-			slog.Info(fmt.Sprintf("Key re-use: %s", green("ok")))
+			slog.Info(fmt.Sprintf("Key reuse: %s", green("ok")))
 		} else {
 			slog.Error(
 				fmt.Sprintf(
-					"Key re-use: %s",
+					"Key reuse: %s",
 					red(fmt.Sprintf("%d shared", len(report.SharedPublicKeys))),
 				),
 			)

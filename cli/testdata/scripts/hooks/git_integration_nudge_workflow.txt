@@ -23,7 +23,7 @@ stdout 'no-git-integration-warning'
 
 # A mutating command commits a stage (a whole-.sesam directory swap); the marker
 # is carried across.
-exec sesam tell --user bob --recipient $BOB_PUBKEY --group dev
+exec sesam tell bob --recipient $BOB_PUBKEY --group dev
 exists .sesam/no-git-integration-warning
 
 # An aggressive clean drops stale plaintext but skips the .sesam/ subtree.

@@ -1,5 +1,5 @@
-# sesam tell guesses --user from a forge recipient spec (github:/gitlab:/codeberg:)
-# when --user is omitted, and errors clearly when it cannot guess.
+# sesam tell guesses the user from a forge recipient spec
+# (github:/gitlab:/codeberg:) when <user> is omitted.
 
 exec git init
 exec git config user.email test@sesam.dev
@@ -9,22 +9,25 @@ exec sesam init --user admin
 exec git add -A
 exec git commit -m 'init sesam'
 
-# Negative: a raw (non-forge) recipient with no --user cannot be guessed.
+# Negative: a raw (non-forge) recipient with no <user> cannot be guessed.
 # The guess fails before any key resolution, so this is fully offline.
 ! exec sesam tell --recipient $BOB_PUBKEY --group dev
-stderr 'failed to guess user name'
+stderr 'failed to guess user name - please pass <user>'
 ! stdout 'guessed'
 
 # Positive: a github: spec yields the handle after the colon. The guess is
 # printed (stdout) before key resolution; resolving the forge user then fails
 # without network access, so we assert only the guessed name - not the tell
-# outcome - and that the guess itself did not error. The '.' wildcards match
-# the literal quotes around --user.
+# outcome - and that the guess itself did not error.
 ! exec sesam tell --recipient github:octobot-sesam-test-xyzzy --group dev
-stderr '.*guessed .--user octobot-sesam-test-xyzzy. from github:octobot-sesam-test-xyzzy'
+stderr '.*guessed user octobot-sesam-test-xyzzy from github:octobot-sesam-test-xyzzy'
 ! stderr 'failed to guess user name'
 
 # Positive: the first forge spec wins even when mixed with a raw recipient,
 # and the guess is generic across supported forges (gitlab here).
 ! exec sesam tell --recipient $BOB_PUBKEY --recipient gitlab:glhandle-sesam-test-xyzzy --group dev
-stderr '.*guessed .--user glhandle-sesam-test-xyzzy. from gitlab:glhandle-sesam-test-xyzzy'
+stderr '.*guessed user glhandle-sesam-test-xyzzy from gitlab:glhandle-sesam-test-xyzzy'
+
+# An explicit positional user is never replaced by a forge handle.
+! exec sesam tell explicit --recipient github:octobot-sesam-test-xyzzy --group dev
+! stderr 'guessed user'

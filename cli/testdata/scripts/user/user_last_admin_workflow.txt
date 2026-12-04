@@ -10,11 +10,11 @@ exec git add -A
 exec git commit -m 'init sesam'
 
 # Cannot delete the sole admin.
-! exec sesam kill --user admin
+! exec sesam kill admin
 stderr 'last admin'
 
 # Cannot demote the sole admin out of the admin group.
-! exec sesam user change-groups --user admin --group dev
+! exec sesam tell admin --group dev
 stderr 'last admin'
 
 # admin is still present and still an admin.

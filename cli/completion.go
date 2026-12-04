@@ -34,9 +34,7 @@ import (
 // rawPrevArg returns the shell word the user is currently completing: the token
 // just before the completion flag that the shell scripts always append. It is
 // taken from os.Args rather than cmd.Args() because the latter only holds
-// parsed positionals — a half-typed flag like "--g" or a flag awaiting its
-// value ("--user <TAB>") is swallowed by the flag parser and never appears
-// there, yet those are exactly the cases we need to detect.
+// parsed positionals and can omit a half-typed flag.
 func rawPrevArg() string {
 	if n := len(os.Args); n >= 2 {
 		return os.Args[n-2]
@@ -147,23 +145,30 @@ func completionSesamDir(ctx context.Context, cmd *cli.Command) string {
 	return cmd.String("sesam-dir")
 }
 
-// completeUsers completes the value of --user with the names of users that have
-// a signing key on disk (.sesam/signkeys/<user>.age) — again no decryption
-// needed. Otherwise it delegates to flag completion. Use it for `sesam kill`.
+// completeUsers completes positional user arguments from signing keys on disk.
 func completeUsers(ctx context.Context, cmd *cli.Command) {
 	prev := rawPrevArg()
-	if prev == "--"+flagUser || prev == "-u" {
-		root := filepath.Join(completionSesamDir(ctx, cmd), ".sesam", "signkeys")
-		w := cmd.Root().Writer
-		entries, _ := os.ReadDir(root)
-		for _, e := range entries {
-			if name, ok := strings.CutSuffix(e.Name(), ".age"); ok {
-				emit(w, name)
-			}
-		}
+	if strings.HasPrefix(prev, "-") {
+		completeFlags(ctx, cmd)
 		return
 	}
-	if strings.HasPrefix(prev, "-") {
+
+	root := filepath.Join(completionSesamDir(ctx, cmd), ".sesam", "signkeys")
+	w := cmd.Root().Writer
+	entries, _ := os.ReadDir(root)
+	for _, e := range entries {
+		if name, ok := strings.CutSuffix(e.Name(), ".age"); ok {
+			emit(w, name)
+		}
+	}
+}
+
+func completeRenameUser(ctx context.Context, cmd *cli.Command) {
+	if cmd.Args().Len() == 0 {
+		completeUsers(ctx, cmd)
+		return
+	}
+	if strings.HasPrefix(rawPrevArg(), "-") {
 		completeFlags(ctx, cmd)
 	}
 }
