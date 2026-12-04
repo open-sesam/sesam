@@ -12,7 +12,6 @@ import (
 	"github.com/jedib0t/go-pretty/v6/text"
 	"github.com/muesli/termenv"
 	"github.com/urfave/cli/v3"
-	"golang.org/x/term"
 	"opensesam.org/sesam/core"
 	"opensesam.org/sesam/repo"
 )
@@ -309,5 +308,5 @@ func HandleLog(ctx context.Context, cmd *cli.Command, r *repo.Repo) error {
 		return err
 	}
 
-	return page(ctx, os.Stdout, t.Render()+"\n", term.IsTerminal(int(os.Stdout.Fd())))
+	return page(ctx, os.Stdout, t.Render()+"\n", usePager(cmd))
 }

@@ -29,7 +29,9 @@ sesam log
 ```
 
 The newest entry comes first. On a terminal a long log opens in your `$PAGER`,
-or in `less` when that is not set. `--json` and piped output are never paged.
+or in `less` when that is not set. `sesam status`, `sesam ls` and
+`sesam user ls` do the same. `--json` and piped output are never paged, and
+`sesam --no-pager` (or `SESAM_NO_PAGER=1`) turns the pager off.
 
 The audit log is a list of entries, each describing a change to the repository.
 It is stored in encrypted fashion in `.sesam/audit/log.jsonl`. Each entry is

@@ -17,6 +17,7 @@ sesam
 [--lock-timeout]=[value]
 [--memprofile]=[value]
 [--no-color]
+[--no-pager]
 [--quiet|-q]
 [--sesam-dir|-r|--repo]=[value]
 [--verbose|-v]
@@ -113,6 +114,8 @@ built another tool.
 **--memprofile**="": Write a heap profile at exit to `FILE` (pprof format) \[$SESAM_MEMPROFILE\]
 
 **--no-color**: Disable color always (a non-empty $NO_COLOR does the same) \[$SESAM_NO_COLOR\]
+
+**--no-pager**: Never open a pager, print long output directly \[$SESAM_NO_PAGER\]
 
 **--quiet, -q**: Print less log output
 
@@ -1468,7 +1471,9 @@ sesam log
 ```
 
 The newest entry comes first. On a terminal a long log opens in your `$PAGER`,
-or in `less` when that is not set. `--json` and piped output are never paged.
+or in `less` when that is not set. `sesam status`, `sesam ls` and
+`sesam user ls` do the same. `--json` and piped output are never paged, and
+`sesam --no-pager` (or `SESAM_NO_PAGER=1`) turns the pager off.
 
 The audit log is a list of entries, each describing a change to the repository.
 It is stored in encrypted fashion in `.sesam/audit/log.jsonl`. Each entry is

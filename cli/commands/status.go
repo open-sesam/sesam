@@ -194,7 +194,8 @@ func renderLeaf(out *termenv.Output, name string, file repo.StatusForFile, showU
 // printStatusTree renders the status as a tree rooted at ".". In-sync secrets
 // and unmanaged files are hidden unless `all` is set, inaccessible ones unless
 // `all` or `noAccess`; the footer counts every state regardless of what is shown.
-func printStatusTree(sesamDir string, status *repo.Status, all, noAccess, showUsers bool) {
+func printStatusTree(w *strings.Builder, sesamDir string, status *repo.Status, all, noAccess, showUsers bool) {
+	// Colors follow the terminal even though the text goes to w first.
 	out := termenv.NewOutput(os.Stdout)
 
 	counts := make(map[repo.SecretState]int, len(footerOrder))
@@ -218,7 +219,7 @@ func printStatusTree(sesamDir string, status *repo.Status, all, noAccess, showUs
 		if counts[repo.SecretStateUserHasNoAccess] > 0 {
 			msg = "✓ nothing to show - everything you can access is in sync"
 		}
-		fmt.Println(out.String(msg).
+		fmt.Fprintln(w, out.String(msg).
 			Foreground(out.Color(colorGreen)).String())
 	} else {
 		l := list.NewWriter()
@@ -231,8 +232,8 @@ func printStatusTree(sesamDir string, status *repo.Status, all, noAccess, showUs
 		l.SetStyle(style)
 		root.emit(out, l, showUsers)
 
-		fmt.Println(out.String(".").Foreground(out.Color("#888888")).String())
-		fmt.Println(l.Render())
+		fmt.Fprintln(w, out.String(".").Foreground(out.Color("#888888")).String())
+		fmt.Fprintln(w, l.Render())
 	}
 
 	// Summary: count every state, using the state's own name as the label.
@@ -248,7 +249,7 @@ func printStatusTree(sesamDir string, status *repo.Status, all, noAccess, showUs
 			Foreground(out.Color(color)).String())
 	}
 	if len(parts) > 0 {
-		fmt.Println("  " + strings.Join(parts, " · "))
+		fmt.Fprintln(w, "  "+strings.Join(parts, " · "))
 	}
 }
 
@@ -275,9 +276,10 @@ func HandleStatus(ctx context.Context, cmd *cli.Command, r *repo.Repo) error {
 		return printDirectoryDiff(ctx, status, cmd.Args().Slice())
 	}
 
-	printStatusTree(r.SesamDir(), status, cmd.Bool("all"), cmd.Bool("no-access"), cmd.Bool("users"))
-	printMergeHint(mergeState(ctx, cmd.String("sesam-dir")), status)
-	return nil
+	var text strings.Builder
+	printStatusTree(&text, r.SesamDir(), status, cmd.Bool("all"), cmd.Bool("no-access"), cmd.Bool("users"))
+	printMergeHint(&text, mergeState(ctx, cmd.String("sesam-dir")), status)
+	return page(ctx, os.Stdout, text.String(), usePager(cmd))
 }
 
 func countState(status *repo.Status, state repo.SecretState) int {
@@ -294,43 +296,43 @@ func countState(status *repo.Status, state repo.SecretState) int {
 // printMergeHint names the half-finished git operation and how to finish it.
 // git status shows none of sesam's share of the work: revealed files are
 // gitignored.
-func printMergeHint(kind mergeKind, status *repo.Status) {
+func printMergeHint(w *strings.Builder, kind mergeKind, status *repo.Status) {
 	if !kind.InProgress() {
 		return
 	}
 
 	conflicted := countState(status, repo.SecretStateConflicted)
-	fmt.Printf("\na %s is in progress.\n", kind)
+	fmt.Fprintf(w, "\na %s is in progress.\n", kind)
 	switch {
 	case conflicted > 0 && kind.RunsPreCommit():
-		fmt.Printf("resolve the conflicted (U) secrets above\n")
+		fmt.Fprintf(w, "resolve the conflicted (U) secrets above\n")
 	case conflicted > 0:
 		// Nothing runs a hook when this ends, so the resolution has to be sealed by hand.
-		fmt.Printf("resolve the conflicted (U) secrets above, then run `sesam seal`\n")
+		fmt.Fprintf(w, "resolve the conflicted (U) secrets above, then run `sesam seal`\n")
 	default:
-		fmt.Printf("nothing left to resolve - review the merged secrets\n")
+		fmt.Fprintf(w, "nothing left to resolve - review the merged secrets\n")
 	}
 
 	if countState(status, repo.SecretStateStale) > 0 {
 		if kind.RunsPreCommit() {
-			fmt.Printf("the stale (S) secrets take the incoming version when you finish\n")
+			fmt.Fprintf(w, "the stale (S) secrets take the incoming version when you finish\n")
 		} else {
-			fmt.Printf("run `sesam reveal` to give the stale (S) secrets the incoming version\n")
+			fmt.Fprintf(w, "run `sesam reveal` to give the stale (S) secrets the incoming version\n")
 		}
 	}
 
 	if countState(status, repo.SecretStateDiverged) > 0 {
-		fmt.Printf("the diverged (!) secrets were edited here and replaced by the %s:\n", kind)
-		fmt.Printf("  %s\n", waysOut)
+		fmt.Fprintf(w, "the diverged (!) secrets were edited here and replaced by the %s:\n", kind)
+		fmt.Fprintf(w, "  %s\n", waysOut)
 	}
 
 	if cont := kind.ContinueCmd(); cont != "" {
-		fmt.Printf("and finish with `%s`\n", cont)
+		fmt.Fprintf(w, "and finish with `%s`\n", cont)
 	} else {
-		fmt.Printf("and `git add` them (a conflicted `git stash pop` ends up here)\n")
+		fmt.Fprintf(w, "and `git add` them (a conflicted `git stash pop` ends up here)\n")
 	}
 
 	if abort := kind.AbortCmd(); abort != "" {
-		fmt.Printf("or start over with `%s` followed by `sesam reveal --all`\n", abort)
+		fmt.Fprintf(w, "or start over with `%s` followed by `sesam reveal --all`\n", abort)
 	}
 }

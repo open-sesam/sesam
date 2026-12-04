@@ -18,6 +18,7 @@ sesam
 [--lock-timeout]=[value]
 [--memprofile]=[value]
 [--no-color]
+[--no-pager]
 [--quiet|-q]
 [--sesam-dir|-r|--repo]=[value]
 [--verbose|-v]
@@ -148,6 +149,9 @@ Deeper support for \fBenv\fR files.
 
 .PP
 \fB--no-color\fP: Disable color always (a non-empty $NO_COLOR does the same) [$SESAM_NO_COLOR]
+
+.PP
+\fB--no-pager\fP: Never open a pager, print long output directly [$SESAM_NO_PAGER]
 
 .PP
 \fB--quiet, -q\fP: Print less log output
@@ -1785,7 +1789,9 @@ sesam log
 
 .PP
 The newest entry comes first. On a terminal a long log opens in your \fB$PAGER\fR,
-or in \fBless\fR when that is not set. \fB--json\fR and piped output are never paged.
+or in \fBless\fR when that is not set. \fBsesam status\fR, \fBsesam ls\fR and
+\fBsesam user ls\fR do the same. \fB--json\fR and piped output are never paged, and
+\fBsesam --no-pager\fR (or \fBSESAM_NO_PAGER=1\fR) turns the pager off.
 
 .PP
 The audit log is a list of entries, each describing a change to the repository.

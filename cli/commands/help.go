@@ -25,15 +25,19 @@ func HandleHelp(ctx context.Context, cmd *cli.Command) error {
 		return cli.ShowCommandHelp(ctx, cmd.Root(), arg)
 	}
 
-	return showManual(ctx)
+	return showManual(ctx, usePager(cmd))
+}
+
+// usePager reports whether output may go through a pager: only on a terminal
+// and only without --no-pager.
+func usePager(cmd *cli.Command) bool {
+	return term.IsTerminal(int(os.Stdout.Fd())) && !cmd.Bool("no-pager")
 }
 
 // showManual hands the embedded man page to man(1), falling back to markdown
-// through the pager and finally to plain stdout when there is no man or no
-// terminal.
-func showManual(ctx context.Context) error {
-	interactive := term.IsTerminal(int(os.Stdout.Fd()))
-
+// through the pager and finally to plain stdout when interactive is false or
+// there is no man.
+func showManual(ctx context.Context, interactive bool) error {
 	// A man that refuses the file (or is not there at all) falls through to the
 	// markdown below rather than leaving the user without the manual. One the
 	// user interrupted does not.

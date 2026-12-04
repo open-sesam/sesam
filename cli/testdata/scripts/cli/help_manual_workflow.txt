@@ -28,6 +28,14 @@ stdout '# FREQUENTLY ASKED QUESTIONS'
 stdout '# SEE ALSO'
 cp stdout embedded.md
 
+# --no-pager and its environment variable are accepted.
+exec sesam --no-pager help
+cmp stdout embedded.md
+env SESAM_NO_PAGER=1
+exec sesam help
+cmp stdout embedded.md
+env SESAM_NO_PAGER=
+
 # Everything below needs the doc generator, which only a build tagged "docgen"
 # carries. `task test` passes the tag; a plain `go test ./...` does not.
 [!docgen] stop

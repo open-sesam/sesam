@@ -16,6 +16,7 @@ sesam
 [--lock-timeout]=[value]
 [--memprofile]=[value]
 [--no-color]
+[--no-pager]
 [--quiet|-q]
 [--sesam-dir|-r|--repo]=[value]
 [--verbose|-v]
@@ -56,6 +57,8 @@ sesam [GLOBAL OPTIONS] [command [COMMAND OPTIONS]] [ARGUMENTS...]
 **--memprofile**="": Write a heap profile at exit to `FILE` (pprof format) \[$SESAM_MEMPROFILE\]
 
 **--no-color**: Disable color always (a non-empty $NO_COLOR does the same) \[$SESAM_NO_COLOR\]
+
+**--no-pager**: Never open a pager, print long output directly \[$SESAM_NO_PAGER\]
 
 **--quiet, -q**: Print less log output
 

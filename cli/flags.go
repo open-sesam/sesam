@@ -113,6 +113,11 @@ var flagsGeneral = []cli.Flag{
 		Sources: cli.EnvVars("SESAM_NO_COLOR"),
 	},
 	&cli.BoolFlag{
+		Name:    "no-pager",
+		Usage:   "Never open a pager, print long output directly",
+		Sources: cli.EnvVars("SESAM_NO_PAGER"),
+	},
+	&cli.BoolFlag{
 		Name:    "verbose",
 		Aliases: []string{"v"},
 		Usage:   "Print more log output",
