@@ -142,7 +142,7 @@ If you want to work in batches then add `--no-seal` and seal explicitly once at 
 Removing users is also something only admins can do:
 
 ```bash
-sesam kill alice
+sesam forget alice
 ```
 
 This will remove `alice` from all the access, delete any group that is now empty and then re-encrypt all files.

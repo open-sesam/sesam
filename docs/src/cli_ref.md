@@ -325,7 +325,7 @@ Add or update a user and re-encrypt files
 
 **--seal-all, --all**: Seal every secret from its plaintext as it is, stale and diverged ones included
 
-## kill
+## forget, kill
 
 Remove a user from the sesam repo entirely
 

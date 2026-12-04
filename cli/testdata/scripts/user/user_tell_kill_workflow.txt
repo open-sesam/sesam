@@ -27,10 +27,14 @@ exec sesam --identity $BOB_KEY show .sesam/audit/log.jsonl
 stdout '"user.tell"'
 stdout '"bob"'
 
-# Kill: remove bob. This rotates the key so bob loses access.
-exec sesam kill bob
-exec sesam kill --help
+# Forget: remove bob. This rotates the key so bob loses access.
+exec sesam forget bob
+exec sesam forget --help
 ! stdout '.*--user.*'
+
+# The old name kill is an alias.
+exec sesam kill --help
+stdout 'sesam forget -'
 
 # Admin can still load the log and sees the kill entry.
 exec sesam show .sesam/audit/log.jsonl
