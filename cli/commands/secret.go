@@ -70,12 +70,9 @@ func HandleAdd(ctx context.Context, cmd *cli.Command, r *repo.Repo) error {
 	}
 
 	// Plaintext that is not sealed yet (--no-seal) is kept.
-	modes, err := r.RevealModes()
-	if err != nil {
-		return err
-	}
-
-	return hideNever(ctx, r, modes, nil)
+	kept, err := r.HideNever(ctx)
+	printKeptNever(kept)
+	return err
 }
 
 // HandleRemove removes a secret path from sesam metadata.

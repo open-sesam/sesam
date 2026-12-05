@@ -572,7 +572,8 @@ func TestRepo_SealReveal_RoundTrip(t *testing.T) {
 	require.NoError(t, os.Remove(revealed))
 	require.False(t, fileExists(t, revealed), "plaintext removed before reveal")
 
-	require.NoError(t, r.RevealAll(t.Context(), true))
+	_, err = r.RevealAll(t.Context(), true)
+	require.NoError(t, err)
 	got, err := os.ReadFile(revealed)
 	require.NoError(t, err)
 	require.Equal(t, original, got, "Reveal restores the original plaintext")
