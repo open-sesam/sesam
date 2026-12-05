@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"unicode"
 
 	"github.com/hdevalence/ed25519consensus"
 )
@@ -41,6 +42,9 @@ type BaseState[U Named] struct {
 	// hold at that point.
 	userIdx   map[string]int
 	secretIdx map[string]int
+
+	// secretFoldIdx maps foldKey(RevealedPath) to the path; built with secretIdx.
+	secretFoldIdx map[string]string
 }
 
 // User returns the entry in Users named name.
@@ -84,8 +88,10 @@ func (s *BaseState[U]) rebuildUserIndex() {
 // after a modification that shifts positions (a secret removal).
 func (s *BaseState[U]) rebuildSecretIndex() {
 	s.secretIdx = make(map[string]int, len(s.Secrets))
+	s.secretFoldIdx = make(map[string]string, len(s.Secrets))
 	for i := range s.Secrets {
 		s.secretIdx[s.Secrets[i].RevealedPath] = i
+		s.secretFoldIdx[foldKey(s.Secrets[i].RevealedPath)] = s.Secrets[i].RevealedPath
 	}
 }
 
@@ -195,6 +201,7 @@ func (s *VerifiedState) addUser(u VerifiedUser) {
 // already be built (verify builds it before any modification runs).
 func (s *VerifiedState) addSecret(sec SecretAccess) {
 	s.secretIdx[sec.RevealedPath] = len(s.Secrets)
+	s.secretFoldIdx[foldKey(sec.RevealedPath)] = sec.RevealedPath
 	s.Secrets = append(s.Secrets, sec)
 }
 
@@ -222,6 +229,10 @@ func (s *VerifiedState) renameSecret(oldPath, newPath string) {
 	s.Secrets[idx].RevealedPath = newPath
 	delete(s.secretIdx, oldPath)
 	s.secretIdx[newPath] = idx
+	if s.secretFoldIdx[foldKey(oldPath)] == oldPath {
+		delete(s.secretFoldIdx, foldKey(oldPath))
+	}
+	s.secretFoldIdx[foldKey(newPath)] = newPath
 }
 
 // UserExists is BaseState.User
@@ -236,14 +247,30 @@ func (s *VerifiedState) SecretExists(revealedPath string) (*SecretAccess, bool) 
 
 // secretCaseClash returns a secret other than except whose path equals p when
 // case is ignored. Case-insensitive filesystems store both as one file.
+// Verified states hold no clashing pair, so one path per fold key suffices.
 func (s *VerifiedState) secretCaseClash(p, except string) (string, bool) {
-	for _, sec := range s.Secrets {
-		if sec.RevealedPath != except && strings.EqualFold(sec.RevealedPath, p) {
-			return sec.RevealedPath, true
-		}
+	if s.secretFoldIdx == nil {
+		s.rebuildSecretIndex()
 	}
 
-	return "", false
+	other, ok := s.secretFoldIdx[foldKey(p)]
+	if !ok || other == except {
+		return "", false
+	}
+
+	return other, true
+}
+
+// foldKey maps every rune to the smallest rune of its simple case-folding
+// orbit, so foldKey(a) == foldKey(b) exactly when strings.EqualFold(a, b).
+func foldKey(s string) string {
+	return strings.Map(func(r rune) rune {
+		lowest := r
+		for f := unicode.SimpleFold(r); f != r; f = unicode.SimpleFold(f) {
+			lowest = min(lowest, f)
+		}
+		return lowest
+	}, s)
 }
 
 // UserHasAccess checks if `user` is in one of `grous` and has therefore access.

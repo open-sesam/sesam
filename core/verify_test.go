@@ -679,14 +679,28 @@ func TestVerifySecretRemoveNegative(t *testing.T) {
 // On a case-insensitive filesystem db.key and DB.key are one file, so a second
 // secret under the other spelling would share the first one's plaintext.
 func TestVerifySecretCaseClash(t *testing.T) {
+	add := func(p string) *AuditEntry {
+		return newAuditEntry("admin", &DetailSecretAdd{RevealedPath: p})
+	}
+	move := func(from, to string) *AuditEntry {
+		return newAuditEntry("admin", &DetailSecretMove{OldRevealedPath: from, NewRevealedPath: to})
+	}
+	remove := func(p string) *AuditEntry {
+		return newAuditEntry("admin", &DetailSecretRemove{RevealedPath: p})
+	}
+
 	tests := []struct {
-		name  string
-		entry *AuditEntry
-		ok    bool
+		name    string
+		entries []*AuditEntry
+		ok      bool
 	}{
-		{"add with other case", newAuditEntry("admin", &DetailSecretAdd{RevealedPath: "DB.key"}), false},
-		{"move onto other case", newAuditEntry("admin", &DetailSecretMove{OldRevealedPath: "other", NewRevealedPath: "Db.Key"}), false},
-		{"case-only rename of itself", newAuditEntry("admin", &DetailSecretMove{OldRevealedPath: "db.key", NewRevealedPath: "DB.key"}), true},
+		{"add with other case", []*AuditEntry{add("DB.key")}, false},
+		{"add with kelvin sign", []*AuditEntry{add("db.\u212Aey")}, false},
+		{"move onto other case", []*AuditEntry{move("other", "Db.Key")}, false},
+		{"case-only rename of itself", []*AuditEntry{move("db.key", "DB.key")}, true},
+		{"old spelling free after move", []*AuditEntry{move("db.key", "x"), add("DB.key")}, true},
+		{"new spelling taken after move", []*AuditEntry{move("db.key", "x"), add("X")}, false},
+		{"spelling free after remove", []*AuditEntry{remove("db.key"), add("DB.key")}, true},
 	}
 
 	for _, tt := range tests {
@@ -697,13 +711,32 @@ func TestVerifySecretCaseClash(t *testing.T) {
 			for _, p := range []string{"db.key", "other"} {
 				al.AddEntry(admin.Signer, newAuditEntry("admin", &DetailSecretAdd{RevealedPath: p}), nil)
 			}
-			al.AddEntry(admin.Signer, tt.entry, nil)
+			for _, e := range tt.entries {
+				al.AddEntry(admin.Signer, e, nil)
+			}
 
 			if tt.ok {
 				verifyState(t, al, EmptyKeyring())
 				return
 			}
 			require.ErrorContains(t, verifyStateFail(t, al, EmptyKeyring()), "only in case")
+		})
+	}
+}
+
+func TestFoldKeyMatchesEqualFold(t *testing.T) {
+	tests := []struct{ a, b string }{
+		{"db.key", "DB.KEY"},
+		{"key", "\u212Aey"},       // kelvin sign
+		{"secret", "\u017Fecret"}, // long s
+		{"straße", "STRASSE"},     // full folding only, not a match
+		{"ǅ", "ǆ"},
+		{"a", "b"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.a+"/"+tt.b, func(t *testing.T) {
+			require.Equal(t, strings.EqualFold(tt.a, tt.b), foldKey(tt.a) == foldKey(tt.b))
 		})
 	}
 }
