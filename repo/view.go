@@ -192,10 +192,16 @@ func (v *View) ListSecrets(paths []string) ([]SecretInfo, error) {
 		cfgSecrets[filepath.FromSlash(s.Path)] = s
 	}
 
+	revealModes, err := v.revealModes()
+	if err != nil {
+		return nil, err
+	}
+
 	combinedInfo := func(vs core.SecretAccess) SecretInfo {
 		return SecretInfo{
 			SecretAccess: vs,
 			Config:       cfgSecrets[filepath.Clean(vs.RevealedPath)],
+			RevealMode:   revealModes[vs.RevealedPath],
 		}
 	}
 
@@ -217,8 +223,10 @@ func (v *View) ListSecrets(paths []string) ([]SecretInfo, error) {
 }
 
 // RevealAll writes out every secret the user can read, whatever the plaintext
-// holds. The selective variant is RevealPaths fed by SyncStates.
-func (v *View) RevealAll(ctx context.Context) error {
+// contains, except those with reveal mode never. Explicit ones are included with
+// withExplicit, else only when already revealed. The selective variant is
+// RevealPaths fed by SyncStates.
+func (v *View) RevealAll(ctx context.Context, withExplicit bool) error {
 	v.mu.Lock()
 	defer v.mu.Unlock()
 
@@ -226,11 +234,121 @@ func (v *View) RevealAll(ctx context.Context) error {
 		return ErrClosed
 	}
 
-	if err := v.secret.RevealAll(ctx); err != nil {
+	modes, err := v.revealModes()
+	if err != nil {
+		return err
+	}
+
+	var paths []string
+	for p, mode := range modes {
+		switch mode {
+		case sesamConf.RevealModeNever:
+			continue
+		case sesamConf.RevealModeExplicit:
+			if !withExplicit && !v.isRevealed(p) {
+				continue
+			}
+		}
+		paths = append(paths, p)
+	}
+
+	if err := v.secret.RevealPaths(ctx, paths); err != nil {
 		return fmt.Errorf("failed to reveal secrets: %w", err)
 	}
 
 	return v.syncFileModes()
+}
+
+// RevealModes returns the effective reveal mode of every known secret.
+func (v *View) RevealModes() (map[string]sesamConf.RevealMode, error) {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+
+	if v.isClosed() {
+		return nil, ErrClosed
+	}
+
+	return v.revealModes()
+}
+
+func (v *View) revealModes() (map[string]sesamConf.RevealMode, error) {
+	paths := make([]string, 0, len(v.vstate.Secrets))
+	for _, s := range v.vstate.Secrets {
+		paths = append(paths, s.RevealedPath)
+	}
+
+	if v.opts.RevealOverride != "" {
+		return allRevealModes(paths, v.opts.RevealOverride), nil
+	}
+
+	cfg, err := v.cfg()
+	var modes map[string]sesamConf.RevealMode
+	if err == nil {
+		modes, err = cfg.SecretRevealModes(paths)
+	}
+	if err == nil {
+		return modes, nil
+	}
+
+	// A missing or broken config (see `sesam config reset`, or conflict
+	// markers after a merge): explicit creates and removes nothing, so
+	// status still works and other checks get to report the damage.
+	if !errors.Is(err, fs.ErrNotExist) {
+		slog.Warn("cannot read reveal modes, treating every secret as explicit", slog.Any("err", err))
+	}
+
+	return allRevealModes(paths, sesamConf.RevealModeExplicit), nil
+}
+
+func allRevealModes(paths []string, mode sesamConf.RevealMode) map[string]sesamConf.RevealMode {
+	modes := make(map[string]sesamConf.RevealMode, len(paths))
+	for _, p := range paths {
+		modes[p] = mode
+	}
+
+	return modes
+}
+
+// isRevealed reports whether a regular file sits at the revealed path.
+func (v *View) isRevealed(revealedPath string) bool {
+	info, err := v.root.Lstat(revealedPath)
+	return err == nil && info.Mode().IsRegular()
+}
+
+// HideNever removes the plaintext of secrets with reveal mode never. Like
+// Clean it keeps plaintext that is the only copy of its content, and returns
+// those paths.
+func (v *View) HideNever(ctx context.Context) ([]string, error) {
+	modes, err := v.RevealModes()
+	if err != nil {
+		return nil, err
+	}
+
+	never := make(map[string]bool)
+	for p, mode := range modes {
+		if mode == sesamConf.RevealModeNever {
+			never[p] = true
+		}
+	}
+	if len(never) == 0 {
+		return nil, nil
+	}
+
+	res, err := v.Clean(ctx, CleanOpts{
+		CheckFunc: func(path string) (bool, error) { return never[path], nil },
+	})
+	if err != nil {
+		return nil, err
+	}
+
+	var kept []string
+	for _, p := range res.Kept {
+		if never[p] {
+			kept = append(kept, p)
+		}
+	}
+
+	return kept, nil
 }
 
 // RevealPaths writes out the named secrets from their objects, whatever their
@@ -820,6 +938,11 @@ func (v *View) Status(ctx context.Context, opts StatusOpts) (*Status, error) {
 		return nil, err
 	}
 
+	revealModes, err := v.revealModes()
+	if err != nil {
+		return nil, err
+	}
+
 	if !opts.IgnoreUnmanaged {
 		allPaths, err := v.cleanablePaths(ctx)
 		if err != nil {
@@ -870,6 +993,7 @@ func (v *View) Status(ctx context.Context, opts StatusOpts) (*Status, error) {
 			State:        state,
 			AccessGroups: slices.Clone(secret.AccessGroups),
 			AccessUsers:  v.vstate.UserForGroups(secret.AccessGroups),
+			RevealMode:   revealModes[revealedPath],
 		}
 
 		sort.Strings(sff.AccessGroups)
