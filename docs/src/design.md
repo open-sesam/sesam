@@ -57,6 +57,12 @@ key concept. Luckily `age` exists, which not only supports `ssh` keys
 for hybrid encryption but also provides a clean encryption format and
 post-quantum keys.
 
+SSH keys are not post-quantum, and age refuses to encrypt a file to
+post-quantum and classic recipients at once. A repository therefore uses one
+kind of key. Since forges only host SSH keys, `github:<user>` first looks for
+an `age.pub` in the user's profile repository (`<user>/<user>`) and falls back
+to the SSH keys.
+
 Additionally `age` offers a full [plugin
 system](https://github.com/FiloSottile/awesome-age#plugins), making extending
 `sesam` with new ways of authenticating (e.g. FIDO keys) easier.
@@ -187,7 +193,8 @@ The header contains this information encoded as a single JSON line:
 ```
 
 - The hash used is `sha3-256`
-- The signature used is `ed25519` using the sealer's signing key.
+- The signature is made with the sealer's signing key (see [`signkeys`](#signkeys)).
+- Footer format v2 may be up to 16 KiB, which post-quantum signatures need.
 - `recipients_hash` is an order-independent `sha3-256` over the recipients'
   public keys. It lets an incremental seal detect a changed recipient set (e.g.
   a user told into a group) without decrypting the object. It is folded into the
@@ -226,10 +233,20 @@ for the entry schema.
 
 ## `signkeys`
 
-Each user possesses an Ed25519 signing key, generated during `sesam init` or
+Each user possesses a signing key, generated during `sesam init` or
 adding of that user. The private key part is stored in this directory under the
 user's name. It is encrypted using `age`. Each signing key is only accessible
 via the identity of that specific user.
+
+New signing keys are a hybrid of ML-DSA-65 and Ed25519, following the
+construction of `draft-ietf-lamps-pq-composite-sigs`: both halves sign the same
+labelled message and both must verify, so the log stays unforgeable as long as
+either algorithm holds. Keys created before are Ed25519 only and keep working;
+`sesam user regen-sign-key --all` replaces them. The key code (multicode)
+names the algorithm, and the audit log pins each user's key, so a signature of
+another algorithm than the registered key is rejected.
+
+A signing key file is only as quantum-safe as the recipients it is encrypted to.
 
 ```admonish note
 Why separate signkeys? Because regular age keys do not allow signing, while ssh keys do.
@@ -239,7 +256,7 @@ To allow both (and possibly more in the future) we coupled the identity to a sep
 A user who has been removed via `sesam kick` retains their old
 `signkeys/<user>.age` file in git history, and can still recover the
 private key with their identity. They can therefore still produce
-ed25519 signatures with their old key. This is harmless because their
+signatures with their old key. This is harmless because their
 signing public key is no longer in the active state derived from the
 audit log, so any signature they produce will be rejected at verify
 time.
@@ -255,8 +272,9 @@ renaming files atomically easier.
 
 ### Short facts
 
-- Two kinds of keys: signing (ed25519) + identity/recipient (ssh or age)
-- Hybrid encryption using `age` (X25519) and an additional signature.
+- Two kinds of keys: signing (ML-DSA-65 + Ed25519, or Ed25519 for older keys) + identity/recipient (ssh or age)
+- Hybrid encryption using `age` (X25519, or ML-KEM-768 + X25519 for post-quantum recipients) and an additional signature.
+- A repository uses either post-quantum or classic recipients, never both.
 - Audit log proving who added which user or secret at what time.
 - Audit log is encrypted to avoid spilling too much information.
 - Secrets are linked to the audit log by storing a *root hash*, built
@@ -276,6 +294,8 @@ renaming files atomically easier.
 | Audit log truncation / substitution                           | Yes          | Init-file pin + prefix check across git history (see below)   |
 | Repo-write collaborator pushing broken state (DoS)            | Partial      | `sesam verify` flags it, but the repo state needs to be reverted |
 | Compromise of forge public-key directory (e.g. github:user)   | Partial      | Resolved keys + alias pinned in audit log ([TOFU](https://en.wikipedia.org/wiki/Trust_on_first_use)); manual exchange is safer |
+| Quantum attacker decrypting harvested ciphertexts             | Partial      | Post-quantum recipients (`age1pq1…`); classic repositories and history from before a switch stay exposed, so rotate secrets after switching |
+| Quantum attacker forging audit entries                        | Partial      | Hybrid signing keys; older Ed25519 keys until regenerated, and signing key files encrypted to classic recipients |
 | Force-push that rewrites history                              | Out of scope | User must disable force-push at the forge                     |
 | Local machine compromise / identity-key extraction            | Out of scope | User responsibility (e.g. encrypted fs)                                           |
 | Removed user reading secrets they previously had access to    | Out of scope | Requires explicit `rotate`; see Confidentiality section       |
@@ -487,7 +507,7 @@ Entry structure:
 | `time`       | ISO8601 UTC timestamp                                    |
 | `changed_by` | User that executed the operation                         |
 | `detail`     | Operation-specific data (see below)                      |
-| `signature`  | Ed25519 signature over all other fields (canonical JSON) |
+| `signature`  | Signature of the author's signing key over all other fields (canonical JSON) |
 
 Operation types:
 

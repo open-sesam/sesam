@@ -52,6 +52,30 @@ The public key will be fetched only once initially and the result is cached. Apa
 * Peter on the other hand might not have an forge account. Maybe he also has an awful long RSA key that you don't want to put in the config verbatim. In this case you can just create a file in the repo and add it there. We recommend adding an exception to `.gitignore` if you want to push those public keys.
 * The key of `bob` was derived from the identity used during init. If you use the same public key for (e.g.) your GitHub account you can also write something like `github:bob` there.
 
+### Post-quantum keys
+
+SSH keys and classic age keys (`age1…`) could be broken by a future quantum
+computer, and anything encrypted to them today could be decrypted then.
+Post-quantum age keys (`age1pq1…`) are not affected:
+
+```bash
+age-keygen -pq -o ~/.config/sesam/identity.age
+```
+
+age cannot encrypt to both kinds at once, so a repository uses only one. In a
+post-quantum repository classic keys are refused, and vice versa. To switch an
+existing repository, declare a post-quantum key for **every** user in
+`sesam.yml` and run `sesam config apply`: it swaps all keys in one go. Older
+versions of the secrets in git history stay encrypted to the classic keys, so
+rotate the secret values afterwards. `sesam doctor` shows who still holds
+classic keys.
+
+Forges only host SSH keys. To keep `github:alice` working, alice publishes her
+post-quantum public key as `age.pub` in her profile repository
+(`github.com/alice/alice`). `github:alice` uses that file when it exists and
+falls back to her SSH keys otherwise. To tell her into a classic repository
+anyway, use `https://github.com/alice.keys`.
+
 ## Applying a changed config
 
 Once we've changed the config we can use this command, which should be familiar by now. This will then adjust the repository state accordingly:
@@ -173,6 +197,9 @@ sesam user remove-recipient alice --all-except --recipient "..."
 ```bash
 # Regenerate the signing key of a user (seldomly useful)
 sesam user regen-sign-key alice
+
+# Give everyone still on an Ed25519 signing key a post-quantum (hybrid) one
+sesam user regen-sign-key --all
 ```
 
 ```bash

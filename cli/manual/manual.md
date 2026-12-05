@@ -8,7 +8,6 @@ sesam - Manage encrypted secrets in git repositories
 sesam
 
 ```
-[--allow-no-git]
 [--askpass]=[value]
 [--clipboard-copy-cmd]=[value]
 [--clipboard-paste-cmd]=[value]
@@ -18,7 +17,6 @@ sesam
 [--lock-timeout]=[value]
 [--memprofile]=[value]
 [--no-color]
-[--no-pager]
 [--quiet|-q]
 [--sesam-dir|-r|--repo]=[value]
 [--verbose|-v]
@@ -30,9 +28,9 @@ sesam
 
 **`sesam` is a tool for managing secrets in git.**
 
-This deserves some more explanation:
+Let's discuss the sentence above some more:
 
-- `secrets`: Are just regular files that contain something precious to you. They live in the worktree *revealed* (decrypted) and in git storage *sealed* (encrypted).
+- `secrets`: Are just regular files that contain something precious to you. They are on your filesystem *revealed* (decrypted) and *sealed* (encrypted).
 - `managing`: Making sure *sealed* and *revealed* are in sync and allow the user to define who has access to what secret.
 - `in git`: Developers are naturally used to `git` and `sesam` integrates well with it.
 
@@ -98,8 +96,6 @@ built another tool.
 
 # GLOBAL OPTIONS
 
-**--allow-no-git**: Allow read-only commands without a git repository, skipping the git based checks \[$SESAM_ALLOW_NO_GIT\]
-
 **--askpass**="": Askpass helper for encrypted identities \[$SESAM_ASKPASS, $GIT_ASKPASS, $SSH_ASKPASS\]
 
 **--clipboard-copy-cmd**="": Command reading the secret on stdin, instead of the system clipboard \[$SESAM_CLIPBOARD_COPY_CMD\]
@@ -118,15 +114,13 @@ built another tool.
 
 **--no-color**: Disable color always (a non-empty $NO_COLOR does the same) \[$SESAM_NO_COLOR\]
 
-**--no-pager**: Never open a pager, print long output directly \[$SESAM_NO_PAGER\]
-
 **--quiet, -q**: Print less log output
 
 **--sesam-dir, -r, --repo**="": Directory where .sesam lives \[$SESAM_DIR\] (default: ".")
 
 **--verbose, -v**: Print more log output
 
-**--verify-mode**="": Choose whether the disk state is verified against the audit log ('disk' or 'no-disk') \[$SESAM_VERIFY_MODE\] (default: "disk")
+**--verify-mode**="": Adjust how strong or weak the disk state is verified ('all', or 'no-disk') (default: "all")
 
 **--version**: Print the version and exit
 
@@ -164,13 +158,13 @@ Removes git integration and optionally all of the sesam repo
 
 Verify sesam signatures and encryption state
 
-**--all**: Run every check, including --config
+**--all**: Run all verifications
 
-**--config**: Check sesam.yml does not declare a change that already arrived committed (not part of a bare verify)
+**--config**: Check sesam.yml does not declare a change that already arrived committed (not part of --all)
+
+**--forge-check**: Verify the forge public keys did not change since adding users
 
 **--help, -h**: show help
-
-**--history**: Verify the audit log only grew over the git history
 
 **--integrity**: Check file integrity on disk
 
@@ -178,7 +172,7 @@ Verify sesam signatures and encryption state
 
 **--key-reuse**: Double-check that no key is re-used between users
 
-**--key-sources**: Verify the keys at each user's key source (forge, https, file) did not change since adding users
+**--truncate**: Verify the audit log was not truncated over history
 
 ### clean
 
@@ -372,7 +366,7 @@ Plan and execute secret rotation
 
 ### tell
 
-Add or update a user and re-encrypt files
+Add a person to a group and re-encrypt files
 
 **--group, -g**="": Group assignment (repeatable)
 
@@ -386,15 +380,19 @@ Add or update a user and re-encrypt files
 
 **--seal-all, --all**: Seal every secret from its plaintext as it is, stale and diverged ones included
 
-### kick, kill
+**--user, -u**="": User name to add or update
 
-Remove a user from the sesam repo entirely
+### kill
+
+Remove a person from the sesam repo entirely
 
 **--help, -h**: show help
 
 **--no-seal**: Do not run 'sesam seal' afterwards - useful when batching
 
 **--seal-all, --all**: Seal every secret from its plaintext as it is, stale and diverged ones included
+
+**--user, -u**="": User name to remove
 
 ### user, u
 
@@ -404,11 +402,41 @@ User management commands
 
 ### user list, ls
 
-List users, groups, and access
+List persons, groups, and access
 
 **--help, -h**: show help
 
 **--json**: Print output as JSON
+
+### user change-groups
+
+Change the groups a user is in
+
+**--group, -g**="": Group assignment for the user (repeatable) - 'admin' is implicit
+
+**--group-add, -G**="": Add to the user's existing groups instead of replacing them
+
+**--help, -h**: show help
+
+**--no-seal**: Do not run 'sesam seal' afterwards - useful when batching
+
+**--seal-all, --all**: Seal every secret from its plaintext as it is, stale and diverged ones included
+
+**--user, -u**="": Which user should be changed
+
+### user add-recipient, ar
+
+Add a recipient to an existing user
+
+**--help, -h**: show help
+
+**--no-seal**: Do not run 'sesam seal' afterwards - useful when batching
+
+**--recipient**="": Recipient key spec (e.g. github:alice) - can be given several times
+
+**--seal-all, --all**: Seal every secret from its plaintext as it is, stale and diverged ones included
+
+**--user, -u**="": Which user receives the new recipient
 
 ### user remove-recipient, rr
 
@@ -424,6 +452,8 @@ Remove a recipient from an existing user (may not be the last one)
 
 **--seal-all, --all**: Seal every secret from its plaintext as it is, stale and diverged ones included
 
+**--user, -u**="": Which user loses the specified recipient
+
 ### user regen-sign-key, rsk
 
 Regenerate the signing key of a specific user
@@ -435,6 +465,8 @@ Regenerate the signing key of a specific user
 **--no-seal**: Do not run 'sesam seal' afterwards - useful when batching
 
 **--seal-all, --all**: Seal every secret from its plaintext as it is, stale and diverged ones included
+
+**--user, -u**="": Which user gets a new signing key
 
 ### user rename
 
@@ -562,15 +594,16 @@ sesam init --identity ~/.ssh/whatever-key-you-want
 
 This command will do the following:
 
-- Create `.sesam/` in the current directory.
+- Create a folder `.sesam/` in the current directory.
 - Create a default config file in `sesam.yml`. It is a declarative config describing the state we want in our repo.
-- Create or append `.gitignore` to ignore everything, but `.sesam/` and `.sesam.yml`. This is to protect revealed secret so they **never get accidentally added to git**.
-- Create or append `.gitattributes` that tells `git` what to do with the encrypted files.
-- It will also setup hooks for you by default (see here for more info).
+- Create a `.gitignore` that ignores everything but `.sesam/` and `.sesam.yml`. This is to protect revealed secret so they **never get accidentally added to git**.
+- Create `.gitattributes` that tells `git` what to do with the encrypted files.
+- It will also do a couple other `git` operations that are described here.
 - It will also create a first secret: `README.md`. Read it for a very condensed version of this tutorial.
 - We will guess the initial user's name from your `git config`. If you want a different name then use the `--user` parameter or rename later.
 - The initial user will automatically be an `admin` user. `sesam` has the concept of users with different access levels.
-- Every user needs an **identity** and a **recipient** - which are fancy names for a private and a public key. In the example above we used a ssh key.
+- Every user needs an **identity** - a cryptographic way to prove he is this specific user.
+  In the example above we used an ssh key.
 
 > **Note**
 >
@@ -584,17 +617,7 @@ This command will do the following:
 >
 > `export SESAM_IDENTITY=~/.ssh/whatever-key-you-want`
 >
-> The rest of this guide assumes that you've exported this environment variable.
-
-### Calling the doctor
-
-If you are unsure if there's something wrong with your installation of `sesam`, then run this:
-
-```bash
-sesam doctor
-```
-
-This will check the installation and print any issue along with tips on how to fix them.
+> The rest of this guide assumes that you've exported an environment variable.
 
 ### Identities
 
@@ -602,10 +625,9 @@ An *identity* is just a fancy name for a private key that is attached to a speci
 `sesam` supports the following keys as identity:
 
 - SSH Keys (RSA and ed25519, may be passphrase protected)
-- [Age Keys](https://github.com/FiloSottile/age) (generated by `age-keygen`, also maybe be passphrase protected)
-- Age plugin identities (beta support). Their recipients are either plugin-specific
-  (`age1yubikey1…`, needs the plugin installed to encrypt) or native tagged P-256
-  keys (`age1tag1…`, `age1tagpq1…`), which anyone can encrypt to without the plugin.
+- [Age Keys](https://github.com/FiloSottile/age) (generated by `age-keygen`, also maybe be passphrase protected).
+  Prefer post-quantum keys (`age-keygen -pq`) for new repositories, see post-quantum keys.
+- Age plugin identities
 
 If you want to use several of them you can also pass `--identity` (or short
 `-i`) several times. Then `sesam` will use all of them for encryption and
@@ -653,11 +675,11 @@ sesam id --json
 
 Both `ssh` and `age` support encrypting keys at rest with a passphrase. To
 unlock them before use we have to ask the user what the passphrase is. This can
-be done either by:
+be done either:
 
-1. Asking the user directly on terminal when we detect such a key.
-2. Reading the passphrase from the OS keyring (e.g. where it was stored from last time)
-3. Using an `askpass` program like `ssh-askpass`, `systemd-askpass` or similar that may ask the user via alternative UI.
+1. By asking the user directly on terminal when we detect such a key.
+2. By reading the passphrase from the OS keyring (e.g. where it was stored from last time)
+3. By using an `askpass` program like `ssh-askpass`, `systemd-askpass` or similar that may ask the user via alternative UI.
 
 The OS keyring is only used as a convenience cache. On Linux this means a
 Secret Service provider such as GNOME Keyring, KWallet, or another compatible
@@ -698,54 +720,49 @@ source <(sesam completion fish)
 ```
 
 This will enable it only for the current shell. Put it in your shell config (`.bashrc`, `.zshrc`, ...) to make it permanent.
-Some day this might be pre-installed for you. When this day comes, we document it here.
+Some day this might be pre-installed for you. When this day comes we document it here.
 
 ### `git push --force` and `sesam`
 
-The tamper detection of `sesam` assumes **linear, append-only history**. The
-audit log is verified by walking git history and checking that the log at each
-commit is a strict prefix of the log at the next - it may grow, but never
-shrink or be modified in place. The `init` UUID in the first commit is the base
-of that chain (see Audit Log truncation check).
+The tamper detection of `sesam` assumes **linear, append-only history**. The audit log
+is verified by walking git history and checking that the log at each commit is a
+strict prefix of the log at the next - it may grow, but never shrink or change
+underneath you. The `init` UUID pinned in the first commit anchors that chain.
 
-A force-push can break this assumption. By rewriting history it can drop or
-replace commits, so a truncated or substituted audit log can be made to look
-legitimate. `sesam` can still *detect* this if it has an older copy to
-compare against (a local clone, a CI checkout, another collaborator's repo),
-but it cannot detect it from the rewritten remote alone. In real projects
-force-pushes are usually used in feature branches (e.g. to rebase on develop),
-so it's fine to limit force pushes on important branches.
+A force-push breaks the assumption. By rewriting history it can drop or replace
+commits, so a truncated or substituted audit log can be made to look like the
+legitimate tip. `sesam` can still *detect* this if it has an older copy to compare
+against (a local clone, a CI checkout, another collaborator's repo), but it
+cannot detect it from the rewritten remote alone.
 
 > **Warning**
 >
-> Treat force-push as out of scope for sesam's guarantees. Disable it at the forge (GitHub, GitLab, ...)
-> for the important branches (i.e. usually `main`, `master`, `develop` etc.):
+> Treat force-push as out of scope for sesam's guarantees. Disable it at the forge
+> for any branch that carries a `.sesam` directory:
 >
 > - **GitHub/Gitea:** enable branch protection and forbid force-push.
 > - **GitLab:** mark the branch protected with "Allowed to force push" off.
 > - **Self-hosted:** `receive.denyNonFastForwards = true`, or a pre-receive hook.
 >
 > If a force-push does happen, do not trust the remote state. Compare against a
-> known-good clone and run `sesam verify` before relying on any secret.
+> known-good clone and run `sesam verify --all` before relying on any secret.
 >
 > The linear-history requirement is usually the better default anyway, and most
 > forges make it a one-click setting.
 >
 > If the force pushed did only affect files out of sesam, then we should be fine.
 >
-> `--force-with-lease` makes no difference here by the way.
+> `- -force-with-lease` makes no difference here by the way.
 
-### `sesam init` in a fresh clone
+### Calling the doctor
 
-It is valid to run `sesam init` again at any point. In this case it will notice that the repository is already setup
-and will make sure that any missing configuration is being cleared up:
+If you are unsure if there's something wrong with your installation of `sesam`, then run this:
 
-- Re-install hooks.
-- Make sure all `.gitignore` entries are present.
-- Make sure all `.gitattributes` entries are present.
+```bash
+sesam doctor
+```
 
-This is especially useful to run in a new clone of a repository, as the git config is not being pushed to remotes.
-Don't worry if you forgot this, `sesam` will print a hint to remind you.
+This will check the installation and print any issue along with tips on how to fix them.
 
 ### Uninstalling `sesam`
 
@@ -793,8 +810,8 @@ What this means for you:
 
 - The revealed files are ignored by git.
 - Commands like `git log` will print paths like `.sesam/objects/secret.txt` but not `secret.txt`. This is because
-  the actual revealed file is of course not tracked by `git`.
-- If you want to run `git` commands explicitly on secrets, you have to run e.g. `git log -- .sesam/objects/secret.txt.sesam` not `git log -- secret.txt` therefore.
+  the actual revealed file is of course not tracked.
+- If you want to run `git` commands explicitly on secrets, you have to run e.g. `git log .sesam/objects/secret.txt` not `git log secret.txt` therefore.
 
 ### Adding a secret via config (declarative)
 
@@ -881,12 +898,7 @@ Once done you can also add descriptions to the files in the config or do more fi
 ### Modifying secrets
 
 Running `sesam add` will work here too, similar to `git add`. By default this will also re-seal the secrets,
-except if you pass `--no-seal`. However, you don't need to do this explicitly if the pre-commit hook is installed:
-
-```bash
-# This will re-seal any secrets that were modified automatically:
-git commit -am 'secrets changed'
-```
+except if you pass `--no-seal`.
 
 If you want to change the access groups of a user, then just pass a different set of `--group / -g` flags.
 Note that this will overwrite the existing groups. If you would rather like to append, then use `--group-add / -G`.
@@ -913,72 +925,13 @@ This will show you files you edited directly without calling `sesam add` on them
 
 The letter says what happened to a secret since its plaintext and its sealed
 object were last written together. `sesam` works that out from the object
-versions `git` holds:
+versions `git` holds, so nothing has to be remembered on your machine:
 
-- `✓`: Sealed and revealed state are in sync.
-- `x`: We don't have access to this secret.
-- `A`: This revealed secret was not yet sealed (can happen with `--no-seal`).
-- `∅`: This sealed secret was not revealed yet (can happen without hooks).
-- `M` modified: you edited the revealed secret, but it was not sealed yet.
-- `S` stale: the object moved on (a pull, checkout or merge) and the revealed file is the old version. `sesam reveal` takes it; `sesam seal` leaves it alone unless it is explicitly specified (`sesam seal <path>`) or `--force-stale` is given.
+- `M` modified: you edited the plaintext. `sesam seal` takes it.
+- `S` stale: the object moved on (a pull, checkout or merge) and the plaintext is the old version. `sesam reveal` takes it; `sesam seal` leaves it alone unless named (`sesam seal <path>`) or `--force-stale` is given.
 - `!` diverged: both at once, seen during a merge or by the hooks. Pick a side with `sesam reveal --force-diverged` or `sesam seal --force-diverged`, or per secret with `sesam reveal <path>` / `sesam seal <path>`.
-- `R` recipients changed: the content is the same, but who may read it changed, needs a seal.
-- `U` conflicted: a merge left conflict markers in the plaintext. You need to clear them up.
-
-### Removing secrets
-
-To stop managing secrets and delete their plaintext:
-
-```bash
-sesam rm files/ dir/
-```
-
-`rm` refuses plaintext with changes that were never sealed, since it is the
-only copy of them. Seal first to keep them in history, or pass `--force` to
-delete them anyway. To keep the content outside sesam, copy it with
-`sesam show path > elsewhere` before removing.
-
-> **Warning**
->
-> Please do not delete secrets just with `rm`. This will just remove the revealed file, but the
-> sealed file in `.sesam/` will still exist. On the next `sesam open` it will suddenly be back.
-
-### Moving secrets
-
-Probably not very surprising by now, but we have a `mv` command as well:
-
-```bash
-sesam mv old_name new_name
-```
-
-> **Warning**
->
-> The same warning as with `sesam rm` applies: Please do not just move the file
-> with `mv`. This will just move  the revealed file to a new name, but the sealed
-> file in `.sesam/` will still exist. On the next `sesam open` it will suddenly
-> be back with the old path.
-
-### Listing secrets
-
-```bash
-sesam ls
-╭───────────────────────────────────────────────────────────────╮
-│                            Secrets                            │
-├─────────────────────────────────┬───────────────┬─────────────┤
-│ Path                            │ Access Groups │ Description │
-├─────────────────────────────────┼───────────────┼─────────────┤
-│ README.md                       │ admin         │ —           │
-├─────────────────────────────────┼───────────────┼─────────────┤
-│ dir/of/secrets/some_file        │ admin         │ —           │
-├─────────────────────────────────┼───────────────┼─────────────┤
-│ dir/of/secrets/sub/another_file │ admin         │ —           │
-├─────────────────────────────────┼───────────────┼─────────────┤
-│                                 │               │ 3 secrets   │
-╰─────────────────────────────────┴───────────────┴─────────────╯
-```
-
-You can also use the ``--json`` switch to print it in a more scriptable way.
-The description comes from the config, if filled.
+- `R` recipients changed: the content agrees, but who may read it changed. `sesam seal` re-encrypts it.
+- `U` conflicted: a merge left conflict markers in the plaintext.
 
 ### Running a command with secrets
 
@@ -1063,6 +1016,60 @@ the inherited environment are rejected rather than overwritten. File secrets
 are streamed into their descriptors; dotenv values remain subject to the
 operating system's process-environment limits.
 
+### Removing secrets
+
+To stop managing secrets and delete their plaintext:
+
+```bash
+sesam rm files/ dir/
+```
+
+`rm` refuses plaintext with changes that were never sealed, since it is the
+only copy of them. Seal first to keep them in history, or pass `--force` to
+delete them anyway. To keep the content outside sesam, copy it with
+`sesam show path > elsewhere` before removing.
+
+> **Warning**
+>
+> Please do not delete secrets just with `rm`. This will just remove the revealed file, but the
+> sealed file in `.sesam/` will still exist. On the next `sesam open` it will suddenly be back.
+
+### Moving secrets
+
+Probably not very surprising by now, but we have a `mv` command as well:
+
+```bash
+sesam mv old_name new_name
+```
+
+> **Warning**
+>
+> The same warning as with `sesam rm` applies: Please do not just move the file
+> with `mv`. This will just move  the revealed file to a new name, but the sealed
+> file in `.sesam/` will still exist. On the next `sesam open` it will suddenly
+> be back with the old path.
+
+### Listing secrets
+
+```bash
+sesam ls
+╭───────────────────────────────────────────────────────────────╮
+│                            Secrets                            │
+├─────────────────────────────────┬───────────────┬─────────────┤
+│ Path                            │ Access Groups │ Description │
+├─────────────────────────────────┼───────────────┼─────────────┤
+│ README.md                       │ admin         │ —           │
+├─────────────────────────────────┼───────────────┼─────────────┤
+│ dir/of/secrets/some_file        │ admin         │ —           │
+├─────────────────────────────────┼───────────────┼─────────────┤
+│ dir/of/secrets/sub/another_file │ admin         │ —           │
+├─────────────────────────────────┼───────────────┼─────────────┤
+│                                 │               │ 3 secrets   │
+╰─────────────────────────────────┴───────────────┴─────────────╯
+```
+
+You can also use the ``--json`` switch to print it in a more scriptable way.
+
 # MANAGING USERS
 
 ### Managing users via config
@@ -1116,6 +1123,30 @@ likely already know the user name of your peer on your favorite forge.
 The public key will be fetched only once initially and the result is cached. Apart from the first time there is no online access required therefore.
 * Peter on the other hand might not have an forge account. Maybe he also has an awful long RSA key that you don't want to put in the config verbatim. In this case you can just create a file in the repo and add it there. We recommend adding an exception to `.gitignore` if you want to push those public keys.
 * The key of `bob` was derived from the identity used during init. If you use the same public key for (e.g.) your GitHub account you can also write something like `github:bob` there.
+
+### Post-quantum keys
+
+SSH keys and classic age keys (`age1…`) could be broken by a future quantum
+computer, and anything encrypted to them today could be decrypted then.
+Post-quantum age keys (`age1pq1…`) are not affected:
+
+```bash
+age-keygen -pq -o ~/.config/sesam/identity.age
+```
+
+age cannot encrypt to both kinds at once, so a repository uses only one. In a
+post-quantum repository classic keys are refused, and vice versa. To switch an
+existing repository, declare a post-quantum key for **every** user in
+`sesam.yml` and run `sesam config apply`: it swaps all keys in one go. Older
+versions of the secrets in git history stay encrypted to the classic keys, so
+rotate the secret values afterwards. `sesam doctor` shows who still holds
+classic keys.
+
+Forges only host SSH keys. To keep `github:alice` working, alice publishes her
+post-quantum public key as `age.pub` in her profile repository
+(`github.com/alice/alice`). `github:alice` uses that file when it exists and
+falls back to her SSH keys otherwise. To tell her into a classic repository
+anyway, use `https://github.com/alice.keys`.
 
 ### Applying a changed config
 
@@ -1178,25 +1209,25 @@ You can have the same effect without editing configs:
 
 ```bash
 # Add users like above:
-sesam tell alice --recipient "github:alice" --group deployment
-sesam tell peter --recipient "file://keys/peter.txt" --group deployment
+sesam tell --user alice --recipient "github:alice"
+sesam tell --user peter --recipient "file://keys/peter.txt"
 # --group  can be given several times:
 sesam add some_password.txt --group deploy --group ops
 ```
 
 `sesam tell` also works on a user that already exists: it changes their groups
 (`--group` replaces the set, `--group-add`/`-G` adds to it) and adds any
-`--recipient` you pass. For an existing user groups and recipients are optional;
-passing neither is a no-op. Creating a brand-new user requires a `--recipient`
-and at least one group.
+`--recipient` you pass. For an existing user both are optional, but you have to
+give at least one. Creating a brand-new user requires a `--recipient`; groups
+are optional there too.
 
 ```bash
 # alice already exists: set her groups to just "ops"
-sesam tell alice --group ops
+sesam tell --user alice --group ops
 # ...and additionally put her in "deploy" without dropping "ops"
-sesam tell alice --group-add deploy
+sesam tell --user alice --group-add deploy
 # register a second device key for her without touching her groups
-sesam tell alice --recipient "file://keys/alice-laptop.txt"
+sesam tell --user alice --recipient "file://keys/alice-laptop.txt"
 ```
 
 Files automatically get re-encrypted ("sealed") after each operation.
@@ -1207,7 +1238,7 @@ If you want to work in batches then add `--no-seal` and seal explicitly once at 
 Removing users is also something only admins can do:
 
 ```bash
-sesam kick alice
+sesam kill --user alice
 ```
 
 This will remove `alice` from all the access, delete any group that is now empty and then re-encrypt all files.
@@ -1228,16 +1259,39 @@ sesam user list
 ```
 
 ```bash
+# Change the groups a user is in
+sesam user change-groups --user alice --group a --group b
+
+# Append, instead of overwriting:
+sesam user change-groups --user alice --group-add c
+
+# Can be also done by tell for existing users:
+sesam tell --user alice --group a --group b
+
+```
+
+```bash
+# Add one or more recipients to an existing user
+sesam user add-recipient --user alice --recipient "..." --recipient "..."
+
+# Can be also done by tell for existing users:
+sesam tell --user alice --recipient "..."
+```
+
+```bash
 # Remove one or more recipients from an existing user.
-sesam user remove-recipient alice --recipient "..."
+sesam user remove-recipient --user alice --recipient "..."
 
 # Alternatively, invert it and delete all but the specified:
-sesam user remove-recipient alice --all-except --recipient "..."
+sesam user remove-recipient --user alice --all-except --recipient "..."
 ```
 
 ```bash
 # Regenerate the signing key of a user (seldomly useful)
-sesam user regen-sign-key alice
+sesam user regen-sign-key --user alice
+
+# Give everyone still on an Ed25519 signing key a post-quantum (hybrid) one
+sesam user regen-sign-key --all
 ```
 
 ```bash
@@ -1256,11 +1310,6 @@ On `init`, we setup [diff filters](https://git-scm.com/book/en/v2/Customizing-Gi
 This means that `git` will pipe every change through `sesam show` before showing as diff.
 
 Try for example committing your secrets and then run `git log -p` to see how secrets evolved over time.
-Beside the changed plaintext, it will also show you a JSON representation of how the audit log changed.
-
-Remember that `git` sees only the files in `.sesam/objects`, so that path will
-appear in `git` output instead of the actual revealed path. If you do not have access
-to a file, then the diff output will be empty.
 
 Files you don't have access to will not be shown.
 
@@ -1299,8 +1348,14 @@ warn about it (revealed files are gitignored), so the hook tells you what it kep
 
 ### `post-merge`
 
-This does more or less the same as `post-checkout`, but is run after a merge to make sure that all
-revealed files are up-to-date (and do not have their pre-merge content).
+`git` does not run `post-checkout` after a merge, and a fast-forward merge (what
+`git pull` usually is) runs no other hook either. Without this hook the revealed
+files would keep the pre-merge content while the sealed objects moved on - and
+the next `sesam seal` would write the stale plaintext back over what you pulled.
+
+This hook reveals the secrets whose objects the merge changed, as long as their
+plaintext still holds the pre-merge version. Edited plaintext stays and is named,
+a conflict you are mid-way through resolving included.
 
 ### `pre-commit`
 
@@ -1310,27 +1365,22 @@ and no accidental tampering was done. This is done by this hook before every com
 - Reveal secrets whose object changed while their plaintext did not (might happen on merge or single-file checkout)
 - Seal all files you edited.
 - Refuse when a secret changed on both sides - you edited it and `git` replaced its object - and name both ways out.
-- Run the history, key reuse and integrity checks of `sesam verify` and refuse if any fails.
+- Run `sesam verify --all`.
 
 If errors happen the commit will be aborted and you can check if there is indeed something wrong.
 If you decide that all is good you can still continue with `git commit --no-verify` (this skips running the hook temporarily).
 
 ### Merging branches
 
-> **Note**
->
-> The merge driver is only used when both sides changed. If you never modified the sesam state in your branch,
-> but pull in a branch that has, then git just will do the right thing, by replacing all changed files.
-
 > **Warning**
 >
 > As the other hooks, git >= 2.54 is required!
 > Merging without will inevtiably cause a broken repo state.
 
-Encrypted files appear as random bytes to `git`. Even the very same content can
-result in totally different ciphertext. That's not something that `git merge`
-can handle - it needs to see the revealed files. Of course, only authorized
-users have access to it.
+Encrypted files appear as random bytes. Even the very same content can result
+in totally different ciphertext. That's not something that `git merge` can
+handle - it needs to see the revealed files. Of course, only authorized users
+have access to it.
 
 Luckily, we have the audit log. This log has been modified in both branches and
 can be traced to a common root. Assuming a user has sufficient privileges (i.e.
@@ -1486,7 +1536,7 @@ and warn the user. There are several checks that are being run on commits, which
 >
 > TL;DR:
 >
-> We recommend running `sesam verify` as part of your CI/CD pipeline.
+> We recommend running `sesam verify --all` as part of your CI/CD pipeline.
 > If it fails, you should fail the pipeline and let a human look over it.
 
 ### Audit Log
@@ -1507,15 +1557,10 @@ sesam log
  #1  ★  2026 Jun 21 12:34  sahib@online.de  initialized repo 4e0d7eb1
 ```
 
-The newest entry comes first. On a terminal a long log opens in your `$PAGER`,
-or in `less` when that is not set. `sesam status`, `sesam ls` and
-`sesam user ls` do the same. `--json` and piped output are never paged, and
-`sesam --no-pager` (or `SESAM_NO_PAGER=1`) turns the pager off.
-
 The audit log is a list of entries, each describing a change to the repository.
-It is stored in encrypted fashion in `.sesam/audit/log.jsonl` (every user has
-full access to it). Each entry is linked to the previous one via a hash and
-protected by a signature of the user that made the change.
+It is stored in encrypted fashion in `.sesam/audit/log.jsonl`. Each entry is
+linked to the previous one via a hash and protected by a signature of the user
+that made the change.
 
 Additionally, we store the hash of the first entry as a trust anchor and can
 check over git history that it was not modified. This makes truncating the log harder.
@@ -1539,9 +1584,6 @@ can work around it by running this:
 sesam --verify-mode no-disk seal
 ```
 
-The default mode is `disk`. The environment variable `SESAM_VERIFY_MODE` sets
-the mode as well; the option wins over it.
-
 If it happened on a multi-user system, you should be wary - maybe somebody tried to sneak in some changes.
 
 ### Extended checks
@@ -1550,7 +1592,7 @@ Apart from this default verification we have the `sesam verify` command. It
 will do some slightly more costly checks to see if anything malicious might be
 going on.
 
-### Audit log history check
+### Audit Log truncation check
 
 Check git history from the working tree's audit log over the staged one
 through `HEAD` back to the init commit to see if each older audit log is a
@@ -1563,7 +1605,7 @@ Including the staged log means a rewritten log is refused by the pre-commit hook
 instead of surfacing later in CI. The hook stages `.sesam` before it checks and
 leaves out the working tree, since only the staged log gets committed.
 
-This will be run on `sesam verify --history` and by the pre-commit hook.
+This will be run on `sesam verify --truncate` and by the pre-commit hook.
 
 ### File integrity check
 
@@ -1576,20 +1618,19 @@ sealers, and root-hash mismatches.
 
 This will be run on `sesam verify --integrity`
 
-### Key source check
+### Forge synchronicity check
 
-When a user's keys come from a key source - a forge ID like `github:sahib`, an
-https link or a file - `sesam verify --key-sources`
+When using forge user IDs like `github:sahib`, `sesam verify --forge-check`
 re-fetches the live keys and checks them against the values recorded in the
 audit log when the user was added. A mismatch is not a security issue per-se -
 it can also mean a user has rotated their keys upstream and might have locked
 themselves out - but it is something an admin should investigate.
 
-This will be run on `sesam verify --key-sources`
+This will be run on `sesam verify --forge-check`
 
 It does not give `sesam verify` a non-zero exit code if keys are not in sync.
 
-### Key reuse check
+### Key re-use check
 
 Each user should have their own keys. `sesam` already refuses to add a
 recipient that another user already holds, but a hand-edited or tampered audit
@@ -1598,20 +1639,11 @@ keyring and flags any public key that maps to more than one user.
 
 This will be run on `sesam verify --key-reuse`
 
-### Config check
-
-Check that `sesam.yml` does not declare a change that already arrived committed
-(see Invalid modified config). Right after an ordinary merge the
-config and the audit log can differ for honest reasons, so this check only runs
-when you ask for it.
-
-This will be run on `sesam verify --config`
-
 ### Running everything
 
-`sesam verify` without a check selected runs all of the above at once, except
-the config check. `sesam verify --all` runs the config check too. Both exit
-non-zero if any check other than the key source check fails.
+`sesam verify --all` (also the default when no check is selected) runs all of
+the above at once. It exits non-zero if any check other than the forge
+synchronicity check fails.
 
 # TEMPLATE SECRETS
 
@@ -1761,12 +1793,12 @@ sesam --lock-timeout 30s open
 If a process was killed hard and left the lock behind, remove `.sesam.lock`
 manually **after** making sure nothing else is running.
 
-### I removed a user with `kick` but they can still read secrets
+### I removed a user with `kill` but they can still read secrets
 
 This is expected and it is sadly just a fact of life.
 You have to consider all secrets they had access to as lost (see rotation).
 
-`sesam kick` (alias: `sesam kill`) removes the user from the current state so they can no longer be
+`sesam kill` removes the user from the current state so they can no longer be
 added as a recipient of *future* seals. It does **not** revoke access to what
 they could already read:
 
@@ -1774,9 +1806,9 @@ they could already read:
    forever.
 2. Past commits still contain those secrets encrypted to their old key.
 
-> **kick is not revocation**
+> **kill is not revocation**
 >
-> To actually revoke access, follow `kick` with a rotation of every secret the
+> To actually revoke access, follow `kill` with a rotation of every secret the
 > user was able to read. Then re-deploy the secrets.
 
 ### `sesam verify` fails after a pull or merge
@@ -1802,25 +1834,6 @@ that points at a rewritten history (typically a force-push). `sesam` can only
 detect this by comparing against an older copy — a local clone, a CI checkout, a
 colleague's repo. Compare against a known-good copy before trusting anything, and
 disable force-push at your forge (see Initialisation).
-
-### Truncation error
-
-`sesam verify` complains with a error similar to this one:
-
-```
-● Audit Log History: truncated - audit log at commit 4220c197a1dfbf0b8f206666919b54bd2556e097 is not a prefix of commit f9c28cf41a9c4ac6dbbb6c038606848832f2677a: audit log entries differ at index 86 (seq_id 87)
-```
-
-This can happen if you used `git` commands that reset the audit log to a previous, shorter state. Two typical cases would be:
-
-- `git checkout -- .sesam`: This might checkout an older version of the audit log.
-- `git revert`: If the previous commit has changed the audit log, then the revert commit will truncate the log.
-
-Remember: The rule is that the audit log may only grow. To fix this, you have several options (assuming you're on a feature branch):
-
-- Squash the commits in questions, so there is no ordering anymore and the audit log state wins.
-- Rebase your branch and drop the commits that are causing problems.
-- Checkout the last good state and redo your changes.
 
 ### `git merge` said "Automatic merge failed" but nothing looks broken
 
@@ -1856,10 +1869,7 @@ the vault that way. Merge one branch at a time.
 
 Only admins. A merge re-signs the audit log and needs access to every affected
 secret - both of which admins have. A non-admin merge aborts with `not an admin`;
-ask an admin to run it for you.
-
-Alternatively, if you're on a feature branch you can also resort to rebasing your branch
-on the state you want to merge with.
+ask an admin to run it.
 
 ### I ran `sesam uninstall` and now re-`init` fails with "init file check: … has uncommitted changes"
 
@@ -1886,11 +1896,11 @@ the groups it needs) and point `sesam` at it explicitly so nothing prompts on a
 missing TTY:
 
 ```bash
-sesam --identity /secure/ci-key.age verify
+sesam --identity /secure/ci-key.age verify --all
 sesam --identity /secure/ci-key.age open
 ```
 
-Run `sesam verify` **before** you deploy and let a non-zero exit stop the
+Run `sesam verify --all` **before** you deploy and let a non-zero exit stop the
 pipeline. This is the integrity-vs-availability trade-off: a stronger check
 means a broken or tampered repo fails the build instead of shipping stale or
 malicious secrets. A scheduled verify job that alerts you before deploy time is
