@@ -6,11 +6,14 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"runtime"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"unicode"
 
 	"github.com/hdevalence/ed25519consensus"
+	"golang.org/x/sync/errgroup"
 )
 
 // Membership is the part of a user that the audit log and the config describe
@@ -1148,17 +1151,24 @@ func verifyBatch(checks []SigCheck) bool {
 
 	// ed25519consensus reports an empty batch as invalid; treat it as vacuously
 	// valid to match the serial path.
-	if batched > 0 && !v.Verify() {
-		return false
-	}
+	batchOK := make(chan bool, 1)
+	go func() { batchOK <- batched == 0 || v.Verify() }()
 
+	// ML-DSA checks are independent of each other and of the batch.
+	var failed atomic.Bool
+	var g errgroup.Group
+	g.SetLimit(runtime.GOMAXPROCS(0))
 	for _, check := range mldsaChecks {
-		if !check() {
-			return false
-		}
+		g.Go(func() error {
+			if !failed.Load() && !check() {
+				failed.Store(true)
+			}
+			return nil
+		})
 	}
 
-	return true
+	_ = g.Wait()
+	return <-batchOK && !failed.Load()
 }
 
 // entrySigCheck builds the batch-verification input for entry, resolving the

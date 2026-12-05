@@ -1632,15 +1632,16 @@ func verifySerial(checks []SigCheck) bool {
 	return true
 }
 
-// hybridCorpus mixes Ed25519 and hybrid checks the way a migrated log does.
-func hybridCorpus(t testing.TB, n int) []SigCheck {
+// hybridCorpus replaces every step-th Ed25519 check with a hybrid one, the way
+// a (partly) migrated log looks.
+func hybridCorpus(t testing.TB, n, step int) []SigCheck {
 	t.Helper()
 
 	hybrid, err := newHybridSigner(nil, "h")
 	require.NoError(t, err)
 
 	checks := buildCorpus(t, 2, n, 256)
-	for i := 0; i < n; i += 2 {
+	for i := 0; i < n; i += step {
 		encoded, err := hybrid.Sign(nil, checks[i].Message)
 		require.NoError(t, err)
 		sig, code, err := multicodeDecode(encoded)
@@ -1663,7 +1664,7 @@ func TestVerifyBatchHybrid(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			checks := hybridCorpus(t, 8)
+			checks := hybridCorpus(t, 8, 2)
 			tt.tamper(checks[2].Signature)
 
 			require.Equal(t, tt.ok, verifyBatch(checks))
@@ -1721,6 +1722,16 @@ func BenchmarkVerifySerial(b *testing.B) {
 	b.ResetTimer()
 	for range b.N {
 		if !verifySerial(checks) {
+			b.Fatal("corpus should verify")
+		}
+	}
+}
+
+func BenchmarkVerifyBatchHybrid(b *testing.B) {
+	checks := hybridCorpus(b, benchCorpusSize, 1)
+	b.ResetTimer()
+	for range b.N {
+		if !verifyBatch(checks) {
 			b.Fatal("corpus should verify")
 		}
 	}
