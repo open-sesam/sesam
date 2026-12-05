@@ -187,22 +187,27 @@ func TestView_HideNever(t *testing.T) {
 
 func TestView_RevealAll_RevealModes(t *testing.T) {
 	dir, r := revealModeRepo(t)
-	for _, p := range []string{"always", "explicit", "never"} {
+	for _, p := range []string{"always", "explicit"} {
 		require.NoError(t, os.Remove(filepath.Join(dir, p)))
 	}
+	require.True(t, fileExists(t, filepath.Join(dir, "never")), "precondition: never plaintext on disk")
 
-	require.NoError(t, r.RevealAll(t.Context(), false))
+	kept, err := r.RevealAll(t.Context(), false)
+	require.NoError(t, err)
+	require.Empty(t, kept)
 	require.True(t, fileExists(t, filepath.Join(dir, "always")))
 	require.False(t, fileExists(t, filepath.Join(dir, "explicit")), "explicit is not created implicitly")
-	require.False(t, fileExists(t, filepath.Join(dir, "never")))
+	require.False(t, fileExists(t, filepath.Join(dir, "never")), "existing never plaintext is removed")
 
-	require.NoError(t, r.RevealAll(t.Context(), true))
+	_, err = r.RevealAll(t.Context(), true)
+	require.NoError(t, err)
 	require.True(t, fileExists(t, filepath.Join(dir, "explicit")), "explicit is created with --all")
 	require.False(t, fileExists(t, filepath.Join(dir, "never")), "never stays hidden even with --all")
 
 	// Explicit plaintext that is already there is overwritten like always.
 	writeRepoFile(t, dir, "explicit", "local")
-	require.NoError(t, r.RevealAll(t.Context(), false))
+	_, err = r.RevealAll(t.Context(), false)
+	require.NoError(t, err)
 	got, err := os.ReadFile(filepath.Join(dir, "explicit"))
 	require.NoError(t, err)
 	require.Equal(t, "explicit-content", string(got))
