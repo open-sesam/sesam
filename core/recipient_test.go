@@ -525,8 +525,56 @@ func TestResolveLinkHTTP4xx(t *testing.T) {
 	defer srv.Close()
 
 	_, err := resolveLink(context.Background(), srv.URL+"/keys", srv.Client())
-	require.Error(t, err)
-	require.Contains(t, err.Error(), "404")
+	require.ErrorIs(t, err, errLinkNotFound)
+}
+
+// TestResolveGitHubAgePub covers the age.pub convention: a key published in
+// the profile repository wins, a missing one falls back to the SSH keys.
+func TestResolveGitHubAgePub(t *testing.T) {
+	tests := []struct {
+		name       string
+		agePubCode int
+		want       []string
+		wantErr    string
+	}{
+		{name: "age.pub published", agePubCode: http.StatusOK, want: []string{"age1pq1published"}},
+		{name: "no age.pub", agePubCode: http.StatusNotFound, want: []string{"ssh-ed25519 AAAAfallback"}},
+		{name: "age.pub errors", agePubCode: http.StatusInternalServerError, wantErr: "failed with code 500"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				switch r.URL.Path {
+				case "/alice/alice/HEAD/age.pub":
+					if tt.agePubCode != http.StatusOK {
+						http.Error(w, "nope", tt.agePubCode)
+						return
+					}
+					_, _ = w.Write([]byte("# my age key\nage1pq1published\n"))
+				case "/alice.keys":
+					_, _ = w.Write([]byte("ssh-ed25519 AAAAfallback\n"))
+				default:
+					http.NotFound(w, r)
+				}
+			}))
+			defer srv.Close()
+
+			oldAgePub, oldKeys, oldClient := githubAgePubURL, githubKeysURL, forgeHTTPClient
+			githubAgePubURL, githubKeysURL, forgeHTTPClient = srv.URL+"/%s/%s/HEAD/age.pub", srv.URL+"/%s.keys", srv.Client()
+			t.Cleanup(func() { githubAgePubURL, githubKeysURL, forgeHTTPClient = oldAgePub, oldKeys, oldClient })
+
+			got, source, err := ResolveRecipient(t.Context(), nil, "github:alice")
+			if tt.wantErr != "" {
+				require.ErrorContains(t, err, tt.wantErr)
+				return
+			}
+
+			require.NoError(t, err)
+			require.Equal(t, tt.want, got)
+			require.Equal(t, KeySource("github:alice"), source)
+		})
+	}
 }
 
 func TestIdentitiesRecipientStrings(t *testing.T) {

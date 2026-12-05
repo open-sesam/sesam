@@ -711,6 +711,7 @@ func TestCheckRecipientKind(t *testing.T) {
 	require.NoError(t, err)
 	pq, err := ParseRecipient(pqID.Recipient().String(), nil)
 	require.NoError(t, err)
+	fromGitHub := &Recipient{Recipient: classic.Recipient, comparablePublicKey: classic.comparablePublicKey, Source: "github:alice"}
 
 	tests := []struct {
 		name     string
@@ -723,6 +724,7 @@ func TestCheckRecipientKind(t *testing.T) {
 		{"classic repo, classic", Recipients{classic}, Recipients{classic}, ""},
 		{"pq repo, pq", Recipients{pq}, Recipients{pq}, ""},
 		{"pq repo, classic", Recipients{pq}, Recipients{classic}, "age-keygen -pq"},
+		{"pq repo, classic from github", Recipients{pq}, Recipients{fromGitHub}, "publish it as age.pub in github.com/alice/alice"},
 		{"classic repo, pq", Recipients{classic}, Recipients{pq}, "sesam config apply"},
 		{"mixed end state", Recipients{pq, classic}, nil, "would mix"},
 	}

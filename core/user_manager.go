@@ -133,9 +133,17 @@ func checkRecipientKind(existing, added Recipients) error {
 	}
 
 	if existing.AllPostQuantum() {
+		hint := "generate one with `age-keygen -pq`"
+		for _, r := range added {
+			if user, ok := strings.CutPrefix(string(r.Source), "github:"); ok {
+				hint += fmt.Sprintf(" and publish it as age.pub in github.com/%s/%s", user, user)
+				break
+			}
+		}
+
 		return fmt.Errorf(
-			"%s is not post-quantum, but every key in this repository is - age cannot encrypt to both kinds; generate one with `age-keygen -pq`",
-			strings.Join(classicRecipients(added), ", "),
+			"%s is not post-quantum, but every key in this repository is - age cannot encrypt to both kinds; %s",
+			strings.Join(classicRecipients(added), ", "), hint,
 		)
 	}
 

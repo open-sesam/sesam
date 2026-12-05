@@ -253,6 +253,18 @@ func forgeIdToUser(arg string) string {
 	return strings.TrimSpace(user)
 }
 
+// GitHub hosts no age keys, so `github:<user>` first looks for an age.pub in
+// the user's profile repository (<user>/<user>) - a convention, not a GitHub
+// feature - and falls back to the user's SSH keys. Variables for tests.
+var (
+	githubAgePubURL = "https://raw.githubusercontent.com/%s/%s/HEAD/age.pub"
+	githubKeysURL   = "https://github.com/%s.keys"
+	forgeHTTPClient *http.Client
+)
+
+// errLinkNotFound reports a key link answered with 404.
+var errLinkNotFound = errors.New("not found")
+
 // maxKeyMaterialSize bounds the bytes we accept from a single forge
 // fetch or local key file. Forge endpoints can return several keys at
 // once (one per line), which is why this is generous.
@@ -273,7 +285,12 @@ func ResolveRecipient(ctx context.Context, root *os.Root, pubKeySpec string) ([]
 	var forgeURL string
 	switch {
 	case strings.HasPrefix(pubKeySpec, "github:"):
-		forgeURL = fmt.Sprintf("https://github.com/%s.keys", url.QueryEscape(forgeIdToUser(pubKeySpec)))
+		user := url.QueryEscape(forgeIdToUser(pubKeySpec))
+		keys, err := resolveLink(ctx, fmt.Sprintf(githubAgePubURL, user, user), forgeHTTPClient)
+		if !errors.Is(err, errLinkNotFound) {
+			return keys, KeySource(pubKeySpec), err
+		}
+		forgeURL = fmt.Sprintf(githubKeysURL, user)
 	case strings.HasPrefix(pubKeySpec, "gitlab:"):
 		forgeURL = fmt.Sprintf("https://gitlab.com/%s.keys", url.QueryEscape(forgeIdToUser(pubKeySpec)))
 	case strings.HasPrefix(pubKeySpec, "codeberg:"):
@@ -311,7 +328,7 @@ func ResolveRecipient(ctx context.Context, root *os.Root, pubKeySpec string) ([]
 		return []string{pubKeySpec}, KeySourceManual, nil
 	}
 
-	keys, err := resolveLink(ctx, forgeURL)
+	keys, err := resolveLink(ctx, forgeURL, forgeHTTPClient)
 	return keys, KeySource(pubKeySpec), err
 }
 
@@ -371,6 +388,10 @@ func resolveLink(ctx context.Context, url string, client ...*http.Client) ([]str
 		return nil, fmt.Errorf("failed to download %s: %w", url, err)
 	}
 	defer closeLogged(resp.Body)
+
+	if resp.StatusCode == http.StatusNotFound {
+		return nil, fmt.Errorf("%s: %w", url, errLinkNotFound)
+	}
 
 	if resp.StatusCode >= 400 {
 		return nil, fmt.Errorf("%s failed with code %d", url, resp.StatusCode)
