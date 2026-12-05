@@ -100,10 +100,7 @@ func (um *UserManager) UserTell(
 		return fmt.Errorf("failed to generate signing key: %w", err)
 	}
 
-	newUserSignKeyStr := MulticodeEncode(
-		newUserSigner.PublicKey(),
-		MhEd25519Pub,
-	)
+	newUserSignKeyStr := newUserSigner.PublicKey().String()
 	if err := um.state.FeedEntry(
 		um.signer,
 		newAuditEntry(um.signer.UserName(), &DetailUserTell{
@@ -310,7 +307,7 @@ func (um *UserManager) UserRegenerateSignKey(user string) error {
 		return fmt.Errorf("failed to generate signing key: %w", err)
 	}
 
-	signKeyStr := MulticodeEncode(signer.PublicKey(), MhEd25519Pub)
+	signKeyStr := signer.PublicKey().String()
 
 	if err := um.state.FeedEntry(
 		um.signer,
@@ -343,7 +340,7 @@ func InitAdminUser(root *os.Root, user string, recps Recipients) (Signer, *Audit
 		return nil, nil, fmt.Errorf("failed to generate signing key: %w", err)
 	}
 
-	signKeyStr := MulticodeEncode(signer.PublicKey(), MhEd25519Pub)
+	signKeyStr := signer.PublicKey().String()
 	auditLog, err := InitAuditLog(root, signer, recps, DetailUserTell{
 		User:       signer.UserName(),
 		Groups:     []string{"admin"},

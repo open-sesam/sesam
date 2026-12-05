@@ -2,7 +2,6 @@ package core
 
 import (
 	"context"
-	"crypto/ed25519"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -1104,7 +1103,8 @@ func cloneVerifiedSecrets(secrets []SecretAccess) []SecretAccess {
 
 // SigCheck stores the required data for a batched signature check
 type SigCheck struct {
-	PubKey    ed25519.PublicKey
+	PubKey    SignPublicKey
+	SigCode   uint64
 	Message   []byte
 	Signature []byte
 }
@@ -1119,22 +1119,38 @@ var errBatchSignatureRejected = errors.New("batched signature verification rejec
 // one failed. Serial verification (verifySingle) uses the same ZIP-215 rules,
 // so a batch is valid exactly when every signature is valid serially.
 func verifyBatch(checks []SigCheck) bool {
-	// ed25519consensus reports an empty batch as invalid; treat it as vacuously
-	// valid to match the serial path.
-	if len(checks) == 0 {
-		return true
-	}
-
 	v := ed25519consensus.NewPreallocatedBatchVerifier(len(checks))
+	batched := 0
+	var others []SigCheck
 	for _, c := range checks {
 		// Add slices the signature into R/s, so a malformed length would panic;
 		// reject such a batch instead (the caller falls back to serial).
-		if len(c.PubKey) != ed25519.PublicKeySize || len(c.Signature) != ed25519.SignatureSize {
+		if _, err := checkSignatureShape(c.PubKey, c.SigCode, c.Signature); err != nil {
 			return false
 		}
-		v.Add(c.PubKey, c.Message, c.Signature)
+
+		if c.PubKey.Code != MhEd25519Pub {
+			others = append(others, c)
+			continue
+		}
+
+		v.Add(c.PubKey.Raw, c.Message, c.Signature)
+		batched++
 	}
-	return v.Verify()
+
+	// ed25519consensus reports an empty batch as invalid; treat it as vacuously
+	// valid to match the serial path.
+	if batched > 0 && !v.Verify() {
+		return false
+	}
+
+	for _, c := range others {
+		if verifySignature(c.PubKey, c.SigCode, c.Message, c.Signature) != nil {
+			return false
+		}
+	}
+
+	return true
 }
 
 // entrySigCheck builds the batch-verification input for entry, resolving the
@@ -1150,12 +1166,13 @@ func entrySigCheck(entry *AuditEntrySigned, kr Keyring) SigCheck {
 	}
 
 	sigRaw, code, err := multicodeDecode(entry.Signature)
-	if err != nil || code != MhEdDSA {
+	if err != nil {
 		return SigCheck{PubKey: pub, Message: wholeEntryJSON}
 	}
 
 	return SigCheck{
 		PubKey:    pub,
+		SigCode:   code,
 		Message:   slices.Concat([]byte(SesamDomainSignAuditTag), wholeEntryJSON),
 		Signature: sigRaw,
 	}

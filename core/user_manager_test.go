@@ -621,7 +621,7 @@ func TestUserRegenerateSignKeySuccess(t *testing.T) {
 	// bob - this catches both the encode/decode bug and a log/disk mismatch.
 	newSigner, err := LoadSignKey(um.root, "bob", bob.Identity)
 	require.NoError(t, err)
-	require.Equal(t, after.SignPubKey, MulticodeEncode(newSigner.PublicKey(), MhEd25519Pub),
+	require.Equal(t, after.SignPubKey, newSigner.PublicKey().String(),
 		"on-disk signing key must match the pubkey recorded in the audit log")
 
 	data := []byte("regen check")

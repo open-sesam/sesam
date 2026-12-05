@@ -1609,7 +1609,8 @@ func buildCorpus(t testing.TB, numSigners, numMsgs, msgSize int) []SigCheck {
 
 		signer := i % numSigners
 		checks[i] = SigCheck{
-			PubKey:    pubs[signer],
+			PubKey:    SignPublicKey{Code: MhEd25519Pub, Raw: pubs[signer]},
+			SigCode:   MhEdDSA,
 			Message:   msg,
 			Signature: ed25519.Sign(privs[signer], msg),
 		}
@@ -1621,10 +1622,10 @@ func buildCorpus(t testing.TB, numSigners, numMsgs, msgSize int) []SigCheck {
 // the reference the batch path is tested and benchmarked against.
 func verifySerial(checks []SigCheck) bool {
 	for _, c := range checks {
-		if len(c.PubKey) != ed25519.PublicKeySize {
+		if len(c.PubKey.Raw) != ed25519.PublicKeySize {
 			return false
 		}
-		if !ed25519.Verify(c.PubKey, c.Message, c.Signature) {
+		if !ed25519.Verify(c.PubKey.Raw, c.Message, c.Signature) {
 			return false
 		}
 	}

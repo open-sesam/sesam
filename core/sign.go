@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"crypto/ed25519"
 	"crypto/rand"
+	"errors"
 	"fmt"
 	"io"
 	"io/fs"
@@ -14,6 +15,7 @@ import (
 	"sync"
 
 	"filippo.io/age"
+	"github.com/hdevalence/ed25519consensus"
 	"github.com/sahib/renameio/v2"
 )
 
@@ -22,8 +24,24 @@ type SignDomain []byte
 // Signer is similar to Identity (private part) but is used for signing only.
 type Signer interface {
 	Sign(domain SignDomain, data []byte) (string, error)
-	PublicKey() []byte
+	PublicKey() SignPublicKey
 	UserName() string
+}
+
+// SignPublicKey is a signing public key tagged with its multicodec code,
+// which names the algorithm.
+type SignPublicKey struct {
+	Code uint64
+	Raw  []byte
+}
+
+// signAlgorithm describes a signing algorithm, keyed by its public key code
+// in signAlgorithms.
+type signAlgorithm struct {
+	sigCode uint64
+	pubSize int
+	sigSize int
+	verify  func(pub, msg, sig []byte) bool
 }
 
 var (
@@ -31,6 +49,46 @@ var (
 	SesamDomainSignSecretTag = SignDomain("sesam.secret.v1:")
 	SesamDomainSignAuditTag  = SignDomain("sesam.audit.v1:")
 )
+
+var signAlgorithms = map[uint64]signAlgorithm{
+	MhEd25519Pub: {
+		sigCode: MhEdDSA,
+		pubSize: ed25519.PublicKeySize,
+		sigSize: ed25519.SignatureSize,
+		// ZIP-215 rules, same as verifyBatch, so batch and serial always agree.
+		verify: func(pub, msg, sig []byte) bool { return ed25519consensus.Verify(pub, msg, sig) },
+	},
+}
+
+// checkSignatureShape looks up key's algorithm and checks that sigCode and
+// all lengths fit it, so the verify functions never see malformed input.
+func checkSignatureShape(key SignPublicKey, sigCode uint64, sig []byte) (signAlgorithm, error) {
+	alg, ok := signAlgorithms[key.Code]
+	if !ok {
+		return alg, fmt.Errorf("unsupported signing key code 0x%x", key.Code)
+	}
+	if sigCode != alg.sigCode {
+		return alg, fmt.Errorf("signature code 0x%x does not fit signing key code 0x%x", sigCode, key.Code)
+	}
+	if len(key.Raw) != alg.pubSize || len(sig) != alg.sigSize {
+		return alg, fmt.Errorf("signing key (%d) or signature (%d) has unexpected length", len(key.Raw), len(sig))
+	}
+
+	return alg, nil
+}
+
+// verifySignature checks sig over msg (domain already prepended) with key.
+func verifySignature(key SignPublicKey, sigCode uint64, msg, sig []byte) error {
+	alg, err := checkSignatureShape(key, sigCode, sig)
+	if err != nil {
+		return err
+	}
+	if !alg.verify(key.Raw, msg, sig) {
+		return errors.New("signature mismatch")
+	}
+
+	return nil
+}
 
 type ed25519Signer struct {
 	pub  ed25519.PublicKey
@@ -50,12 +108,22 @@ func (es *ed25519Signer) Sign(domain SignDomain, data []byte) (string, error) {
 	return MulticodeEncode(sig, MhEdDSA), nil
 }
 
-func (es *ed25519Signer) PublicKey() []byte {
-	return es.pub
+func (es *ed25519Signer) PublicKey() SignPublicKey {
+	return SignPublicKey{Code: MhEd25519Pub, Raw: es.pub}
 }
 
 func (es *ed25519Signer) UserName() string {
 	return es.user
+}
+
+// String returns the multicode form stored in the audit log.
+func (k SignPublicKey) String() string {
+	return MulticodeEncode(k.Raw, k.Code)
+}
+
+// Equal reports whether both keys are the same key of the same algorithm.
+func (k SignPublicKey) Equal(other SignPublicKey) bool {
+	return k.Code == other.Code && bytes.Equal(k.Raw, other.Raw)
 }
 
 // renamedSigner signs with the same key under a user's new name.
@@ -136,7 +204,7 @@ func LoadUserSignKey(root *os.Root, user string, userIdentity age.Identity, kr K
 		return nil, err
 	}
 
-	if want, ok := kr.SignPubKey(user); !ok || !bytes.Equal(want, signer.PublicKey()) {
+	if want, ok := kr.SignPubKey(user); !ok || !want.Equal(signer.PublicKey()) {
 		return nil, fmt.Errorf(
 			"%s does not hold the sign key the audit log registered for %s (restore it from git history)",
 			signKeyPath("", user), user,

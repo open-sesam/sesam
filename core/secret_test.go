@@ -240,7 +240,7 @@ func TestRevealDetectsBadSignature(t *testing.T) {
 	_, otherPriv, _ := ed25519.GenerateKey(rand.Reader)
 	otherPub := otherPriv.Public().(ed25519.PublicKey)
 	mgr.Keyring = EmptyKeyring()
-	mgr.Keyring.SetSignPubKey("testuser", otherPub)
+	mgr.Keyring.SetSignPubKey("testuser", SignPublicKey{Code: MhEd25519Pub, Raw: otherPub})
 
 	err = revealSecret(mgr, secret)
 	require.Error(t, err, "reveal should detect signature from wrong key")

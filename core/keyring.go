@@ -1,12 +1,8 @@
 package core
 
 import (
-	"bytes"
-	"crypto/ed25519"
 	"fmt"
 	"slices"
-
-	"github.com/hdevalence/ed25519consensus"
 )
 
 // DuplicatePubkeyError is returned when a key (recipient or signing key) is
@@ -39,8 +35,7 @@ type Keyring interface {
 	RemoveRecipient(user string, recp *Recipient) error
 
 	// SetSignPubKey sets the signing key for a a specific user.
-	// For now, only ed25519 keys are supported in `pub`.
-	SetSignPubKey(user string, pub ed25519.PublicKey) error
+	SetSignPubKey(user string, pub SignPublicKey) error
 
 	// DeleteUser removes a user from they Keyring.
 	// It will return true if the user existed.
@@ -52,7 +47,7 @@ type Keyring interface {
 	Verify(domain SignDomain, data []byte, signature, userHint string) (string, error)
 
 	// SignPubKey returns the signing public key registered for `user`, if any.
-	SignPubKey(user string) (ed25519.PublicKey, bool)
+	SignPubKey(user string) (SignPublicKey, bool)
 
 	// Recipients returns all recipients for a specific set of users.
 	Recipients(users []string) Recipients
@@ -79,13 +74,13 @@ type Keyring interface {
 // MemoryKeyring is a simple Keyring implementation that holds public keys in memory only.
 type MemoryKeyring struct {
 	recipients map[string]Recipients
-	signPubs   map[string]ed25519.PublicKey
+	signPubs   map[string]SignPublicKey
 }
 
 func EmptyKeyring() *MemoryKeyring {
 	return &MemoryKeyring{
 		recipients: make(map[string]Recipients),
-		signPubs:   make(map[string]ed25519.PublicKey),
+		signPubs:   make(map[string]SignPublicKey),
 	}
 }
 
@@ -144,21 +139,21 @@ func (mk *MemoryKeyring) RemoveRecipient(user string, toDelete *Recipient) error
 	return nil
 }
 
-func (mk *MemoryKeyring) SignPubKey(user string) (ed25519.PublicKey, bool) {
+func (mk *MemoryKeyring) SignPubKey(user string) (SignPublicKey, bool) {
 	key, ok := mk.signPubs[user]
 	return key, ok
 }
 
-func (mk *MemoryKeyring) SetSignPubKey(user string, newKey ed25519.PublicKey) error {
+func (mk *MemoryKeyring) SetSignPubKey(user string, newKey SignPublicKey) error {
 	// Reject only if *another* user already holds this key, so keys stay
 	// unique across users (mirrors AddRecipient). Re-setting a user's own
 	// key is allowed - replay re-applies init/tell entries into a populated
 	// keyring, and a regen replaces the user's existing key in place.
 	for existingUser, pubKey := range mk.signPubs {
-		if existingUser != user && bytes.Equal(pubKey, newKey) {
+		if existingUser != user && pubKey.Equal(newKey) {
 			return &DuplicatePubkeyError{
 				user:   existingUser,
-				pubkey: fmt.Sprintf("%v", newKey),
+				pubkey: newKey.String(),
 			}
 		}
 	}
@@ -174,44 +169,35 @@ func (mk *MemoryKeyring) DeleteUser(user string) bool {
 	return ok
 }
 
-// decodeSignPubKey decodes a multicode-encoded ed25519 signing public key,
-// erroring out if the key is invalid (ed25519.Verify would crash on wrong length)
-func decodeSignPubKey(encoded string) (ed25519.PublicKey, error) {
+// decodeSignPubKey decodes a multicode-encoded signing public key, erroring
+// out if the key is invalid (ed25519.Verify would crash on wrong length).
+func decodeSignPubKey(encoded string) (SignPublicKey, error) {
 	raw, code, err := multicodeDecode(encoded)
 	if err != nil {
-		return nil, fmt.Errorf("bad signing key %q: %w", encoded, err)
+		return SignPublicKey{}, fmt.Errorf("bad signing key %q: %w", encoded, err)
 	}
 
-	if code != MhEd25519Pub {
-		return nil, fmt.Errorf("unexpected multihash code %d for signing key, expected ed25519-pub", code)
+	alg, ok := signAlgorithms[code]
+	if !ok {
+		return SignPublicKey{}, fmt.Errorf("unsupported multihash code 0x%x for signing key (upgrade sesam?)", code)
 	}
 
-	if len(raw) != ed25519.PublicKeySize {
-		return nil, fmt.Errorf("signing key has unexpected length %d (want %d)", len(raw), ed25519.PublicKeySize)
+	if len(raw) != alg.pubSize {
+		return SignPublicKey{}, fmt.Errorf("signing key has unexpected length %d (want %d)", len(raw), alg.pubSize)
 	}
 
-	return ed25519.PublicKey(raw), nil
+	return SignPublicKey{Code: code, Raw: raw}, nil
 }
 
-func (mk *MemoryKeyring) verifySingle(domain SignDomain, key, data []byte, signature string) error {
+func (mk *MemoryKeyring) verifySingle(domain SignDomain, key SignPublicKey, data []byte, signature string) error {
 	sigData, code, err := multicodeDecode(signature)
 	if err != nil {
 		return fmt.Errorf("decode signature: %w", err)
 	}
 
-	if code != MhEdDSA {
-		return fmt.Errorf("unexpected multihash code %d for signature, expected eddsa", code)
-	}
-
-	if len(key) != ed25519.PublicKeySize {
-		return fmt.Errorf("invalid ed25519 public key length: %d", len(key))
-	}
-
 	// Concat, not append - see ed25519Signer.Sign.
-	// ZIP-215 rules, same as verifyBatch, so batch and serial always agree.
-	ok := ed25519consensus.Verify(key, slices.Concat([]byte(domain), data), sigData)
-	if !ok {
-		return fmt.Errorf("could not validate signature '%s'", signature)
+	if err := verifySignature(key, code, slices.Concat([]byte(domain), data), sigData); err != nil {
+		return fmt.Errorf("could not validate signature '%s': %w", signature, err)
 	}
 
 	return nil
@@ -277,12 +263,11 @@ func cloneRecipientsMap(in map[string]Recipients) map[string]Recipients {
 	return out
 }
 
-func cloneSignPubs(in map[string]ed25519.PublicKey) map[string]ed25519.PublicKey {
-	out := make(map[string]ed25519.PublicKey, len(in))
+func cloneSignPubs(in map[string]SignPublicKey) map[string]SignPublicKey {
+	out := make(map[string]SignPublicKey, len(in))
 	for user, key := range in {
-		// ed25519.PublicKey is a []byte; copy it so a later in-place change
-		// cannot bleed into the snapshot.
-		out[user] = slices.Clone(key)
+		// Copy Raw so a later in-place change cannot bleed into the snapshot.
+		out[user] = SignPublicKey{Code: key.Code, Raw: slices.Clone(key.Raw)}
 	}
 
 	return out

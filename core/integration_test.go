@@ -25,7 +25,7 @@ func TestIntegrationInitAndRegular(t *testing.T) {
 	require.NoError(t, err)
 
 	keyring := EmptyKeyring()
-	signKeyStr := MulticodeEncode(signer.PublicKey(), MhEd25519Pub)
+	signKeyStr := signer.PublicKey().String()
 
 	auditLog, err := InitAuditLog(testRoot(t, sesamDir), signer, Recipients{admin.Recipient}, DetailUserTell{
 		User:       whoami,
@@ -107,7 +107,7 @@ func TestIntegrationMultiUser(t *testing.T) {
 	require.NoError(t, err)
 
 	keyring := EmptyKeyring()
-	signKeyStr := MulticodeEncode(signer.PublicKey(), MhEd25519Pub)
+	signKeyStr := signer.PublicKey().String()
 	al, err := InitAuditLog(testRoot(t, sesamDir), signer, Recipients{admin.Recipient}, DetailUserTell{
 		User:       "admin",
 		Groups:     []string{"admin"},
@@ -125,7 +125,7 @@ func TestIntegrationMultiUser(t *testing.T) {
 	bobSignKey, err := GenerateSignKeyAt(testRoot(t, sesamDir), "", "bob", []age.Recipient{bob.Recipient.Recipient})
 	require.NoError(t, err)
 
-	bobSignKeyStr := MulticodeEncode(bobSignKey.PublicKey(), MhEd25519Pub)
+	bobSignKeyStr := bobSignKey.PublicKey().String()
 	_, err = al.AddEntry(signer, newAuditEntry("admin", &DetailUserTell{
 		User:       "bob",
 		Groups:     []string{"dev"},
@@ -191,7 +191,7 @@ func TestIntegrationTamperDetection(t *testing.T) {
 	signer, err := GenerateSignKeyAt(testRoot(t, sesamDir), "", "admin", []age.Recipient{admin.Recipient.Recipient})
 	require.NoError(t, err)
 
-	signKeyStr := MulticodeEncode(signer.PublicKey(), MhEd25519Pub)
+	signKeyStr := signer.PublicKey().String()
 	al, err := InitAuditLog(testRoot(t, sesamDir), signer, Recipients{admin.Recipient}, DetailUserTell{
 		User:       "admin",
 		Groups:     []string{"admin"},
@@ -219,7 +219,7 @@ func TestIntegrationSecretLifecycle(t *testing.T) {
 	signer, err := GenerateSignKeyAt(testRoot(t, sesamDir), "", "admin", []age.Recipient{admin.Recipient.Recipient})
 	require.NoError(t, err)
 
-	signKeyStr := MulticodeEncode(signer.PublicKey(), MhEd25519Pub)
+	signKeyStr := signer.PublicKey().String()
 	al, err := InitAuditLog(testRoot(t, sesamDir), signer, Recipients{admin.Recipient}, DetailUserTell{
 		User:       "admin",
 		Groups:     []string{"admin"},
@@ -317,7 +317,7 @@ func TestKeySourcePreservedThroughReplay(t *testing.T) {
 	signer, err := GenerateSignKeyAt(testRoot(t, sesamDir), "", "admin", []age.Recipient{admin.Recipient.Recipient})
 	require.NoError(t, err)
 
-	signKeyStr := MulticodeEncode(signer.PublicKey(), MhEd25519Pub)
+	signKeyStr := signer.PublicKey().String()
 	al, err := InitAuditLog(testRoot(t, sesamDir), signer, Recipients{admin.Recipient}, DetailUserTell{
 		User:       "admin",
 		Groups:     []string{"admin"},
@@ -329,7 +329,7 @@ func TestKeySourcePreservedThroughReplay(t *testing.T) {
 	bob := newTestUser(t, "bob")
 	bobSignKey, err := GenerateSignKeyAt(testRoot(t, sesamDir), "", "bob", []age.Recipient{bob.Recipient.Recipient})
 	require.NoError(t, err)
-	bobSignKeyStr := MulticodeEncode(bobSignKey.PublicKey(), MhEd25519Pub)
+	bobSignKeyStr := bobSignKey.PublicKey().String()
 
 	_, err = al.AddEntry(signer, newAuditEntry("admin", &DetailUserTell{
 		User:       "bob",
