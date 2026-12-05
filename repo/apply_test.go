@@ -192,7 +192,8 @@ func TestConfigApplyTellsUser(t *testing.T) {
 	// bob can read what he was given access to.
 	require.NoError(t, r.Close())
 	bobRepo := reloadSesamRepo(t, dir, bob)
-	require.NoError(t, bobRepo.RevealAll(t.Context(), true))
+	_, err = bobRepo.RevealAll(t.Context(), true)
+	require.NoError(t, err)
 }
 
 // TestConfigApplyLeavesConfigAlone is the point of bypassing the Stage

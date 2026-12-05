@@ -14,7 +14,6 @@ import (
 	"github.com/muesli/termenv"
 	"github.com/urfave/cli/v3"
 	"opensesam.org/sesam/repo"
-	sesamConf "opensesam.org/sesam/repo/config"
 )
 
 func printDirectoryDiff(ctx context.Context, status *repo.Status, extraGitArgs []string) error {
@@ -192,17 +191,7 @@ func renderLeaf(out *termenv.Output, name string, file repo.StatusForFile, showU
 		).Foreground(out.Color(colorDim)).String()
 	}
 
-	if file.RevealMode != "" && file.RevealMode != sesamConf.RevealModeAlways {
-		line += " " + out.String("[reveal: "+string(file.RevealMode)+"]").Foreground(out.Color(colorDim)).String()
-	}
-
 	return line
-}
-
-// hiddenByRevealMode reports plaintext that is missing on purpose.
-func hiddenByRevealMode(file repo.StatusForFile) bool {
-	return file.State == repo.SecretStateNoRevealedPath &&
-		file.RevealMode != "" && file.RevealMode != sesamConf.RevealModeAlways
 }
 
 // printStatusTree renders the status as a tree rooted at ".". In-sync secrets,
@@ -218,7 +207,7 @@ func printStatusTree(w *strings.Builder, sesamDir string, status *repo.Status, a
 	visible := 0
 	for _, file := range status.Files {
 		counts[file.State]++
-		if !all && (hiddenByRevealMode(file) || file.State == repo.SecretStateInSync ||
+		if !all && (file.UnrevealedByMode || file.State == repo.SecretStateInSync ||
 			file.State == repo.SecretStateUnmanaged ||
 			(file.State == repo.SecretStateUserHasNoAccess && !noAccess)) {
 			continue
