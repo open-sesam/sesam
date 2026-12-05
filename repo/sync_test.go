@@ -62,7 +62,7 @@ func TestSyncStatesOlderMatchUsesMtime(t *testing.T) {
 
 	writeRepoFile(t, dir, secret, "old")
 	require.NoError(t, r.Update(func(s *Stage) error {
-		if err := s.SecretAdd(t.Context(), []string{secret}, []string{"admin"}, 0, false, false); err != nil {
+		if err := s.SecretAdd(t.Context(), []string{secret}, []string{"admin"}, 0, nil, false, false); err != nil {
 			return err
 		}
 		_, err := s.Seal(t.Context(), SealOpts{})

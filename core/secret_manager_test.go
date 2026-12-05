@@ -523,6 +523,74 @@ func TestSealIncrementalResealsOnOrphanedSignature(t *testing.T) {
 	}
 }
 
+// TestSealResealsObjectWithoutPlaintext pins that a recipient change reaches
+// secrets whose plaintext is not on disk: Seal re-encrypts them from their
+// verified object instead of keeping the old recipients.
+func TestSealResealsObjectWithoutPlaintext(t *testing.T) {
+	setup := func(t *testing.T) (*SecretManager, *testUser, string) {
+		t.Helper()
+		mgr := sealedSecretManager(t)
+
+		writeSecret(t, mgr.SesamDir, "secrets/dev", "dev-content")
+		require.NoError(t, onlyErr(mgr.SecretAdd("secrets/dev", []string{"dev"}, 0, false)))
+		require.NoError(t, mgr.Seal(t.Context(), false, nil))
+		require.NoError(t, os.Remove(filepath.Join(mgr.SesamDir, "secrets/dev")))
+
+		bob := newTestUser(t, "bob")
+		tell := bob.DetailUserTell([]string{"dev"})
+		require.NoError(t, mgr.State.FeedEntry(mgr.Signer, newAuditEntry("admin", &tell)))
+
+		return mgr, bob, filepath.Join(mgr.SesamDir, mgr.cryptPath("secrets/dev"))
+	}
+
+	bobManager := func(t *testing.T, mgr *SecretManager, bob *testUser) *SecretManager {
+		t.Helper()
+		bobMgr, err := BuildSecretManager(
+			mgr.SesamDir, mgr.root, Identities{bob.Identity}, bob.Signer,
+			mgr.Keyring, mgr.AuditLog, mgr.State,
+			"",
+		)
+		require.NoError(t, err)
+		return bobMgr
+	}
+
+	t.Run("recipient change reseals", func(t *testing.T) {
+		mgr, bob, _ := setup(t)
+		require.NoError(t, mgr.Seal(t.Context(), false, nil))
+		require.NoFileExists(t, filepath.Join(mgr.SesamDir, "secrets/dev"), "reseal must not write plaintext")
+
+		var got bytes.Buffer
+		require.NoError(t, bobManager(t, mgr, bob).Reveal("secrets/dev", &got))
+		require.Equal(t, "dev-content", got.String())
+
+		report := VerifyIntegrity(mgr.root, mgr.State, mgr.Keyring)
+		require.True(t, report.OK(), report.String())
+	})
+
+	t.Run("sealer not a recipient of the old object preserves it", func(t *testing.T) {
+		mgr, bob, obj := setup(t)
+		before, err := os.ReadFile(obj)
+		require.NoError(t, err)
+
+		require.NoError(t, bobManager(t, mgr, bob).Seal(t.Context(), false, nil))
+
+		after, err := os.ReadFile(obj)
+		require.NoError(t, err)
+		require.Equal(t, before, after)
+	})
+
+	t.Run("unverifiable object is not resealed", func(t *testing.T) {
+		mgr, _, obj := setup(t)
+
+		// Another secret's object: decrypts fine, but its footer names another path.
+		other, err := os.ReadFile(filepath.Join(mgr.SesamDir, mgr.cryptPath("secrets/test")))
+		require.NoError(t, err)
+		require.NoError(t, os.WriteFile(obj, other, 0o600))
+
+		require.ErrorContains(t, mgr.Seal(t.Context(), false, nil), "verify object before reseal")
+	})
+}
+
 func TestRevealFailsMissingAge(t *testing.T) {
 	mgr := testSecretManagerFull(t)
 	// No .sesam files exist, so reveal should fail.

@@ -19,6 +19,7 @@ sesam
 [--no-color]
 [--no-pager]
 [--quiet|-q]
+[--reveal-override]=[value]
 [--sesam-dir|-r|--repo]=[value]
 [--verbose|-v]
 [--verify-mode]=[value]
@@ -64,6 +65,8 @@ sesam [GLOBAL OPTIONS] [command [COMMAND OPTIONS]] [ARGUMENTS...]
 **--no-pager**: Never open a pager, print long output directly \[$SESAM_NO_PAGER\]
 
 **--quiet, -q**: Print less log output
+
+**--reveal-override**="": Reveal mode for every secret, overriding sesam.yml: always, explicit or never (e.g. on CI machines) \[$SESAM_REVEAL\]
 
 **--sesam-dir, -r, --repo**="": Directory where .sesam lives \[$SESAM_DIR\] (default: ".")
 
@@ -199,6 +202,8 @@ Add a secret file or directory at `PATH`
 **--nested**: When the secret lives in a subdirectory, give that directory its own sesam.yml instead of adding it to the nearest existing one
 
 **--no-seal**: Do not run 'sesam seal' afterwards - useful when batching
+
+**--reveal**="": When the secret is revealed to disk: always, explicit (only when named or with --all) or never (only show, run and edit); defaults to defaults.reveal from sesam.yml, else always
 
 **--seal-all, --all**: Seal every secret from its plaintext as it is, stale and diverged ones included
 

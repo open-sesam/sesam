@@ -234,7 +234,7 @@ func TestRepo_SecretAdd_RejectsBadInputs(t *testing.T) {
 
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			err := r.Update(func(s *Stage) error { return s.SecretAdd(t.Context(), tc.paths, tc.groups, 0, false, false) })
+			err := r.Update(func(s *Stage) error { return s.SecretAdd(t.Context(), tc.paths, tc.groups, 0, nil, false, false) })
 			require.Error(t, err)
 			require.Contains(t, err.Error(), tc.wantErr)
 		})
@@ -250,7 +250,7 @@ func TestRepo_SecretAddRemove_RoundTrip(t *testing.T) {
 	require.NoError(t, os.WriteFile(plaintext, []byte("hunter2\n"), 0o600))
 
 	require.NoError(t, r.Update(func(s *Stage) error {
-		return s.SecretAdd(t.Context(), []string{"secrets/api.token"}, []string{"admin"}, 0, false, false)
+		return s.SecretAdd(t.Context(), []string{"secrets/api.token"}, []string{"admin"}, 0, nil, false, false)
 	}))
 
 	secrets, err := r.ListSecrets(nil)
@@ -572,7 +572,7 @@ func TestRepo_SealReveal_RoundTrip(t *testing.T) {
 	require.NoError(t, os.Remove(revealed))
 	require.False(t, fileExists(t, revealed), "plaintext removed before reveal")
 
-	require.NoError(t, r.RevealAll(t.Context()))
+	require.NoError(t, r.RevealAll(t.Context(), true))
 	got, err := os.ReadFile(revealed)
 	require.NoError(t, err)
 	require.Equal(t, original, got, "Reveal restores the original plaintext")
@@ -744,7 +744,7 @@ func TestRepoStatusStates(t *testing.T) {
 		t.Helper()
 		writeRepoFile(t, dir, rel, content)
 		require.NoError(t, r.Update(func(s *Stage) error {
-			return s.SecretAdd(t.Context(), []string{rel}, []string{"admin"}, 0, false, false)
+			return s.SecretAdd(t.Context(), []string{rel}, []string{"admin"}, 0, nil, false, false)
 		}))
 	}
 
@@ -807,7 +807,7 @@ func TestRepoStatusRecipientDrift(t *testing.T) {
 
 	writeRepoFile(t, dir, "secrets/dev", "dev-content")
 	require.NoError(t, r.Update(func(s *Stage) error {
-		return s.SecretAdd(t.Context(), []string{"secrets/dev"}, []string{"dev"}, 0, false, false)
+		return s.SecretAdd(t.Context(), []string{"secrets/dev"}, []string{"dev"}, 0, nil, false, false)
 	}))
 	require.NoError(t, r.Update(func(s *Stage) error { _, err := s.Seal(t.Context(), SealOpts{All: true}); return err }))
 	require.Equal(t, SecretStateInSync, statusStates(t, r, StatusOpts{})["secrets/dev"])
@@ -832,7 +832,7 @@ func TestRepoStatusUserHasNoAccess(t *testing.T) {
 	// A secret in a group bob will never belong to.
 	writeRepoFile(t, dir, "secrets/ops", "ops-only")
 	require.NoError(t, r.Update(func(s *Stage) error {
-		return s.SecretAdd(t.Context(), []string{"secrets/ops"}, []string{"ops"}, 0, false, false)
+		return s.SecretAdd(t.Context(), []string{"secrets/ops"}, []string{"ops"}, 0, nil, false, false)
 	}))
 
 	// Tell bob, but only into "dev" - he has no access to the "ops" secret.
@@ -855,7 +855,7 @@ func TestRepoStatusDiffDir(t *testing.T) {
 
 	writeRepoFile(t, dir, "secrets/diff", "v1-sealed")
 	require.NoError(t, r.Update(func(s *Stage) error {
-		return s.SecretAdd(t.Context(), []string{"secrets/diff"}, []string{"admin"}, 0, false, false)
+		return s.SecretAdd(t.Context(), []string{"secrets/diff"}, []string{"admin"}, 0, nil, false, false)
 	}))
 	require.NoError(t, r.Update(func(s *Stage) error { _, err := s.Seal(t.Context(), SealOpts{All: true}); return err }))
 	require.NoError(t, r.Close())

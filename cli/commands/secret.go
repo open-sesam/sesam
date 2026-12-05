@@ -10,6 +10,7 @@ import (
 	"github.com/urfave/cli/v3"
 	"opensesam.org/sesam/core"
 	"opensesam.org/sesam/repo"
+	sesamConf "opensesam.org/sesam/repo/config"
 )
 
 // HandleAdd adds a secret path to sesam metadata.
@@ -34,6 +35,15 @@ func HandleAdd(ctx context.Context, cmd *cli.Command, r *repo.Repo) error {
 		}
 	}
 
+	var revealMode *sesamConf.RevealMode
+	if cmd.IsSet("reveal") {
+		parsed, err := sesamConf.ParseRevealMode(cmd.String("reveal"))
+		if err != nil {
+			return err
+		}
+		revealMode = &parsed
+	}
+
 	paths, err := toRepoPaths(r.SesamDir(), cmd.Args().Slice())
 	if err != nil {
 		return err
@@ -42,7 +52,7 @@ func HandleAdd(ctx context.Context, cmd *cli.Command, r *repo.Repo) error {
 	noSeal := cmd.Bool("no-seal")
 	nested := cmd.Bool("nested")
 	if err := r.Update(func(s *repo.Stage) error {
-		if err := s.SecretAdd(ctx, paths, groups, mode, additive, nested); err != nil {
+		if err := s.SecretAdd(ctx, paths, groups, mode, revealMode, additive, nested); err != nil {
 			return err
 		}
 		if noSeal {
@@ -55,7 +65,17 @@ func HandleAdd(ctx context.Context, cmd *cli.Command, r *repo.Repo) error {
 	}
 
 	// The plaintext is already on disk, so no reveal would apply the mode.
-	return r.SyncFileModes()
+	if err := r.SyncFileModes(); err != nil {
+		return err
+	}
+
+	// Plaintext that is not sealed yet (--no-seal) is kept.
+	modes, err := r.RevealModes()
+	if err != nil {
+		return err
+	}
+
+	return hideNever(ctx, r, modes, nil)
 }
 
 // HandleRemove removes a secret path from sesam metadata.

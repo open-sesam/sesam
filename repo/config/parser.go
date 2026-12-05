@@ -525,6 +525,77 @@ func (c *Config) SecretFileMode(rel string) (core.SecretFileMode, error) {
 	return def, nil
 }
 
+// DefaultRevealMode returns the reveal mode of a secret without its own
+// reveal:, falling back to always.
+func (c *Config) DefaultRevealMode() (RevealMode, error) {
+	d, err := c.Defaults()
+	if err != nil {
+		return "", err
+	}
+
+	if d.RevealMode == "" {
+		return RevealModeAlways, nil
+	}
+
+	return d.RevealMode, nil
+}
+
+// SecretRevealMode returns the effective reveal mode of the secret at the
+// sesam-relative rel: its own reveal: when declared, the default otherwise.
+func (c *Config) SecretRevealMode(rel string) (RevealMode, error) {
+	modes, err := c.SecretRevealModes([]string{rel})
+	if err != nil {
+		return "", err
+	}
+
+	return modes[filepath.Clean(rel)], nil
+}
+
+// SecretRevealModes is SecretRevealMode for many paths, reading the config
+// once. The result is keyed by the cleaned paths.
+func (c *Config) SecretRevealModes(rels []string) (map[string]RevealMode, error) {
+	def, err := c.DefaultRevealMode()
+	if err != nil {
+		return nil, err
+	}
+
+	entries, err := c.secretEntries()
+	if err != nil {
+		return nil, err
+	}
+
+	declared := make(map[string]RevealMode, len(entries))
+	for _, e := range entries {
+		p := filepath.Clean(revealedPath(e))
+		if _, ok := declared[p]; !ok && e.secret.RevealMode != "" {
+			declared[p] = e.secret.RevealMode
+		}
+	}
+
+	modes := make(map[string]RevealMode, len(rels))
+	for _, rel := range rels {
+		rel = filepath.Clean(rel)
+		mode, ok := declared[rel]
+		if !ok {
+			mode = def
+		}
+		modes[rel] = mode
+	}
+
+	return modes, nil
+}
+
+// DeclaresSecret reports whether any loaded file declares a secret at the
+// sesam-relative rel.
+func (c *Config) DeclaresSecret(rel string) (bool, error) {
+	tracked, err := c.trackedRevealedPaths()
+	if err != nil {
+		return false, err
+	}
+
+	return tracked[filepath.Clean(rel)], nil
+}
+
 // Merged returns the config as one document: sub-configs are flattened into
 // secrets and their paths resolved relative to the main file, so the result
 // loads as a single sesam.yml.

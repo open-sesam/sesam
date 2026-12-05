@@ -12,6 +12,7 @@ import (
 	"github.com/muesli/termenv"
 	"github.com/urfave/cli/v3"
 	"opensesam.org/sesam/repo"
+	sesamConf "opensesam.org/sesam/repo/config"
 )
 
 const (
@@ -45,6 +46,7 @@ func HandleInit(ctx context.Context, cmd *cli.Command) (err error) {
 			AskpassProgram:  cmd.String("askpass"),
 			AskpassRequired: askpassRequired(),
 			LockTimeout:     cmd.Duration("lock-timeout"),
+			RevealOverride:  sesamConf.RevealMode(cmd.String("reveal-override")),
 		},
 		InitStep: func(format string, args ...any) {
 			prefix := output.String("✓ ").Foreground(output.Color("#008000")).String()
