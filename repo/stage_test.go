@@ -12,6 +12,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 	"opensesam.org/sesam/core"
+	sesamConf "opensesam.org/sesam/repo/config"
 )
 
 // containsUser reports whether name is among the listed users.
@@ -230,7 +231,7 @@ func TestStageSecretAddRejectsForbiddenPath(t *testing.T) {
 	for _, path := range cases {
 		t.Run(path, func(t *testing.T) {
 			err := r.Update(func(s *Stage) error {
-				return s.SecretAdd(t.Context(), []string{path}, []string{"admin"}, nil, false, false)
+				return s.SecretAdd(t.Context(), []string{path}, []string{"admin"}, nil, nil, false, false)
 			})
 			require.Error(t, err, "add %q must fail", path)
 		})
@@ -256,7 +257,7 @@ func TestStageSecretMoveRejectsForbiddenDestination(t *testing.T) {
 			require.NoError(t, os.MkdirAll(filepath.Dir(src), 0o700))
 			require.NoError(t, os.WriteFile(src, []byte("hunter2\n"), 0o600))
 			require.NoError(t, r.Update(func(s *Stage) error {
-				if err := s.SecretAdd(t.Context(), []string{"secrets/api.token"}, []string{"admin"}, nil, false, false); err != nil {
+				if err := s.SecretAdd(t.Context(), []string{"secrets/api.token"}, []string{"admin"}, nil, nil, false, false); err != nil {
 					return err
 				}
 				_, err := s.Seal(t.Context(), SealOpts{})
@@ -290,7 +291,7 @@ func TestStageSecretMoveKeepsDestinationAndRollsBack(t *testing.T) {
 	require.NoError(t, os.WriteFile(src, []byte("hunter2\n"), 0o600))
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "notes.txt"), []byte("mine\n"), 0o600))
 	require.NoError(t, r.Update(func(s *Stage) error {
-		return s.SecretAdd(t.Context(), []string{"api.token"}, []string{"admin"}, nil, false, false)
+		return s.SecretAdd(t.Context(), []string{"api.token"}, []string{"admin"}, nil, nil, false, false)
 	}))
 
 	err := r.Update(func(s *Stage) error {
@@ -437,7 +438,7 @@ func TestStageSecretAddMode(t *testing.T) {
 
 			if tc.existing {
 				require.NoError(t, r.Update(func(s *Stage) error {
-					return s.SecretAdd(t.Context(), []string{"api.token"}, nil, nil, false, false)
+					return s.SecretAdd(t.Context(), []string{"api.token"}, nil, nil, nil, false, false)
 				}))
 			}
 
@@ -448,7 +449,7 @@ func TestStageSecretAddMode(t *testing.T) {
 			}
 
 			err := r.Update(func(s *Stage) error {
-				return s.SecretAdd(t.Context(), []string{"api.token"}, tc.groups, tc.mode, false, false)
+				return s.SecretAdd(t.Context(), []string{"api.token"}, tc.groups, tc.mode, nil, false, false)
 			})
 			if tc.wantErr != "" {
 				require.ErrorContains(t, err, tc.wantErr)
@@ -469,6 +470,89 @@ func TestStageSecretAddMode(t *testing.T) {
 			} else {
 				require.Contains(t, string(cfg), line)
 			}
+		})
+	}
+}
+
+func TestStageSecretAddRevealMode(t *testing.T) {
+	modePtr := func(m sesamConf.RevealMode) *sesamConf.RevealMode { return &m }
+
+	tcs := []struct {
+		name     string
+		existing bool
+		// pending rewrites sesam.yml after that, as a hand edit.
+		pending    func(cfg string) string
+		mode       *sesamConf.RevealMode
+		wantConfig string // a line sesam.yml has to (or, with !, must not) contain
+		wantMode   sesamConf.RevealMode
+	}{
+		{
+			name:       "new secret records the reveal mode",
+			mode:       modePtr(sesamConf.RevealModeNever),
+			wantConfig: "reveal: never",
+			wantMode:   sesamConf.RevealModeNever,
+		},
+		{
+			name:       "the default is not spelled out",
+			mode:       modePtr(sesamConf.RevealModeAlways),
+			wantConfig: "!reveal:",
+			wantMode:   sesamConf.RevealModeAlways,
+		},
+		{
+			name:     "without a reveal mode a hand edit is kept",
+			existing: true,
+			pending: func(cfg string) string {
+				return strings.Replace(cfg, "- path: api.token", "- path: api.token\n    reveal: explicit", 1)
+			},
+			wantConfig: "reveal: explicit",
+			wantMode:   sesamConf.RevealModeExplicit,
+		},
+		{
+			name:     "a reveal mode replaces a hand edit",
+			existing: true,
+			pending: func(cfg string) string {
+				return strings.Replace(cfg, "- path: api.token", "- path: api.token\n    reveal: explicit", 1)
+			},
+			mode:       modePtr(sesamConf.RevealModeNever),
+			wantConfig: "!reveal: explicit",
+			wantMode:   sesamConf.RevealModeNever,
+		},
+	}
+
+	for _, tc := range tcs {
+		t.Run(tc.name, func(t *testing.T) {
+			admin := writeTestIdentity(t, "admin")
+			dir, r := bootstrapRepo(t, admin)
+			require.NoError(t, os.WriteFile(filepath.Join(dir, "api.token"), []byte("hunter2\n"), 0o600))
+			cfgPath := filepath.Join(dir, "sesam.yml")
+
+			if tc.existing {
+				require.NoError(t, r.Update(func(s *Stage) error {
+					return s.SecretAdd(t.Context(), []string{"api.token"}, nil, nil, nil, false, false)
+				}))
+			}
+
+			if tc.pending != nil {
+				cfg, err := os.ReadFile(cfgPath)
+				require.NoError(t, err)
+				require.NoError(t, os.WriteFile(cfgPath, []byte(tc.pending(string(cfg))), 0o600))
+			}
+
+			require.NoError(t, r.Update(func(s *Stage) error {
+				return s.SecretAdd(t.Context(), []string{"api.token"}, nil, nil, tc.mode, false, false)
+			}))
+
+			cfg, err := os.ReadFile(cfgPath)
+			require.NoError(t, err)
+			if line, absent := strings.CutPrefix(tc.wantConfig, "!"); absent {
+				require.NotContains(t, string(cfg), line)
+			} else {
+				require.Contains(t, string(cfg), line)
+			}
+
+			modes, err := r.RevealModes()
+			require.NoError(t, err)
+			require.Equal(t, tc.wantMode, modes["api.token"])
 		})
 	}
 }

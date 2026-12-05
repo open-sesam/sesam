@@ -12,6 +12,7 @@ import (
 	"github.com/mattn/go-colorable"
 	"github.com/urfave/cli/v3"
 	"opensesam.org/sesam/repo"
+	sesamConf "opensesam.org/sesam/repo/config"
 )
 
 // RepoAction is the signature every handler that needs a live sesam Repo
@@ -45,6 +46,7 @@ func WithRepo(action RepoAction) cli.ActionFunc {
 				AskpassProgram:  cmd.String("askpass"),
 				AskpassRequired: askpassRequired(),
 				LockTimeout:     cmd.Duration("lock-timeout"),
+				RevealOverride:  sesamConf.RevealMode(cmd.String("reveal-override")),
 				VerifyMode:      verifyMode,
 				InMerge:         mergeState(ctx, sesamDir).InProgress(),
 			},

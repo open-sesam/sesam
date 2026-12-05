@@ -62,6 +62,43 @@ of the configured mode.
 
 `defaults:` is only allowed in the main `sesam.yml`.
 
+## Reveal modes
+
+`reveal` decides when a secret's plaintext is written to disk. `defaults.reveal`
+sets it for every secret, and a secret's own `reveal` takes priority over it:
+
+```yaml
+defaults:
+  reveal: explicit
+
+secrets:
+  - path: prod/signing.key
+    reveal: never       # only ever read through show, run or edit
+  - path: .env          # gets explicit from defaults
+    reveal: always
+```
+
+| Mode       | `sesam reveal`, hooks       | `sesam reveal <path>`, `--all` |
+|------------|-----------------------------|--------------------------------|
+| `always`   | reveals                     | reveals                        |
+| `explicit` | refreshes only if revealed  | reveals                        |
+| `never`    | removes existing plaintext  | refused / skipped              |
+
+`always` is the default. `sesam show`, `sesam run` and `sesam edit` work in
+every mode; `edit` leaves no plaintext behind where the mode would not have
+revealed it. Plaintext that holds unsealed changes is never removed: it is kept
+and named until you seal or discard it.
+
+Unlike the file mode, the reveal mode is not signed. It is hygiene, not access
+control: anyone who can decrypt a secret can always write it to disk, and a
+changed `reveal` only takes effect for them. It applies on the next reveal,
+without `sesam apply`.
+
+`SESAM_REVEAL` (or `--reveal-override`) replaces the reveal mode of every
+secret on one machine, whatever `sesam.yml` says. On a CI runner,
+`SESAM_REVEAL=explicit` keeps hooks and a bare `sesam reveal` from writing
+anything, while `sesam reveal <path>` still fetches the file a step needs.
+
 ## Validation
 
 Beyond the schema, which checks the shape of each file, `sesam` checks the

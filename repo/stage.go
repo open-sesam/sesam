@@ -494,8 +494,9 @@ func forcedPaths(states SyncStates, opts SealOpts) (map[string]bool, error) {
 // When additive, the groups are merged into an already-tracked secret's access
 // list instead of replacing it. A non-nil mode is recorded for new and existing
 // secrets alike and written to the config; nil leaves an existing secret's mode
-// alone and gives a new one the mode the config resolves for it.
-func (s *Stage) SecretAdd(ctx context.Context, revealedPaths, groups []string, mode *core.SecretMode, additive, nested bool) error {
+// alone and gives a new one the mode the config resolves for it. A non-nil
+// revealMode is written to the config only, as it is not signed.
+func (s *Stage) SecretAdd(ctx context.Context, revealedPaths, groups []string, mode *core.SecretMode, revealMode *sesamConf.RevealMode, additive, nested bool) error {
 	if len(revealedPaths) == 0 {
 		return fmt.Errorf("missing secret path: pass at least one path")
 	}
@@ -533,7 +534,7 @@ func (s *Stage) SecretAdd(ctx context.Context, revealedPaths, groups []string, m
 		}
 		added = append(added, rel)
 
-		if err := s.addSecret(cfg, rel, groups, mode, additive, nested); err != nil {
+		if err := s.addSecret(cfg, rel, groups, mode, revealMode, additive, nested); err != nil {
 			return err
 		}
 	}
@@ -543,7 +544,7 @@ func (s *Stage) SecretAdd(ctx context.Context, revealedPaths, groups []string, m
 }
 
 // addSecret is SecretAdd for a single, already expanded path.
-func (s *Stage) addSecret(cfg *sesamConf.Config, rel string, groups []string, mode *core.SecretMode, additive, nested bool) error {
+func (s *Stage) addSecret(cfg *sesamConf.Config, rel string, groups []string, mode *core.SecretMode, revealMode *sesamConf.RevealMode, additive, nested bool) error {
 	// A new secret takes the mode the config would declare for it, so the
 	// two do not start out diverged.
 	newMode, err := cfg.SecretMode(rel)
@@ -584,6 +585,13 @@ func (s *Stage) addSecret(cfg *sesamConf.Config, rel string, groups []string, mo
 	}
 	if err != nil {
 		return fmt.Errorf("failed to add secret %q to config: %w", rel, err)
+	}
+
+	// Like mode below: without --reveal the declared one stays.
+	if revealMode != nil {
+		if err := cfg.SecretChangeRevealMode(rel, *revealMode); err != nil {
+			return fmt.Errorf("failed to set reveal mode of %q in config: %w", rel, err)
+		}
 	}
 
 	// Without --mode an entry already in the config keeps whatever mode it

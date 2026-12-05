@@ -186,3 +186,70 @@ func TestSecretChangeMode(t *testing.T) {
 		require.ErrorIs(t, cr.SecretChangeMode("nope.txt", 0o644), ErrNoSuchSecret)
 	})
 }
+
+func TestSecretChangeRevealMode(t *testing.T) {
+	tcs := []struct {
+		name string
+		body string
+		mode RevealMode
+		want string
+	}{
+		{
+			name: "adds the key when absent",
+			body: "secrets:\n  - path: token.txt\n",
+			mode: RevealModeNever,
+			want: "secrets:\n  - path: token.txt\n    reveal: never\n",
+		},
+		{
+			name: "replaces the key in place",
+			body: "secrets:\n  - path: token.txt\n    reveal: explicit # kube\n    access:\n      - dev\n",
+			mode: RevealModeNever,
+			want: "secrets:\n  - path: token.txt\n    reveal: never # kube\n    access:\n      - dev\n",
+		},
+		{
+			name: "the default drops the key",
+			body: "secrets:\n  - path: token.txt\n    reveal: never\n",
+			mode: RevealModeAlways,
+			want: "secrets:\n  - path: token.txt\n",
+		},
+		{
+			name: "the declared default drops the key too",
+			body: "defaults:\n  reveal: never\nsecrets:\n  - path: token.txt\n    reveal: explicit\n",
+			mode: RevealModeNever,
+			want: "defaults:\n  reveal: never\nsecrets:\n  - path: token.txt\n",
+		},
+		{
+			name: "always is spelled out against a declared default",
+			body: "defaults:\n  reveal: never\nsecrets:\n  - path: token.txt\n",
+			mode: RevealModeAlways,
+			want: "defaults:\n  reveal: never\nsecrets:\n  - path: token.txt\n    reveal: always\n",
+		},
+	}
+
+	for _, tc := range tcs {
+		t.Run(tc.name, func(t *testing.T) {
+			main := writeConfig(t, tc.body)
+
+			cr, err := loadConfig(t, main)
+			require.NoError(t, err)
+			require.NoError(t, cr.SecretChangeRevealMode("token.txt", tc.mode))
+			require.NoError(t, cr.Save())
+
+			out, err := os.ReadFile(main)
+			require.NoError(t, err)
+			require.Equal(t, tc.want, string(out))
+
+			cr, err = loadConfig(t, main)
+			require.NoError(t, err)
+			got, err := cr.SecretRevealMode("token.txt")
+			require.NoError(t, err)
+			require.Equal(t, tc.mode, got)
+		})
+	}
+
+	t.Run("unknown secret", func(t *testing.T) {
+		cr, err := loadConfig(t, writeConfig(t, "secrets: []\n"))
+		require.NoError(t, err)
+		require.ErrorIs(t, cr.SecretChangeRevealMode("nope.txt", RevealModeNever), ErrNoSuchSecret)
+	})
+}

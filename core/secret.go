@@ -101,6 +101,17 @@ func sealSecret(
 	}
 	defer closeLogged(rd)
 
+	return sealReaderTo(sm, rd, revealedPath, recipients, destPath, sealedByUser)
+}
+
+// sealReaderTo is sealSecret with the plaintext read from rd.
+func sealReaderTo(
+	sm *SecretManager,
+	rd io.Reader,
+	revealedPath string,
+	recipients Recipients,
+	destPath, sealedByUser string,
+) (*secretFooter, error) {
 	if err := sm.root.MkdirAll(filepath.Dir(destPath), 0o700); err != nil {
 		return nil, err
 	}
