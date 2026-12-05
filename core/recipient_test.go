@@ -666,3 +666,28 @@ func TestParseRecipientPrivateKey(t *testing.T) {
 		})
 	}
 }
+
+func TestRecipientsAllPostQuantum(t *testing.T) {
+	classic := newTestUser(t, "classic").Recipient
+	pqID, err := age.GenerateHybridIdentity()
+	require.NoError(t, err)
+	pq, err := ParseRecipient(pqID.Recipient().String(), nil)
+	require.NoError(t, err)
+
+	tests := []struct {
+		name  string
+		recps Recipients
+		want  bool
+	}{
+		{"empty", nil, false},
+		{"classic", Recipients{classic}, false},
+		{"pq", Recipients{pq}, true},
+		{"mixed", Recipients{pq, classic}, false},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			require.Equal(t, tt.want, tt.recps.AllPostQuantum())
+		})
+	}
+}

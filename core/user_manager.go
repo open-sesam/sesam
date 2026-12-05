@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"os"
 )
 
@@ -297,6 +298,13 @@ func (um *UserManager) UserRegenerateSignKey(user string) error {
 	}
 
 	newRecps := um.state.keyring.Recipients([]string{user})
+	if !newRecps.AllPostQuantum() {
+		slog.Warn(
+			"the signing key file is encrypted to classic recipients, so it is only as quantum-safe as those",
+			slog.String("user", user),
+		)
+	}
+
 	signer, err := GenerateSignKeyAt(
 		um.root,
 		um.base,

@@ -119,6 +119,18 @@ func (rs Recipients) AgeRecipients() []age.Recipient {
 	return ageRecps
 }
 
+// AllPostQuantum reports whether rs is non-empty and every recipient is
+// post-quantum. age refuses to encrypt to a mix of both kinds.
+func (rs Recipients) AllPostQuantum() bool {
+	for _, r := range rs {
+		if !r.IsPostQuantum() {
+			return false
+		}
+	}
+
+	return len(rs) > 0
+}
+
 func (rs Recipients) UserPubKeys() []UserPubKey {
 	upks := make([]UserPubKey, 0, len(rs))
 	for _, recp := range rs {
@@ -129,6 +141,14 @@ func (rs Recipients) UserPubKeys() []UserPubKey {
 	}
 
 	return upks
+}
+
+// IsPostQuantum reports whether r is a hybrid ML-KEM recipient (age1pq1…).
+// shortcut: plugin recipients count as classic; asking a plugin for its labels
+// means running it, revisit once PQ plugins exist.
+func (r *Recipient) IsPostQuantum() bool {
+	_, ok := r.Recipient.(*age.HybridRecipient)
+	return ok
 }
 
 // Spec is how a recipient would be written in a config: the spec it was

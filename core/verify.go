@@ -276,6 +276,19 @@ func foldKey(s string) string {
 	}, s)
 }
 
+// ClassicSignKeyUsers lists the users whose signing key is not hybrid yet.
+func (s *VerifiedState) ClassicSignKeyUsers() []string {
+	var users []string
+	for _, u := range s.Users {
+		if key, ok := s.keyring.SignPubKey(u.Name); ok && key.Code != MhMLDSA65Ed25519Pub {
+			users = append(users, u.Name)
+		}
+	}
+
+	slices.Sort(users)
+	return users
+}
+
 // UserHasAccess checks if `user` is in one of `grous` and has therefore access.
 func (s *VerifiedState) UserHasAccess(user string, groups []string) bool {
 	idx, ok := s.userIdx[user]

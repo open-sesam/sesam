@@ -649,11 +649,13 @@ func TestUserRegenerateSignKeyMigratesEd25519(t *testing.T) {
 
 	before, _ := um.state.keyring.SignPubKey("admin")
 	require.Equal(t, MhEd25519Pub, before.Code)
+	require.Equal(t, []string{"admin"}, um.state.ClassicSignKeyUsers())
 
 	require.NoError(t, um.UserRegenerateSignKey("admin"))
 
 	after, _ := um.state.keyring.SignPubKey("admin")
 	require.Equal(t, MhMLDSA65Ed25519Pub, after.Code)
+	require.Empty(t, um.state.ClassicSignKeyUsers())
 
 	data := []byte("migration check")
 	oldSig, err := admin.Signer.Sign(SesamDomainSignSecretTag, data)

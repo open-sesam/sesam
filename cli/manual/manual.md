@@ -428,6 +428,8 @@ Remove a recipient from an existing user (may not be the last one)
 
 Regenerate the signing key of a specific user
 
+**--all**: Regenerate the signing keys of all users that do not have a post-quantum one yet
+
 **--help, -h**: show help
 
 **--no-seal**: Do not run 'sesam seal' afterwards - useful when batching

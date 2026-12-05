@@ -327,6 +327,10 @@ var flagsUserRemoveRecipient = []cli.Flag{
 }
 
 var flagsUserRegenerateSignKey = []cli.Flag{
+	&cli.BoolFlag{
+		Name:  "all",
+		Usage: "Regenerate the signing keys of all users that do not have a post-quantum one yet",
+	},
 	flagNoSeal,
 	flagSeal,
 }
