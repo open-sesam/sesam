@@ -3,6 +3,7 @@ package core
 import (
 	"crypto/ed25519"
 	"crypto/rand"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -121,6 +122,32 @@ func TestVerifyLegacySHA3Object(t *testing.T) {
 	ok, err := hashEqual(footer.CipherTextHash, h.Sum(nil))
 	require.NoError(t, err)
 	require.True(t, ok, "legacy SHA3-256 ciphertext hash must still verify")
+}
+
+func TestReadFooterVersion(t *testing.T) {
+	tests := []struct {
+		name    string
+		version int
+		wantErr string
+	}{
+		{name: "v1", version: 1},
+		{name: "current", version: footerFormatVersion},
+		{name: "newer", version: footerFormatVersion + 1, wantErr: "please upgrade sesam"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			obj := fmt.Sprintf("ciphertext\n{\"path\":\"x\",\"version\":%d}", tt.version)
+			_, footer, err := readFooter(strings.NewReader(obj))
+			if tt.wantErr != "" {
+				require.ErrorContains(t, err, tt.wantErr)
+				return
+			}
+
+			require.NoError(t, err)
+			require.Equal(t, tt.version, footer.Version)
+		})
+	}
 }
 
 func TestSealRevealTableDriven(t *testing.T) {
@@ -580,14 +607,14 @@ func TestSealRevealFooterSizeLimit(t *testing.T) {
 	u := newTestUser(t, "u")
 	dir := t.TempDir()
 
-	for n := 3500; ; n++ {
+	for n := maxFooterSize - 600; ; n++ {
 		path := strings.Repeat("a", n)
 		fd, err := os.Create(filepath.Join(dir, "obj"))
 		require.NoError(t, err)
 
 		_, err = SealStream(strings.NewReader("x"), fd, path, Recipients{u.Recipient}, nil, u.Signer, "u")
 		if err != nil {
-			require.ErrorContains(t, err, "footer bigger than page")
+			require.ErrorContains(t, err, "footer bigger than")
 			require.NoError(t, fd.Close())
 			return
 		}
