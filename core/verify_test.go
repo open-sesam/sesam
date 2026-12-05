@@ -1632,6 +1632,50 @@ func verifySerial(checks []SigCheck) bool {
 	return true
 }
 
+// hybridCorpus mixes Ed25519 and hybrid checks the way a migrated log does.
+func hybridCorpus(t testing.TB, n int) []SigCheck {
+	t.Helper()
+
+	hybrid, err := newHybridSigner(nil, "h")
+	require.NoError(t, err)
+
+	checks := buildCorpus(t, 2, n, 256)
+	for i := 0; i < n; i += 2 {
+		encoded, err := hybrid.Sign(nil, checks[i].Message)
+		require.NoError(t, err)
+		sig, code, err := multicodeDecode(encoded)
+		require.NoError(t, err)
+		checks[i] = SigCheck{PubKey: hybrid.PublicKey(), SigCode: code, Message: checks[i].Message, Signature: sig}
+	}
+	return checks
+}
+
+func TestVerifyBatchHybrid(t *testing.T) {
+	tests := []struct {
+		name   string
+		tamper func(sig []byte)
+		ok     bool
+	}{
+		{"valid", func([]byte) {}, true},
+		{"ml-dsa half tampered", func(sig []byte) { sig[10] ^= 1 }, false},
+		{"ed25519 half tampered", func(sig []byte) { sig[len(sig)-10] ^= 1 }, false},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			checks := hybridCorpus(t, 8)
+			tt.tamper(checks[2].Signature)
+
+			require.Equal(t, tt.ok, verifyBatch(checks))
+			serialOK := true
+			for _, c := range checks {
+				serialOK = serialOK && verifySignature(c.PubKey, c.SigCode, c.Message, c.Signature) == nil
+			}
+			require.Equal(t, tt.ok, serialOK, "serial must agree with batch")
+		})
+	}
+}
+
 func TestVerifyBatchMatchesSerial(t *testing.T) {
 	tests := []struct {
 		name       string

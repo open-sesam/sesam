@@ -15,6 +15,8 @@ func TestMulticodeRoundtrip(t *testing.T) {
 		{"BLAKE3", MhBlake3},
 		{"EdDSA", MhEdDSA},
 		{"Ed25519Pub", MhEd25519Pub},
+		{"MLDSA65Ed25519Pub", MhMLDSA65Ed25519Pub},
+		{"MLDSA65Ed25519Sig", MhMLDSA65Ed25519Sig},
 	}
 
 	for _, tc := range cases {

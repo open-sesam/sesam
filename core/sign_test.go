@@ -1,6 +1,9 @@
 package core
 
 import (
+	"bytes"
+	"crypto/ed25519"
+	"crypto/mldsa"
 	"errors"
 	"fmt"
 	"os"
@@ -276,4 +279,78 @@ func TestLoadUserSignKeyRejectsForeignKey(t *testing.T) {
 
 	_, err = LoadUserSignKey(root, "alice", alice.Identity, kr)
 	require.ErrorContains(t, err, "does not hold the sign key")
+}
+
+func TestGenerateSignKeyIsHybrid(t *testing.T) {
+	sesamDir := testRepo(t)
+	user := newTestUser(t, "alice")
+
+	signer, err := GenerateSignKeyAt(testRoot(t, sesamDir), "", "alice", []age.Recipient{user.Recipient.Recipient})
+	require.NoError(t, err)
+	require.Equal(t, MhMLDSA65Ed25519Pub, signer.PublicKey().Code)
+
+	loaded, err := LoadSignKey(testRoot(t, sesamDir), "alice", user.Identity)
+	require.NoError(t, err)
+	require.True(t, signer.PublicKey().Equal(loaded.PublicKey()))
+
+	decoded, err := decodeSignPubKey(signer.PublicKey().String())
+	require.NoError(t, err)
+	require.True(t, decoded.Equal(signer.PublicKey()))
+
+	_, err = decodeSignPubKey(MulticodeEncode([]byte{1, 2, 3}, MhMLDSA65Ed25519Pub))
+	require.ErrorContains(t, err, "unexpected length")
+}
+
+// TestHybridSignatureTampering checks that both halves are required and that
+// neither half verifies on its own, against either key.
+func TestHybridSignatureTampering(t *testing.T) {
+	signer, err := newHybridSigner(nil, "alice")
+	require.NoError(t, err)
+
+	data := []byte("entry")
+	msg := append([]byte(SesamDomainSignAuditTag), data...)
+	encoded, err := signer.Sign(SesamDomainSignAuditTag, data)
+	require.NoError(t, err)
+	sig, _, err := multicodeDecode(encoded)
+	require.NoError(t, err)
+
+	hybridPub := signer.PublicKey()
+	edPub := SignPublicKey{Code: MhEd25519Pub, Raw: hybridPub.Raw[mldsa.MLDSA65PublicKeySize:]}
+	edHalf := sig[mldsa.MLDSA65SignatureSize:]
+
+	flip := func(i int) []byte {
+		out := bytes.Clone(sig)
+		out[i] ^= 0x01
+		return out
+	}
+
+	plainEd := ed25519.Sign(signer.ed, msg)
+
+	tests := []struct {
+		name    string
+		key     SignPublicKey
+		sigCode uint64
+		sig     []byte
+		ok      bool
+	}{
+		{"valid", hybridPub, MhMLDSA65Ed25519Sig, sig, true},
+		{"ml-dsa half tampered", hybridPub, MhMLDSA65Ed25519Sig, flip(10), false},
+		{"ed25519 half tampered", hybridPub, MhMLDSA65Ed25519Sig, flip(len(sig) - 10), false},
+		{"ed25519 half as eddsa against hybrid key", hybridPub, MhEdDSA, edHalf, false},
+		{"ed25519 half against its own key", edPub, MhEdDSA, edHalf, false},
+		{"plain ed25519 signature against hybrid key", hybridPub, MhEdDSA, plainEd, false},
+		{"hybrid signature against ed25519 key", edPub, MhMLDSA65Ed25519Sig, sig, false},
+		{"truncated", hybridPub, MhMLDSA65Ed25519Sig, sig[:len(sig)-1], false},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			err := verifySignature(tt.key, tt.sigCode, msg, tt.sig)
+			if tt.ok {
+				require.NoError(t, err)
+			} else {
+				require.Error(t, err)
+			}
+		})
+	}
 }

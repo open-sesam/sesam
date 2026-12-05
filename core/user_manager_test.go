@@ -642,6 +642,30 @@ func TestUserRegenerateSignKeySuccess(t *testing.T) {
 		"regen must mark a seal as pending")
 }
 
+// Users from before hybrid keys migrate via regen: the old Ed25519 key must
+// stop verifying and the mixed log must still replay.
+func TestUserRegenerateSignKeyMigratesEd25519(t *testing.T) {
+	um, admin := buildTestUserManager(t)
+
+	before, _ := um.state.keyring.SignPubKey("admin")
+	require.Equal(t, MhEd25519Pub, before.Code)
+
+	require.NoError(t, um.UserRegenerateSignKey("admin"))
+
+	after, _ := um.state.keyring.SignPubKey("admin")
+	require.Equal(t, MhMLDSA65Ed25519Pub, after.Code)
+
+	data := []byte("migration check")
+	oldSig, err := admin.Signer.Sign(SesamDomainSignSecretTag, data)
+	require.NoError(t, err)
+	_, err = um.state.keyring.Verify(SesamDomainSignSecretTag, data, oldSig, "admin")
+	require.Error(t, err, "the old ed25519 key must no longer verify")
+
+	al := loadAuditLog(t, um.root.Name(), admin)
+	_, err = VerifyChain(al, EmptyKeyring(), nil)
+	require.NoError(t, err)
+}
+
 func TestUserRegenerateSignKeyReloads(t *testing.T) {
 	um, admin := buildTestUserManager(t)
 	bob := newTestUser(t, "bob")

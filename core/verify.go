@@ -2,6 +2,7 @@ package core
 
 import (
 	"context"
+	"crypto/mldsa"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -1121,7 +1122,7 @@ var errBatchSignatureRejected = errors.New("batched signature verification rejec
 func verifyBatch(checks []SigCheck) bool {
 	v := ed25519consensus.NewPreallocatedBatchVerifier(len(checks))
 	batched := 0
-	var others []SigCheck
+	var mldsaChecks []func() bool
 	for _, c := range checks {
 		// Add slices the signature into R/s, so a malformed length would panic;
 		// reject such a batch instead (the caller falls back to serial).
@@ -1129,12 +1130,19 @@ func verifyBatch(checks []SigCheck) bool {
 			return false
 		}
 
-		if c.PubKey.Code != MhEd25519Pub {
-			others = append(others, c)
-			continue
+		switch c.PubKey.Code {
+		case MhEd25519Pub:
+			v.Add(c.PubKey.Raw, c.Message, c.Signature)
+		case MhMLDSA65Ed25519Pub:
+			// The Ed25519 half joins the batch; ML-DSA has no batch verification.
+			m := compositeMessage(c.Message)
+			v.Add(c.PubKey.Raw[mldsa.MLDSA65PublicKeySize:], m, c.Signature[mldsa.MLDSA65SignatureSize:])
+			mldsaChecks = append(mldsaChecks, func() bool {
+				return verifyHybridMLDSA(c.PubKey.Raw, m, c.Signature)
+			})
+		default:
+			return false
 		}
-
-		v.Add(c.PubKey.Raw, c.Message, c.Signature)
 		batched++
 	}
 
@@ -1144,8 +1152,8 @@ func verifyBatch(checks []SigCheck) bool {
 		return false
 	}
 
-	for _, c := range others {
-		if verifySignature(c.PubKey, c.SigCode, c.Message, c.Signature) != nil {
+	for _, check := range mldsaChecks {
+		if !check() {
 			return false
 		}
 	}
