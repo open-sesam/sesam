@@ -4,6 +4,7 @@ import (
 	"time"
 
 	"github.com/urfave/cli/v3"
+	sesamConf "opensesam.org/sesam/repo/config"
 )
 
 const flagUser = "user"
@@ -93,6 +94,18 @@ var flagsGeneral = []cli.Flag{
 		Value:   5 * time.Second,
 		Usage:   "Repository lock wait timeout (e.g. 5s, 30s, 2m)",
 		Sources: cli.EnvVars("SESAM_LOCK_TIMEOUT"),
+	},
+	&cli.StringFlag{
+		Name:    "reveal-override",
+		Usage:   "Reveal mode for every secret, overriding sesam.yml: always, explicit or never (e.g. on CI machines)",
+		Sources: cli.EnvVars("SESAM_REVEAL"),
+		Validator: func(s string) error {
+			if s == "" {
+				return nil // an empty SESAM_REVEAL means no override
+			}
+			_, err := sesamConf.ParseRevealMode(s)
+			return err
+		},
 	},
 	&cli.StringFlag{
 		Name:    "askpass",
@@ -231,6 +244,10 @@ var flagsAdd = []cli.Flag{
 	&cli.StringFlag{
 		Name:  "mode",
 		Usage: "File mode the secret is revealed with, in octal with a leading zero (e.g. 0644); defaults to defaults.mode from sesam.yml, else 0600",
+	},
+	&cli.StringFlag{
+		Name:  "reveal",
+		Usage: "When the secret is revealed to disk: always, explicit (only when named or with --all) or never (only show, run and edit); defaults to defaults.reveal from sesam.yml, else always",
 	},
 	flagNoSeal,
 	flagSeal,

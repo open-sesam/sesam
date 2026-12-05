@@ -74,7 +74,7 @@ func TestConfigApply(t *testing.T) {
 	// README starts out admin-only; widen it so the config below narrowing it
 	// back is a change and not a no-op.
 	require.NoError(t, r.Update(func(s *Stage) error {
-		return s.SecretAdd(t.Context(), []string{"README.md"}, []string{"dev"}, nil, false, false)
+		return s.SecretAdd(t.Context(), []string{"README.md"}, []string{"dev"}, nil, nil, false, false)
 	}))
 
 	writeMainConfig(t, dir, "users:\n"+
@@ -192,7 +192,7 @@ func TestConfigApplyTellsUser(t *testing.T) {
 	// bob can read what he was given access to.
 	require.NoError(t, r.Close())
 	bobRepo := reloadSesamRepo(t, dir, bob)
-	require.NoError(t, bobRepo.RevealAll(t.Context()))
+	require.NoError(t, bobRepo.RevealAll(t.Context(), true))
 }
 
 // TestConfigApplyLeavesConfigAlone is the point of bypassing the Stage
@@ -472,7 +472,7 @@ func TestConfigApplyNonAdmin(t *testing.T) {
 
 			require.NoError(t, os.WriteFile(filepath.Join(dir, "dev.env"), []byte("pw=1"), 0o600))
 			require.NoError(t, r.Update(func(s *Stage) error {
-				return s.SecretAdd(t.Context(), []string{"dev.env"}, []string{"dev"}, nil, false, false)
+				return s.SecretAdd(t.Context(), []string{"dev.env"}, []string{"dev"}, nil, nil, false, false)
 			}))
 			require.NoError(t, r.Close())
 

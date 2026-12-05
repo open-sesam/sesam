@@ -4,9 +4,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 
 	"github.com/urfave/cli/v3"
 	"opensesam.org/sesam/repo"
+	sesamConf "opensesam.org/sesam/repo/config"
 )
 
 // HandleOpen reveals what is missing or stale and keeps plaintext edited here,
@@ -18,7 +20,16 @@ func HandleOpen(ctx context.Context, cmd *cli.Command, r *repo.Repo) error {
 	}
 
 	if cmd.Bool("all") {
-		return r.RevealAll(ctx)
+		if err := r.RevealAll(ctx, true); err != nil {
+			return err
+		}
+
+		modes, err := r.RevealModes()
+		if err != nil {
+			return err
+		}
+
+		return hideNever(ctx, r, modes, nil)
 	}
 
 	paths, err := toRepoPaths(r.SesamDir(), cmd.Args().Slice())
@@ -31,7 +42,12 @@ func HandleOpen(ctx context.Context, cmd *cli.Command, r *repo.Repo) error {
 		return err
 	}
 
-	if err := checkRevealable(states, paths); err != nil {
+	modes, err := r.RevealModes()
+	if err != nil {
+		return err
+	}
+
+	if err := checkRevealable(states, modes, paths); err != nil {
 		return err
 	}
 
@@ -66,12 +82,14 @@ func HandleOpen(ctx context.Context, cmd *cli.Command, r *repo.Repo) error {
 
 // checkRevealable refuses named paths a reveal could not write, instead of
 // leaving them alone without a word.
-func checkRevealable(states repo.SyncStates, paths []string) error {
+func checkRevealable(states repo.SyncStates, modes map[string]sesamConf.RevealMode, paths []string) error {
 	for _, p := range paths {
 		state, ok := states[p]
 		switch {
 		case !ok:
 			return fmt.Errorf("%s: not a tracked secret", p)
+		case modes[p] == sesamConf.RevealModeNever:
+			return fmt.Errorf("%s: reveal mode is never; read it with `sesam show`, `run` or `edit`", p)
 		case state == repo.SecretStateUserHasNoAccess:
 			return fmt.Errorf("%s: you have no access to this secret", p)
 		case state == repo.SecretStateNoSealedPath:
@@ -101,12 +119,30 @@ func printDiscardedEdits(discarded repo.SyncStates) {
 // with missing, the plaintext that is not there at all), then records those
 // paths as in sync so a Seal handed the same states only checks recipients.
 func refreshStale(ctx context.Context, r *repo.Repo, states repo.SyncStates, missing bool) error {
+	modes, err := r.RevealModes()
+	if err != nil {
+		return err
+	}
+
 	want := []repo.SecretState{repo.SecretStateStale}
 	if missing {
 		want = append(want, repo.SecretStateNoRevealedPath)
 	}
 
-	paths := states.Paths(want...)
+	var paths []string
+	for _, p := range states.Paths(want...) {
+		switch modes[p] {
+		case sesamConf.RevealModeNever:
+			continue
+		case sesamConf.RevealModeExplicit:
+			// Kept fresh once revealed, but only created on request.
+			if states[p] == repo.SecretStateNoRevealedPath {
+				continue
+			}
+		}
+		paths = append(paths, p)
+	}
+
 	if err := r.RevealPaths(ctx, paths); err != nil {
 		return err
 	}
@@ -115,6 +151,35 @@ func refreshStale(ctx context.Context, r *repo.Repo, states repo.SyncStates, mis
 		states[p] = repo.SecretStateInSync
 	}
 
+	return hideNever(ctx, r, modes, states)
+}
+
+// hideNever removes the plaintext of secrets with reveal mode never, keeping
+// states (may be nil) in step. Plaintext that is the only copy of its content
+// stays and is named.
+func hideNever(ctx context.Context, r *repo.Repo, modes map[string]sesamConf.RevealMode, states repo.SyncStates) error {
+	kept, err := r.HideNever(ctx)
+	if err != nil {
+		return err
+	}
+
+	for p, mode := range modes {
+		state, ok := states[p]
+		if mode != sesamConf.RevealModeNever || !ok || state == repo.SecretStateUserHasNoAccess || slices.Contains(kept, p) {
+			continue
+		}
+		states[p] = repo.SecretStateNoRevealedPath
+	}
+
+	if len(kept) == 0 {
+		return nil
+	}
+
+	printNote(
+		fmt.Sprintf("kept %d %s with reveal mode never:", len(kept), pluralize("secret", len(kept))),
+		kept,
+		"They hold content that is not sealed yet. Seal or discard it; the next `sesam reveal` removes the plaintext.",
+	)
 	return nil
 }
 

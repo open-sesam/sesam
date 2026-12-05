@@ -103,6 +103,10 @@ type RepoOpts struct {
 	// has the tree half-merged. The caller decides: only the CLI knows what git
 	// is doing, and finding out costs a subprocess we do not want on every Load.
 	InMerge bool
+
+	// RevealOverride, when set, replaces the reveal mode of every secret,
+	// whatever sesam.yml declares (e.g. SESAM_REVEAL on a CI machine).
+	RevealOverride sesamConf.RevealMode
 }
 
 type GitConfigOpts struct {
@@ -442,7 +446,7 @@ func Setup(ctx context.Context, sesamDir string, idPaths []string, opts RepoInit
 
 	who, _ := r.Whoami()
 	opts.PrintStep("Revealing secrets available to »%s«…", who)
-	if err := r.RevealAll(ctx); err != nil {
+	if err := r.RevealAll(ctx, false); err != nil {
 		opts.PrintStep("Could not reveal yet (%v) - run `sesam reveal` once your access is set up.", err)
 	}
 
@@ -589,6 +593,9 @@ func (r *Repo) Close() error {
 type SecretInfo struct {
 	core.SecretAccess
 	Config sesamConf.Secret `json:"config"`
+
+	// RevealMode is the secret's effective reveal mode.
+	RevealMode sesamConf.RevealMode `json:"reveal"`
 }
 
 // VerifyOptions selects which verification checks Verify should run.
@@ -814,6 +821,9 @@ type StatusForFile struct {
 
 	// AccessUsers are the users having access to this file.
 	AccessUsers []string `json:"access_users,omitempty"`
+
+	// RevealMode is the secret's effective reveal mode. Empty for unmanaged files.
+	RevealMode sesamConf.RevealMode `json:"reveal,omitempty"`
 }
 
 // Status describes how the revealed state compares to the sealed state

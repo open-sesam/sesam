@@ -10,6 +10,7 @@ import (
 
 	"github.com/urfave/cli/v3"
 	"opensesam.org/sesam/repo"
+	sesamConf "opensesam.org/sesam/repo/config"
 )
 
 // HandleRun verifies selected secrets, closes the repository, and runs the
@@ -58,6 +59,7 @@ func HandleRun(ctx context.Context, cmd *cli.Command) (err error) {
 			AskpassProgram:  cmd.String("askpass"),
 			AskpassRequired: askpassRequired(),
 			LockTimeout:     cmd.Duration("lock-timeout"),
+			RevealOverride:  sesamConf.RevealMode(cmd.String("reveal-override")),
 			VerifyMode:      verifyMode,
 		},
 	)

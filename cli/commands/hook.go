@@ -11,6 +11,7 @@ import (
 
 	"github.com/urfave/cli/v3"
 	"opensesam.org/sesam/repo"
+	sesamConf "opensesam.org/sesam/repo/config"
 )
 
 // silentWithRepo opens the repo like WithRepo but silently no-ops when the
@@ -48,6 +49,7 @@ func silentWithRepo(verifyMode repo.VerifyMode, action RepoAction) cli.ActionFun
 		r, err := repo.Load(ctx, sesamDir, cmd.StringSlice("identity"), repo.RepoOpts{
 			Interactive:     true,
 			LockTimeout:     cmd.Duration("lock-timeout"),
+			RevealOverride:  sesamConf.RevealMode(cmd.String("reveal-override")),
 			AskpassProgram:  cmd.String("askpass"),
 			AskpassRequired: askpassRequired(),
 			VerifyMode:      verifyMode,

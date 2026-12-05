@@ -19,6 +19,15 @@
         "string"
       ],
       "pattern": "^0[oO]?[0-7]{1,4}$"
+    },
+    "reveal": {
+      "description": "always: revealed by every reveal and hook. explicit: only by `sesam open <path>` or `--all`, then kept fresh. never: not revealed at all; use show, run or edit",
+      "type": "string",
+      "enum": [
+        "always",
+        "explicit",
+        "never"
+      ]
     }
   },
   "type": "object",
@@ -45,6 +54,11 @@
           "x-order": 0,
           "$ref": "#/$defs/mode",
           "description": "File mode secrets are revealed with. Defaults to 0600."
+        },
+        "reveal": {
+          "x-order": 1,
+          "$ref": "#/$defs/reveal",
+          "description": "When secrets are revealed to disk. Defaults to always."
         }
       }
     },
@@ -133,13 +147,18 @@
             "$ref": "#/$defs/mode",
             "description": "File mode this secret is revealed with. Takes priority over defaults.mode."
           },
-          "rotate": {
+          "reveal": {
             "x-order": 5,
+            "$ref": "#/$defs/reveal",
+            "description": "When this secret is revealed to disk. Takes priority over defaults.reveal."
+          },
+          "rotate": {
+            "x-order": 6,
             "type": "array",
             "description": "Rotation steps replacing this secret with a fresh one. Not implemented yet, see the Rotation page."
           },
           "swap": {
-            "x-order": 6,
+            "x-order": 7,
             "type": "array",
             "description": "Commands propagating a rotated secret to where it is used. Not implemented yet, see the Rotation page.",
             "items": {

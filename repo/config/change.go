@@ -35,6 +35,24 @@ func (c *Config) SecretChangeMode(path string, mode core.SecretMode) error {
 	})
 }
 
+// SecretChangeRevealMode sets the reveal mode of the secret at path, dropping
+// the key when it equals the default.
+func (c *Config) SecretChangeRevealMode(path string, mode RevealMode) error {
+	def, err := c.DefaultRevealMode()
+	if err != nil {
+		return err
+	}
+
+	if mode == def {
+		mode = ""
+	}
+
+	rel := filepath.Clean(path)
+	return c.editSecretNode(rel, func(node *ast.MappingNode) error {
+		return setSecretRevealMode(node, mode)
+	})
+}
+
 // ErrNoSuchSecret is returned when the config has no entry for a secret.
 var ErrNoSuchSecret = errors.New("no secret found")
 
@@ -109,23 +127,37 @@ func setSecretMode(node *ast.MappingNode, mode Mode) error {
 		return nil
 	}
 
-	if mv := findMappingValue(node, "mode"); mv != nil {
-		value, err := marshalBody(mode)
+	return setScalarValue(node, "mode", mode)
+}
+
+func setSecretRevealMode(node *ast.MappingNode, mode RevealMode) error {
+	if mode == "" {
+		removeMappingValue(node, "reveal")
+		return nil
+	}
+
+	return setScalarValue(node, "reveal", mode)
+}
+
+// setScalarValue sets key to value, in place when the key exists.
+func setScalarValue(node *ast.MappingNode, key string, value any) error {
+	if mv := findMappingValue(node, key); mv != nil {
+		body, err := marshalBody(value)
 		if err != nil {
-			return fmt.Errorf("failed to build mode: %w", err)
+			return fmt.Errorf("failed to build %s: %w", key, err)
 		}
 
 		// Keep a line comment ("mode: 0640 # docker") with the new value.
-		if err := value.SetComment(mv.Value.GetComment()); err != nil {
-			return fmt.Errorf("failed to keep mode comment: %w", err)
+		if err := body.SetComment(mv.Value.GetComment()); err != nil {
+			return fmt.Errorf("failed to keep %s comment: %w", key, err)
 		}
 
-		return mv.Replace(value)
+		return mv.Replace(body)
 	}
 
-	m, err := marshalMapping(map[string]Mode{"mode": mode})
+	m, err := marshalMapping(map[string]any{key: value})
 	if err != nil {
-		return fmt.Errorf("failed to build mode: %w", err)
+		return fmt.Errorf("failed to build %s: %w", key, err)
 	}
 
 	node.Merge(m)
