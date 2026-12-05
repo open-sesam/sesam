@@ -7,7 +7,10 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"maps"
 	"os"
+	"slices"
+	"strings"
 )
 
 type UserManager struct {
@@ -22,6 +25,19 @@ type UserManager struct {
 	// means the live ".sesam"; a stage sets it to its fork dir so signing-key
 	// writes/removes land in the fork.
 	base string
+
+	// batch is set between BeginKeyBatch and EndKeyBatch.
+	batch *keyBatch
+}
+
+// keyBatch collects the key work a batch of user operations defers to its end:
+// in between, the recipients may mix post-quantum and classic keys, which age
+// cannot encrypt to. Only the end state has to be uniform.
+type keyBatch struct {
+	wasPQ  bool            // all recipients were post-quantum before the batch
+	rotate bool            // a recipient left: the audit log needs a new key
+	write  bool            // a recipient joined: the audit key needs re-encrypting
+	regen  map[string]bool // users whose signing key must follow their recipients
 }
 
 // SetBase points the manager's signkey paths at base (a stage's fork dir).
@@ -50,6 +66,95 @@ func BuildUserManager(
 		signUser: vu,
 		secMgr:   secMgr,
 	}, nil
+}
+
+// BeginKeyBatch defers audit-key writes and signing-key regeneration of the
+// following user operations to EndKeyBatch.
+func (um *UserManager) BeginKeyBatch() {
+	um.batch = &keyBatch{
+		wasPQ: AllRecipients(um.state.keyring).AllPostQuantum(),
+		regen: make(map[string]bool),
+	}
+}
+
+// EndKeyBatch checks that the recipients are uniform again and carries out the
+// key work the batch deferred.
+func (um *UserManager) EndKeyBatch() error {
+	batch := um.batch
+	um.batch = nil
+	if batch == nil {
+		return nil
+	}
+
+	allRecps := AllRecipients(um.state.keyring)
+	if err := checkRecipientKind(allRecps, nil); err != nil {
+		return fmt.Errorf("%w (classic keys: %s)", err, strings.Join(um.state.ClassicRecipientUsers(), ", "))
+	}
+
+	switch {
+	case batch.rotate:
+		if err := um.log.RotateKey(um.signer, allRecps); err != nil {
+			return err
+		}
+	case batch.write:
+		if err := um.log.WriteAuditKey(allRecps); err != nil {
+			return err
+		}
+	}
+
+	users := slices.Sorted(maps.Keys(batch.regen))
+	for _, user := range users {
+		if _, exists := um.state.UserExists(user); !exists {
+			continue
+		}
+		if err := um.UserRegenerateSignKey(user); err != nil {
+			return err
+		}
+	}
+
+	if !batch.wasPQ && allRecps.AllPostQuantum() {
+		slog.Warn("switched to post-quantum keys: older versions of the secrets in git history stay encrypted to the classic keys, so rotate the secret values")
+	}
+
+	return nil
+}
+
+// checkRecipientKind refuses added recipients whose kind (post-quantum or
+// classic) differs from the existing ones, as age cannot encrypt a file to
+// both. With no added recipients it checks existing on its own.
+func checkRecipientKind(existing, added Recipients) error {
+	all := slices.Concat(existing, added)
+	if len(all) == 0 || all.AllPostQuantum() || !slices.ContainsFunc(all, (*Recipient).IsPostQuantum) {
+		return nil
+	}
+
+	if len(added) == 0 {
+		return errors.New("the repository would mix post-quantum and classic keys, which age cannot encrypt to; give every user keys of one kind")
+	}
+
+	if existing.AllPostQuantum() {
+		return fmt.Errorf(
+			"%s is not post-quantum, but every key in this repository is - age cannot encrypt to both kinds; generate one with `age-keygen -pq`",
+			strings.Join(classicRecipients(added), ", "),
+		)
+	}
+
+	return fmt.Errorf(
+		"this repository still uses classic keys, and age cannot encrypt to post-quantum and classic keys at once; " +
+			"switch all users together by declaring post-quantum keys for everyone in sesam.yml and running `sesam config apply`",
+	)
+}
+
+// classicRecipients abbreviates the classic recipients of rs for error messages.
+func classicRecipients(rs Recipients) []string {
+	var out []string
+	for _, r := range rs {
+		if !r.IsPostQuantum() {
+			out = append(out, r.Abbrev())
+		}
+	}
+
+	return out
 }
 
 func (um *UserManager) UserTell(
@@ -86,8 +191,7 @@ func (um *UserManager) UserTell(
 
 	// audit key needs to be accessible by all recipients, including the new user.
 	// FeedEntry hasn't run yet so the new user isn't in the keyring; add explicitly.
-	allRecps := append(AllRecipients(um.state.keyring), recps...)
-	if err := um.log.WriteAuditKey(allRecps); err != nil {
+	if err := um.writeAuditKeyWith(recps); err != nil {
 		return err
 	}
 
@@ -148,12 +252,44 @@ func (um *UserManager) UserKill(user string) error {
 	}
 
 	// audit log needs to be re-encrypted with a fresh key to keep out the deleted user.
-	allRecps := AllRecipients(um.state.keyring)
-	if err := um.log.RotateKey(um.signer, allRecps); err != nil {
+	return um.rotateAuditKey()
+}
+
+// writeAuditKeyWith re-encrypts the audit key to all recipients plus added
+// ones (not yet in the keyring), or defers it to EndKeyBatch.
+func (um *UserManager) writeAuditKeyWith(added Recipients) error {
+	if um.batch != nil {
+		um.batch.write = true
+		return nil
+	}
+
+	existing := AllRecipients(um.state.keyring)
+	if err := checkRecipientKind(existing, added); err != nil {
 		return err
 	}
 
-	return nil
+	return um.log.WriteAuditKey(slices.Concat(existing, added))
+}
+
+// rotateAuditKey gives the audit log a fresh key for the current recipients,
+// or defers it to EndKeyBatch.
+func (um *UserManager) rotateAuditKey() error {
+	if um.batch != nil {
+		um.batch.rotate = true
+		return nil
+	}
+
+	return um.log.RotateKey(um.signer, AllRecipients(um.state.keyring))
+}
+
+// regenSignKey follows a change of user's recipients, or defers it to EndKeyBatch.
+func (um *UserManager) regenSignKey(user string) error {
+	if um.batch != nil {
+		um.batch.regen[user] = true
+		return nil
+	}
+
+	return um.UserRegenerateSignKey(user)
 }
 
 func (um *UserManager) UserRename(oldName, newName string) error {
@@ -225,6 +361,12 @@ func (um *UserManager) UserAddRecipient(ctx context.Context, user string, pubKey
 		return err
 	}
 
+	if um.batch == nil {
+		if err := checkRecipientKind(AllRecipients(um.state.keyring), recps); err != nil {
+			return err
+		}
+	}
+
 	if err := um.state.FeedEntry(
 		um.signer,
 		newAuditEntry(um.signer.UserName(), &DetailUserAddRecipients{
@@ -236,8 +378,7 @@ func (um *UserManager) UserAddRecipient(ctx context.Context, user string, pubKey
 	}
 
 	// make sure new recipients can also decrypt the log.
-	allRecps := AllRecipients(um.state.keyring)
-	if err := um.log.WriteAuditKey(allRecps); err != nil {
+	if err := um.writeAuditKeyWith(nil); err != nil {
 		return err
 	}
 
@@ -246,7 +387,7 @@ func (um *UserManager) UserAddRecipient(ctx context.Context, user string, pubKey
 		return fmt.Errorf("found no recipients for user: %s", user)
 	}
 
-	return um.UserRegenerateSignKey(user)
+	return um.regenSignKey(user)
 }
 
 func (um *UserManager) UserRmRecipient(ctx context.Context, user string, pubKeySpecs []string) error {
@@ -274,15 +415,14 @@ func (um *UserManager) UserRmRecipient(ctx context.Context, user string, pubKeyS
 		return err
 	}
 
-	allRecps := AllRecipients(um.state.keyring)
-	if err := um.log.RotateKey(um.signer, allRecps); err != nil {
+	if err := um.rotateAuditKey(); err != nil {
 		return err
 	}
 
 	// recipient changed, so the recipients for the private sign key changed.
 	// as admin user we might not have access to it, so we have to give the user
 	// a new signing key. It's cheap, so not a problem really.
-	return um.UserRegenerateSignKey(user)
+	return um.regenSignKey(user)
 }
 
 func (um *UserManager) UserRegenerateSignKey(user string) error {

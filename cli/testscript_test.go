@@ -72,36 +72,48 @@ func TestWorkflows(t *testing.T) {
 		}
 		e.Setenv("TMPDIR", tmpDir)
 
-		writeIdentity := func(name string) (*age.X25519Identity, string, error) {
-			id, err := age.GenerateX25519Identity()
-			if err != nil {
-				return nil, "", fmt.Errorf("generate age identity: %w", err)
+		writeIdentity := func(name string, pq bool) (string, error) {
+			var id, pub string
+			if pq {
+				hid, err := age.GenerateHybridIdentity()
+				if err != nil {
+					return "", fmt.Errorf("generate age identity: %w", err)
+				}
+				id, pub = hid.String(), hid.Recipient().String()
+			} else {
+				xid, err := age.GenerateX25519Identity()
+				if err != nil {
+					return "", fmt.Errorf("generate age identity: %w", err)
+				}
+				id, pub = xid.String(), xid.Recipient().String()
 			}
 
 			keyPath := filepath.Join(idDir, name+".age")
-			f, err := os.Create(keyPath)
-			if err != nil {
-				return nil, "", err
-			}
-			fmt.Fprintf(f, "%s\n", id)
-			if err := f.Close(); err != nil {
-				return nil, "", err
+			if err := os.WriteFile(keyPath, []byte(id+"\n"), 0o600); err != nil {
+				return "", err
 			}
 			e.Setenv(name+"_KEY", keyPath)
-			e.Setenv(name+"_PUBKEY", id.Recipient().String())
-			return id, keyPath, nil
+			e.Setenv(name+"_PUBKEY", pub)
+			return keyPath, nil
 		}
 
-		_, adminKeyPath, err := writeIdentity("ADMIN")
+		adminKeyPath, err := writeIdentity("ADMIN", false)
 		if err != nil {
 			return err
 		}
-		if _, _, err := writeIdentity("BOB"); err != nil {
+		if _, err := writeIdentity("BOB", false); err != nil {
 			return err
 		}
 		// A second non-admin identity, used as an extra recipient/device
 		// key in the add/remove-recipient and regen workflows.
-		if _, _, err := writeIdentity("CAROL"); err != nil {
+		if _, err := writeIdentity("CAROL", false); err != nil {
+			return err
+		}
+		// Post-quantum identities for the classic -> post-quantum switch.
+		if _, err := writeIdentity("ADMIN_PQ", true); err != nil {
+			return err
+		}
+		if _, err := writeIdentity("BOB_PQ", true); err != nil {
 			return err
 		}
 

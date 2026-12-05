@@ -151,6 +151,16 @@ func (r *Recipient) IsPostQuantum() bool {
 	return ok
 }
 
+// Abbrev shortens long keys (post-quantum ones are ~1.9 KB) for messages.
+func (r *Recipient) Abbrev() string {
+	s := r.String()
+	if len(s) <= 40 {
+		return s
+	}
+
+	return s[:24] + "…" + s[len(s)-8:]
+}
+
 // Spec is how a recipient would be written in a config: the spec it was
 // resolved from (a forge id, a URL, a file path), or the key material itself
 // when it was given verbatim or its source is unset (a zero-value Source

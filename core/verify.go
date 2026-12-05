@@ -289,6 +289,20 @@ func (s *VerifiedState) ClassicSignKeyUsers() []string {
 	return users
 }
 
+// ClassicRecipientUsers lists the users holding at least one classic
+// (not post-quantum) recipient.
+func (s *VerifiedState) ClassicRecipientUsers() []string {
+	var users []string
+	for _, u := range s.Users {
+		if slices.ContainsFunc(s.keyring.Recipients([]string{u.Name}), func(r *Recipient) bool { return !r.IsPostQuantum() }) {
+			users = append(users, u.Name)
+		}
+	}
+
+	slices.Sort(users)
+	return users
+}
+
 // UserHasAccess checks if `user` is in one of `grous` and has therefore access.
 func (s *VerifiedState) UserHasAccess(user string, groups []string) bool {
 	idx, ok := s.userIdx[user]

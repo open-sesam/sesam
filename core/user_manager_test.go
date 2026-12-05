@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"filippo.io/age"
 	"github.com/stretchr/testify/require"
 )
 
@@ -702,4 +703,90 @@ func TestUserRegenerateSignKeyUnknownUser(t *testing.T) {
 	err := um.UserRegenerateSignKey("ghost")
 	require.Error(t, err)
 	require.Contains(t, err.Error(), "does not exist")
+}
+
+func TestCheckRecipientKind(t *testing.T) {
+	classic := newTestUser(t, "classic").Recipient
+	pqID, err := age.GenerateHybridIdentity()
+	require.NoError(t, err)
+	pq, err := ParseRecipient(pqID.Recipient().String(), nil)
+	require.NoError(t, err)
+
+	tests := []struct {
+		name     string
+		existing Recipients
+		added    Recipients
+		wantErr  string
+	}{
+		{"empty repo, pq", nil, Recipients{pq}, ""},
+		{"empty repo, classic", nil, Recipients{classic}, ""},
+		{"classic repo, classic", Recipients{classic}, Recipients{classic}, ""},
+		{"pq repo, pq", Recipients{pq}, Recipients{pq}, ""},
+		{"pq repo, classic", Recipients{pq}, Recipients{classic}, "age-keygen -pq"},
+		{"classic repo, pq", Recipients{classic}, Recipients{pq}, "sesam config apply"},
+		{"mixed end state", Recipients{pq, classic}, nil, "would mix"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			err := checkRecipientKind(tt.existing, tt.added)
+			if tt.wantErr == "" {
+				require.NoError(t, err)
+				return
+			}
+			require.ErrorContains(t, err, tt.wantErr)
+		})
+	}
+}
+
+func TestUserTellRefusesPostQuantumInClassicRepo(t *testing.T) {
+	um, _ := buildTestUserManager(t)
+	pqID, err := age.GenerateHybridIdentity()
+	require.NoError(t, err)
+
+	err = um.UserTell(context.Background(), "bob", []string{pqID.Recipient().String()}, []string{"dev"})
+	require.ErrorContains(t, err, "still uses classic keys")
+	_, exists := um.state.UserExists("bob")
+	require.False(t, exists)
+
+	err = um.UserAddRecipient(context.Background(), "admin", []string{pqID.Recipient().String()})
+	require.ErrorContains(t, err, "still uses classic keys")
+}
+
+// A key batch may pass through mixed states as long as it ends uniform: that
+// is how a whole repository moves to post-quantum keys in one apply.
+func TestKeyBatchSwitchesToPostQuantum(t *testing.T) {
+	um, admin := buildTestUserManager(t)
+	pqID, err := age.GenerateHybridIdentity()
+	require.NoError(t, err)
+
+	um.BeginKeyBatch()
+	require.NoError(t, um.UserAddRecipient(context.Background(), "admin", []string{pqID.Recipient().String()}))
+	require.NoError(t, um.UserRmRecipient(context.Background(), "admin", []string{admin.Recipient.String()}))
+	require.NoError(t, um.EndKeyBatch())
+
+	require.True(t, um.state.keyring.Recipients([]string{"admin"}).AllPostQuantum())
+	require.Empty(t, um.state.ClassicRecipientUsers())
+	signKey, _ := um.state.keyring.SignPubKey("admin")
+	require.Equal(t, MhMLDSA65Ed25519Pub, signKey.Code, "regen was deferred to the end of the batch")
+
+	// Only the post-quantum identity can open the audit log now.
+	pqIdentity := &Identity{Identity: pqID, pub: newStringPubKey(pqID.Recipient().String())}
+	al, err := LoadAuditLog(um.root, Identities{pqIdentity})
+	require.NoError(t, err)
+	_, err = VerifyChain(al, EmptyKeyring(), nil)
+	require.NoError(t, err)
+
+	_, err = LoadAuditLog(um.root, Identities{admin.Identity})
+	require.Error(t, err)
+}
+
+func TestKeyBatchRefusesMixedEndState(t *testing.T) {
+	um, _ := buildTestUserManager(t)
+	pqID, err := age.GenerateHybridIdentity()
+	require.NoError(t, err)
+
+	um.BeginKeyBatch()
+	require.NoError(t, um.UserAddRecipient(context.Background(), "admin", []string{pqID.Recipient().String()}))
+	require.ErrorContains(t, um.EndKeyBatch(), "would mix post-quantum and classic keys, which age cannot encrypt to; give every user keys of one kind (classic keys: admin)")
 }
