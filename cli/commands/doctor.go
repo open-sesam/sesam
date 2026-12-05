@@ -122,6 +122,7 @@ func buildCategories(ctx context.Context, env doctorEnv) []doctorCategory {
 		{"Environment", []DoctorCheck{askpassCheck(), editorCheck(), clipboardCheck(ctx, env), completionCheck()}},
 		{"Git", []DoctorCheck{gitRepoCheck(ctx, env), gitCheck(ctx, env)}},
 		{"Repository", []DoctorCheck{sesamDirCheck(ctx, env)}},
+		{"Post-quantum", postQuantumChecks(ctx, env)},
 	}
 }
 
@@ -394,6 +395,18 @@ func identityPluginCheck(paths []string) DoctorCheck {
 	}}
 }
 
+// loadDoctorRepo loads the repository the way a regular command would.
+func loadDoctorRepo(ctx context.Context, env doctorEnv) (*repo.Repo, error) {
+	return repo.Load(ctx, env.sesamDir, env.identityPaths, repo.RepoOpts{
+		Interactive:     true,
+		LockTimeout:     env.lockTimeout,
+		VerifyMode:      repo.VerifyModeDefault,
+		InMerge:         mergeState(ctx, env.sesamDir).InProgress(),
+		AskpassProgram:  env.askpass,
+		AskpassRequired: env.askpassReq,
+	})
+}
+
 func identityUserCheck(ctx context.Context, env doctorEnv, facts *doctorRepoFacts) DoctorCheck {
 	return &genericCheck{name: "identity-resolves-to-user", subChecks: []DoctorCheck{recipientPluginsCheck(facts)}, run: func() DoctorDiagnosis {
 		initialized, err := repo.IsInitialized(ctx, env.sesamDir)
@@ -404,14 +417,7 @@ func identityUserCheck(ctx context.Context, env doctorEnv, facts *doctorRepoFact
 			return docInfo("no sesam repo here yet - cannot map identity to a user")
 		}
 
-		r, err := repo.Load(ctx, env.sesamDir, env.identityPaths, repo.RepoOpts{
-			Interactive:     true,
-			LockTimeout:     env.lockTimeout,
-			VerifyMode:      repo.VerifyModeDefault,
-			InMerge:         mergeState(ctx, env.sesamDir).InProgress(),
-			AskpassProgram:  env.askpass,
-			AskpassRequired: env.askpassReq,
-		})
+		r, err := loadDoctorRepo(ctx, env)
 		if err != nil {
 			return docIssue(
 				fmt.Sprintf("identity does not map to a user (%v)", err),
@@ -478,6 +484,68 @@ func pluginUsers(users []repo.UserInfo) map[string][]string {
 		slices.Sort(out[bin])
 	}
 	return out
+}
+
+// pqStatus lists who still holds classic keys.
+type pqStatus struct {
+	classicRecipients []string
+	classicSignKeys   []string
+}
+
+// postQuantumChecks report whether the repository is pq-ready or at
+// quantum-risk. Both share one repository load.
+func postQuantumChecks(ctx context.Context, env doctorEnv) []DoctorCheck {
+	status := sync.OnceValues(func() (pqStatus, error) {
+		initialized, err := repo.IsInitialized(ctx, env.sesamDir)
+		if err != nil || !initialized {
+			return pqStatus{}, errors.New("no sesam repo here yet")
+		}
+
+		r, err := loadDoctorRepo(ctx, env)
+		if err != nil {
+			return pqStatus{}, err
+		}
+		defer func() { _ = r.Close() }()
+
+		state, err := r.VerifiedState()
+		if err != nil {
+			return pqStatus{}, err
+		}
+
+		return pqStatus{
+			classicRecipients: state.ClassicRecipientUsers(),
+			classicSignKeys:   state.ClassicSignKeyUsers(),
+		}, nil
+	})
+
+	return []DoctorCheck{
+		&genericCheck{name: "post-quantum-recipients", run: func() DoctorDiagnosis {
+			st, err := status()
+			if err != nil {
+				return docInfo(fmt.Sprintf("cannot check (%v)", err))
+			}
+			if len(st.classicRecipients) > 0 {
+				return docWarn(
+					"quantum-risk: classic keys held by "+strings.Join(st.classicRecipients, ", "),
+					"have everyone generate a key with `age-keygen -pq`, declare them in sesam.yml and run `sesam config apply`",
+				)
+			}
+			return docHealthy("pq-ready: every recipient is post-quantum")
+		}},
+		&genericCheck{name: "post-quantum-signing-keys", run: func() DoctorDiagnosis {
+			st, err := status()
+			if err != nil {
+				return docInfo(fmt.Sprintf("cannot check (%v)", err))
+			}
+			if len(st.classicSignKeys) > 0 {
+				return docWarn(
+					"Ed25519-only signing keys: "+strings.Join(st.classicSignKeys, ", "),
+					"run `sesam user regen-sign-key --all`",
+				)
+			}
+			return docHealthy("every signing key is hybrid (ML-DSA-65 + Ed25519)")
+		}},
+	}
 }
 
 func askpassCheck() DoctorCheck {

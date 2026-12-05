@@ -35,6 +35,8 @@ env SESAM_ID=$ADMIN_PQ_KEY
 exec sesam verify --all
 exec sesam config diff
 ! stdout .
+exec sesam doctor
+stdout 'pq-ready'
 
 # The classic keys were revoked with it.
 env SESAM_ID=$ADMIN_KEY
