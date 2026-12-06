@@ -374,11 +374,13 @@ Remove a recipient from an existing user (may not be the last one)
 
 Regenerate the signing key of a specific user
 
-**--all**: Regenerate the signing keys of all users that do not have a post-quantum one yet
+**--all**: Regenerate the signing keys of all users
 
 **--help, -h**: show help
 
 **--no-seal**: Do not run 'sesam seal' afterwards - useful when batching
+
+**--non-pq**: Regenerate the signing keys of all users that do not have a post-quantum one yet
 
 **--seal-all, --all**: Seal every secret from its plaintext as it is, stale and diverged ones included
 

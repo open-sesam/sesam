@@ -246,7 +246,7 @@ func printReport(opts repo.VerifyOptions, report *repo.VerifyReport) {
 		} else {
 			slog.Warn(fmt.Sprintf("Post-quantum: %s", orange("non-pq keys left")))
 			if len(signKeys) > 0 {
-				slog.Warn(fmt.Sprintf("  - signing keys: %s (sesam user regen-sign-key --all)", orange(strings.Join(signKeys, ", "))))
+				slog.Warn(fmt.Sprintf("  - signing keys: %s (sesam user regen-sign-key --non-pq)", orange(strings.Join(signKeys, ", "))))
 			}
 			if len(recps) > 0 {
 				slog.Warn(fmt.Sprintf("  - recipients: %s (declare age1pq1 keys in sesam.yml, then sesam config apply)", orange(strings.Join(recps, ", "))))

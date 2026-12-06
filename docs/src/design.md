@@ -245,7 +245,7 @@ New signing keys are a hybrid of ML-DSA-65 and Ed25519, following the
 construction of `draft-ietf-lamps-pq-composite-sigs`: both halves sign the same
 labelled message and both must verify, so the log stays unforgeable as long as
 either algorithm holds. Keys created before are Ed25519 only and keep working;
-`sesam user regen-sign-key --all` replaces them. The key code (multicode)
+`sesam user regen-sign-key --non-pq` replaces them. The key code (multicode)
 names the algorithm, and the audit log pins each user's key, so a signature of
 another algorithm than the registered key is rejected.
 Once no Ed25519-only key is left, the audit log refuses them for good, so the

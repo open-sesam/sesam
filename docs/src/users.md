@@ -243,6 +243,9 @@ sesam user remove-recipient alice --all-except --recipient "..."
 sesam user regen-sign-key alice
 
 # Give everyone still on an Ed25519 signing key a post-quantum (hybrid) one
+sesam user regen-sign-key --non-pq
+
+# Regenerate the signing keys of all users
 sesam user regen-sign-key --all
 ```
 

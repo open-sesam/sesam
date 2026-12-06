@@ -460,11 +460,13 @@ Remove a recipient from an existing user (may not be the last one)
 
 Regenerate the signing key of a specific user
 
-**--all**: Regenerate the signing keys of all users that do not have a post-quantum one yet
+**--all**: Regenerate the signing keys of all users
 
 **--help, -h**: show help
 
 **--no-seal**: Do not run 'sesam seal' afterwards - useful when batching
+
+**--non-pq**: Regenerate the signing keys of all users that do not have a post-quantum one yet
 
 **--seal-all, --all**: Seal every secret from its plaintext as it is, stale and diverged ones included
 
@@ -1137,14 +1139,20 @@ Post-quantum age keys (`age1pq1…`) are not affected:
 age-keygen -pq -o ~/.config/sesam/identity.age
 ```
 
-A repository can switch user by user: add a post-quantum key for a user (with
+A repository can switch user by user. Add a post-quantum key for a user (with
 `sesam user add-recipient`, or in `sesam.yml` and `sesam config apply`) and
-remove the old one. Until the last non-pq key is gone, every secret is still
-only as safe as that key, so the repository does not count as post-quantum
-yet; `sesam verify` and `sesam doctor` list who is left. Once every key is
-post-quantum, non-pq keys are refused. Older versions of the secrets in git
-history stay encrypted to the non-pq keys, so rotate the secret values
-afterwards.
+remove the old one. Note that we allow this for migration purposes, while the
+`age` CLI does not allow it.
+
+> **Warning**
+>
+> Until the last non-pq key is gone, every secret is still only as safe as that
+> key, so the repository does not count as post-quantum yet.
+>
+> `sesam verify` and `sesam doctor` list who is left. Once every key is
+> post-quantum, non-pq keys are refused. Older versions of the secrets in git
+> history stay encrypted to the non-pq keys, so rotate the secret values
+> afterwards.
 
 ### Forge ids and post-quantum keys
 
@@ -1331,6 +1339,9 @@ sesam user remove-recipient --user alice --all-except --recipient "..."
 sesam user regen-sign-key --user alice
 
 # Give everyone still on an Ed25519 signing key a post-quantum (hybrid) one
+sesam user regen-sign-key --non-pq
+
+# Regenerate the signing keys of all users
 sesam user regen-sign-key --all
 ```
 

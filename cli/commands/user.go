@@ -163,21 +163,34 @@ func HandleUserRemoveRecipient(ctx context.Context, cmd *cli.Command, r *repo.Re
 func HandleUserRegenerateSignKey(ctx context.Context, cmd *cli.Command, r *repo.Repo) error {
 	user := cmd.StringArg("user")
 	all := cmd.Bool("all")
+	nonPQ := cmd.Bool("non-pq")
 	noSeal := cmd.Bool("no-seal")
 
-	if (user == "") == !all {
-		return fmt.Errorf("need exactly one of <user> or --all")
+	set := 0
+	for _, ok := range []bool{user != "", all, nonPQ} {
+		if ok {
+			set++
+		}
+	}
+	if set != 1 {
+		return fmt.Errorf("need exactly one of <user>, --all or --non-pq")
 	}
 
 	return r.Update(func(s *repo.Stage) error {
 		users := []string{user}
-		if all {
+		if all || nonPQ {
 			state, err := s.VerifiedState()
 			if err != nil {
 				return err
 			}
 
 			users = state.ClassicSignKeyUsers()
+			if all {
+				users = nil
+				for _, u := range state.Users {
+					users = append(users, u.Name)
+				}
+			}
 			if len(users) == 0 {
 				slog.Info("all signing keys are post-quantum already")
 				return nil

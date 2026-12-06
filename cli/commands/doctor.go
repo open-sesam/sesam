@@ -540,7 +540,7 @@ func postQuantumChecks(ctx context.Context, env doctorEnv) []DoctorCheck {
 			if len(st.classicSignKeys) > 0 {
 				return docWarn(
 					"Ed25519-only signing keys: "+strings.Join(st.classicSignKeys, ", "),
-					"run `sesam user regen-sign-key --all`",
+					"run `sesam user regen-sign-key --non-pq`",
 				)
 			}
 			return docHealthy("every signing key is hybrid (ML-DSA-65 + Ed25519)")
