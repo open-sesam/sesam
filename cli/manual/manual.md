@@ -65,6 +65,7 @@ built another tool.
 
 - Every write is recorded, signed and verified by an audit log.
 - Support for SSH keys, age keys and age plugin identities.
+- Post-quantum keys are fully supported.
 - Different access levels through user groups.
 - Encrypted at rest; only secret paths and group membership are visible in the repo.
 - Safe to use (hard to accidentally push unencrypted secrets)
