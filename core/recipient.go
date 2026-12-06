@@ -147,12 +147,16 @@ func (rs Recipients) UserPubKeys() []UserPubKey {
 	return upks
 }
 
-// IsPostQuantum reports whether r is a hybrid ML-KEM recipient (age1pq1…).
-// shortcut: plugin recipients count as classic; asking a plugin for its labels
-// means running it, revisit once PQ plugins exist.
+// IsPostQuantum reports whether r is a hybrid ML-KEM recipient: native
+// (age1pq1…) or tagged for hardware keys (age1tagpq1…).
+// shortcut: other plugin recipients count as classic; asking a plugin for its
+// labels means running it, revisit once PQ plugins exist.
 func (r *Recipient) IsPostQuantum() bool {
-	_, ok := r.Recipient.(*age.HybridRecipient)
-	return ok
+	if _, ok := r.Recipient.(*age.HybridRecipient); ok {
+		return true
+	}
+
+	return strings.HasPrefix(r.String(), "age1tagpq1")
 }
 
 // Abbrev shortens long keys (post-quantum ones are ~1.9 KB) for messages.

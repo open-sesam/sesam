@@ -741,6 +741,9 @@ func TestRecipientsAllPostQuantum(t *testing.T) {
 	require.NoError(t, err)
 	pq, err := ParseRecipient(pqID.Recipient().String(), nil)
 	require.NoError(t, err)
+	// Hardware-key hybrids; only the encoding matters here.
+	tagPQ, err := ParseRecipient(plugin.EncodeRecipient("tagpq", []byte("hybrid-p256-mlkem")), NewNonInteractivePluginUI())
+	require.NoError(t, err)
 
 	tests := []struct {
 		name  string
@@ -750,6 +753,7 @@ func TestRecipientsAllPostQuantum(t *testing.T) {
 		{"empty", nil, false},
 		{"classic", Recipients{classic}, false},
 		{"pq", Recipients{pq}, true},
+		{"tagged pq", Recipients{tagPQ}, true},
 		{"mixed", Recipients{pq, classic}, false},
 	}
 
