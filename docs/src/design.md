@@ -57,9 +57,11 @@ key concept. Luckily `age` exists, which not only supports `ssh` keys
 for hybrid encryption but also provides a clean encryption format and
 post-quantum keys.
 
-SSH keys are not post-quantum (yet?), and age refuses to encrypt a file to
-post-quantum and non-post-quantum recipients at once. A repository therefore can use only one
-kind of key. Since forges only host SSH keys (so far), a forge id like `github:<user>`
+SSH keys are not post-quantum (yet?). age refuses to encrypt a file to
+post-quantum and non-post-quantum recipients at once; sesam lifts that
+restriction so a repository can migrate user by user. Such a file is only as
+strong as its weakest recipient, so the repository counts as post-quantum only
+once every key is, and from then on non-pq keys are refused. Since forges only host SSH keys (so far), a forge id like `github:<user>`
 first looks for an `age.pub` in the user's profile repository and falls back
 to the SSH keys. This convention is a stopgap until forges can host
 post-quantum keys.
@@ -277,7 +279,7 @@ renaming files atomically easier.
 
 - Two kinds of keys: signing (ML-DSA-65 + Ed25519, or Ed25519 for older keys) + identity/recipient (ssh or age)
 - Hybrid encryption using `age` (X25519, or ML-KEM-768 + X25519 for post-quantum recipients) and an additional signature.
-- A repository uses either post-quantum or non-pq recipients, never both.
+- A repository may mix post-quantum and non-pq recipients while migrating; once all are post-quantum, non-pq ones are refused.
 - Audit log proving who added which user or secret at what time.
 - Audit log is encrypted to avoid spilling too much information.
 - Secrets are linked to the audit log by storing a *root hash*, built
@@ -297,7 +299,7 @@ renaming files atomically easier.
 | Audit log truncation / substitution                           | Yes          | Init-file pin + prefix check across git history (see below)   |
 | Repo-write collaborator pushing broken state (DoS)            | Partial      | `sesam verify` flags it, but the repo state needs to be reverted |
 | Compromise of forge public-key directory (e.g. github:user)   | Partial      | Resolved keys + alias pinned in audit log ([TOFU](https://en.wikipedia.org/wiki/Trust_on_first_use)); manual exchange is safer |
-| Quantum attacker decrypting harvested ciphertexts             | Partial      | Post-quantum recipients (`age1pq1…`); non-pq repositories and history from before a switch stay exposed, so rotate secrets after switching |
+| Quantum attacker decrypting harvested ciphertexts             | Partial      | Post-quantum recipients (`age1pq1…`); repositories with any non-pq recipient and history from before the switch stay exposed, so rotate secrets after switching |
 | Quantum attacker forging audit entries                        | Partial      | Hybrid signing keys; older Ed25519 keys until regenerated, and signing key files encrypted to non-pq recipients |
 | Force-push that rewrites history                              | Out of scope | User must disable force-push at the forge                     |
 | Local machine compromise / identity-key extraction            | Out of scope | User responsibility (e.g. encrypted fs)                                           |

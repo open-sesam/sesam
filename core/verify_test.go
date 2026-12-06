@@ -816,19 +816,24 @@ func TestVerifySecretCaseClash(t *testing.T) {
 	}
 }
 
-func TestFoldKeyMatchesEqualFold(t *testing.T) {
-	tests := []struct{ a, b string }{
-		{"db.key", "DB.KEY"},
-		{"key", "\u212Aey"},       // kelvin sign
-		{"secret", "\u017Fecret"}, // long s
-		{"straße", "STRASSE"},     // full folding only, not a match
-		{"ǅ", "ǆ"},
-		{"a", "b"},
+func TestFoldKey(t *testing.T) {
+	tests := []struct {
+		a, b string
+		same bool
+	}{
+		{"db.key", "DB.KEY", true},
+		{"key", "\u212Aey", true},       // kelvin sign
+		{"secret", "\u017Fecret", true}, // long s
+		{"σ", "ς", true},                // final sigma
+		{"straße", "STRASSE", true},     // full folding
+		{"ǅ", "ǆ", true},
+		{"İ", "i", false}, // Turkish dotted I is not plain i
+		{"a", "b", false},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.a+"/"+tt.b, func(t *testing.T) {
-			require.Equal(t, strings.EqualFold(tt.a, tt.b), foldKey(tt.a) == foldKey(tt.b))
+			require.Equal(t, tt.same, foldKey(tt.a) == foldKey(tt.b))
 		})
 	}
 }

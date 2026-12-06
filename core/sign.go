@@ -31,7 +31,7 @@ type Signer interface {
 }
 
 // SignPublicKey is a signing public key tagged with its multicodec code,
-// which names the algorithm.
+// which specifies the algorithm.
 type SignPublicKey struct {
 	Code uint64
 	Raw  []byte
@@ -77,8 +77,6 @@ const (
 	compositeLabel  = "COMPSIG-MLDSA65-Ed25519-SHA512"
 )
 
-// compositeMessage is the message both halves sign. The label binds each half
-// to the composite, so a half cannot be stripped off and reused on its own.
 func compositeMessage(msg []byte) []byte {
 	digest := sha512.Sum512(msg)
 	return slices.Concat([]byte(compositePrefix), []byte(compositeLabel), []byte{0}, digest[:])
@@ -102,9 +100,9 @@ func verifyHybridMLDSA(pub, m, sig []byte) bool {
 	return mldsa.Verify(pk, m, sig[:mldsa.MLDSA65SignatureSize], opts) == nil
 }
 
-// checkSignatureShape looks up key's algorithm and checks that sigCode and
+// checkSignature looks up key's algorithm and checks that sigCode and
 // all lengths fit it, so the verify functions never see malformed input.
-func checkSignatureShape(key SignPublicKey, sigCode uint64, sig []byte) (signAlgorithm, error) {
+func checkSignature(key SignPublicKey, sigCode uint64, sig []byte) (signAlgorithm, error) {
 	alg, ok := signAlgorithms[key.Code]
 	if !ok {
 		return alg, fmt.Errorf("unsupported signing key code 0x%x", key.Code)
@@ -121,7 +119,7 @@ func checkSignatureShape(key SignPublicKey, sigCode uint64, sig []byte) (signAlg
 
 // verifySignature checks sig over msg (domain already prepended) with key.
 func verifySignature(key SignPublicKey, sigCode uint64, msg, sig []byte) error {
-	alg, err := checkSignatureShape(key, sigCode, sig)
+	alg, err := checkSignature(key, sigCode, sig)
 	if err != nil {
 		return err
 	}

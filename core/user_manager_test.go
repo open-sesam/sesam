@@ -727,8 +727,9 @@ func TestCheckRecipientKind(t *testing.T) {
 		{"pq repo, classic", Recipients{pq}, Recipients{classic}, "age-keygen -pq"},
 		{"pq repo, classic from github", Recipients{pq}, Recipients{fromGitHub}, "publish it as age.pub in github.com/alice/alice"},
 		{"pq repo, classic from keyserver", Recipients{pq}, Recipients{fromKeyserver}, "register it at https://keyserver.geomys.org"},
-		{"classic repo, pq", Recipients{classic}, Recipients{pq}, "sesam config apply"},
-		{"mixed end state", Recipients{pq, classic}, nil, "would mix"},
+		{"classic repo, pq", Recipients{classic}, Recipients{pq}, ""},
+		{"mixed repo, classic", Recipients{pq, classic}, Recipients{classic}, ""},
+		{"pq repo, nothing added", Recipients{pq}, nil, ""},
 	}
 
 	for _, tt := range tests {
@@ -743,22 +744,23 @@ func TestCheckRecipientKind(t *testing.T) {
 	}
 }
 
-func TestUserTellRefusesPostQuantumInClassicRepo(t *testing.T) {
-	um, _ := buildTestUserManager(t)
+// While migrating, a repository mixes both kinds: everyone keeps access.
+func TestUserTellMixesKinds(t *testing.T) {
+	um, admin := buildTestUserManager(t)
 	pqID, err := age.GenerateHybridIdentity()
 	require.NoError(t, err)
 
-	err = um.UserTell(context.Background(), "bob", []string{pqID.Recipient().String()}, []string{"dev"})
-	require.ErrorContains(t, err, "still uses non-pq keys")
-	_, exists := um.state.UserExists("bob")
-	require.False(t, exists)
+	require.NoError(t, um.UserTell(context.Background(), "bob", []string{pqID.Recipient().String()}, []string{"dev"}))
+	require.Equal(t, []string{"admin"}, um.state.ClassicRecipientUsers())
 
-	err = um.UserAddRecipient(context.Background(), "admin", []string{pqID.Recipient().String()})
-	require.ErrorContains(t, err, "still uses non-pq keys")
+	pqIdentity := &Identity{Identity: pqID, pub: newStringPubKey(pqID.Recipient().String())}
+	for _, ids := range []Identities{{admin.Identity}, {pqIdentity}} {
+		_, err := LoadAuditLog(um.root, ids)
+		require.NoError(t, err)
+	}
 }
 
-// A key batch may pass through mixed states as long as it ends uniform: that
-// is how a whole repository moves to post-quantum keys in one apply.
+// A key batch can swap all keys at once; regeneration waits for its end.
 func TestKeyBatchSwitchesToPostQuantum(t *testing.T) {
 	um, admin := buildTestUserManager(t)
 	pqID, err := age.GenerateHybridIdentity()
@@ -785,12 +787,18 @@ func TestKeyBatchSwitchesToPostQuantum(t *testing.T) {
 	require.Error(t, err)
 }
 
-func TestKeyBatchRefusesMixedEndState(t *testing.T) {
-	um, _ := buildTestUserManager(t)
+// Once every key is post-quantum, a batch may not bring a non-pq one back.
+func TestKeyBatchRefusesFallbackToNonPQ(t *testing.T) {
+	um, admin := buildTestUserManager(t)
 	pqID, err := age.GenerateHybridIdentity()
 	require.NoError(t, err)
 
 	um.BeginKeyBatch()
 	require.NoError(t, um.UserAddRecipient(context.Background(), "admin", []string{pqID.Recipient().String()}))
-	require.ErrorContains(t, um.EndKeyBatch(), "would mix post-quantum and non-pq keys, which age cannot encrypt to; give every user keys of one kind (non-pq keys: admin)")
+	require.NoError(t, um.UserRmRecipient(context.Background(), "admin", []string{admin.Recipient.String()}))
+	require.NoError(t, um.EndKeyBatch())
+
+	um.BeginKeyBatch()
+	require.NoError(t, um.UserAddRecipient(context.Background(), "admin", []string{admin.Recipient.String()}))
+	require.ErrorContains(t, um.EndKeyBatch(), "refusing non-pq keys for admin")
 }

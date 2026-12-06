@@ -1,6 +1,5 @@
-# age cannot encrypt to post-quantum and classic keys at once, so a repository
-# uses one kind only. Single steps refuse the other kind; one `config apply`
-# moves every user over together.
+# A repository moves to post-quantum keys user by user: in between it mixes
+# both kinds. Once every key is post-quantum, non-pq keys are refused.
 
 exec git init
 exec git config user.email test@sesam.dev
@@ -11,23 +10,23 @@ exec sesam tell --user bob --recipient $BOB_PUBKEY --group dev
 exec git add -A
 exec git commit -m 'init sesam'
 
-# A single post-quantum key in a classic repository is refused.
-! exec sesam user add-recipient --user bob --recipient $BOB_PQ_PUBKEY
-stderr 'still uses non-pq keys'
-! exec sesam tell --user carol --recipient $BOB_PQ_PUBKEY --group dev
-stderr 'still uses non-pq keys'
-
-# Switching only some users is refused as a whole, naming who is left over.
+# Switching only some users works; everyone keeps access meanwhile.
 cp partial.yml sesam.yml
 envsubst sesam.yml
-! exec sesam config apply
-stderr 'non-pq keys: bob'
+exec sesam config apply
+stderr 'applied'
+! stderr 'rotate the secret values'
+
+env SESAM_ID=$ADMIN_PQ_KEY
 exec sesam verify
 stderr 'Post-quantum: non-pq keys left'
 ! stderr 'signing keys'
-stderr 'recipients: admin, bob'
+stderr 'recipients: bob'
+env SESAM_ID=$BOB_KEY
+exec sesam verify
 
-# Declaring post-quantum keys for everyone switches in one apply.
+# Switching the last user makes the repository post-quantum.
+env SESAM_ID=$ADMIN_PQ_KEY
 cp declared.yml sesam.yml
 envsubst sesam.yml
 exec sesam config apply
@@ -44,6 +43,8 @@ stdout 'pq-ready'
 
 # The classic keys were revoked with it.
 env SESAM_ID=$ADMIN_KEY
+! exec sesam verify
+env SESAM_ID=$BOB_KEY
 ! exec sesam verify
 
 # From now on classic keys are refused.

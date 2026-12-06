@@ -1397,13 +1397,14 @@ age-keygen -pq -o ~/.config/sesam/identity.age
 .EE
 
 .PP
-age cannot encrypt to both kinds at once, so a repository uses only one. In a
-post-quantum repository non-pq keys are refused, and vice versa. To switch an
-existing repository, declare a post-quantum key for \fBevery\fP user in
-\fBsesam.yml\fR and run \fBsesam config apply\fR: it swaps all keys in one go. Older
-versions of the secrets in git history stay encrypted to the non-pq keys, so
-rotate the secret values afterwards. \fBsesam doctor\fR shows who still holds
-non-pq keys.
+A repository can switch user by user: add a post-quantum key for a user (with
+\fBsesam user add-recipient\fR, or in \fBsesam.yml\fR and \fBsesam config apply\fR) and
+remove the old one. Until the last non-pq key is gone, every secret is still
+only as safe as that key, so the repository does not count as post-quantum
+yet; \fBsesam verify\fR and \fBsesam doctor\fR list who is left. Once every key is
+post-quantum, non-pq keys are refused. Older versions of the secrets in git
+history stay encrypted to the non-pq keys, so rotate the secret values
+afterwards.
 
 .SS Forge ids and post-quantum keys
 Forge ids like \fBgithub:alice\fR are limited for post-quantum repositories. forges

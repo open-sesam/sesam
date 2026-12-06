@@ -94,7 +94,13 @@ func (fkw *FileKeyWrapper) WrapWithLabels(fileKey []byte) (s []*age.Stanza, labe
 		return s, nil, err
 	}
 
-	return rwl.WrapWithLabels(fileKey)
+	// age refuses to mix post-quantum and non-pq recipients; sesam allows it
+	// while users migrate one by one. Such a file is only as strong as its
+	// weakest stanza. This is here for easier migration purposes, since we warn
+	// in `sesam verify` and other places anyways (otherwise we'd need to turn
+	// all users to pq keys in one change)
+	s, labels, err = rwl.WrapWithLabels(fileKey)
+	return s, slices.DeleteFunc(labels, func(l string) bool { return l == "postquantum" }), err
 }
 
 func (fkw *FileKeyWrapper) ReadKey() []byte {
@@ -118,7 +124,7 @@ func (rs Recipients) AgeRecipients() []age.Recipient {
 }
 
 // AllPostQuantum reports whether rs is non-empty and every recipient is
-// post-quantum. age refuses to encrypt to a mix of both kinds.
+// post-quantum.
 func (rs Recipients) AllPostQuantum() bool {
 	for _, r := range rs {
 		if !r.IsPostQuantum() {

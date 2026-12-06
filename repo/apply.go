@@ -81,8 +81,7 @@ func (s *Stage) ConfigApply(ctx context.Context, opts ConfigApplyOpts) ([]diff.C
 		return nil, err
 	}
 
-	// Key work waits for the last step, so one apply can move every user from
-	// classic to post-quantum keys (age cannot encrypt to both at once).
+	// Key work waits for the last step, so the audit key is re-encrypted once.
 	// An error rolls the stage back, batch included.
 	s.user.BeginKeyBatch()
 	for _, change := range plan.Changes {

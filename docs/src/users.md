@@ -63,13 +63,20 @@ Post-quantum age keys (`age1pq1…`) are not affected:
 age-keygen -pq -o ~/.config/sesam/identity.age
 ```
 
-age cannot encrypt to both kinds at once, so a repository uses only one. In a
-post-quantum repository non-pq keys are refused, and vice versa. To switch an
-existing repository, declare a post-quantum key for **every** user in
-`sesam.yml` and run `sesam config apply`: it swaps all keys in one go. Older
-versions of the secrets in git history stay encrypted to the non-pq keys, so
-rotate the secret values afterwards. `sesam doctor` shows who still holds
-non-pq keys.
+A repository can switch user by user. Add a post-quantum key for a user (with
+`sesam user add-recipient`, or in `sesam.yml` and `sesam config apply`) and
+remove the old one. Note that we allow this for migration purposes, while the
+`age` CLI does not allow it.
+
+```admonish warning
+Until the last non-pq key is gone, every secret is still only as safe as that
+key, so the repository does not count as post-quantum yet.
+
+`sesam verify` and `sesam doctor` list who is left. Once every key is
+post-quantum, non-pq keys are refused. Older versions of the secrets in git
+history stay encrypted to the non-pq keys, so rotate the secret values
+afterwards.
+```
 
 #### Forge ids and post-quantum keys
 

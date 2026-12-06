@@ -30,9 +30,8 @@ type UserManager struct {
 	batch *keyBatch
 }
 
-// keyBatch collects the key work a batch of user operations defers to its end:
-// in between, the recipients may mix post-quantum and classic keys, which age
-// cannot encrypt to. Only the end state has to be uniform.
+// keyBatch collects the key work a batch of user operations defers to its end,
+// so that e.g. swapping a user's keys re-encrypts the audit key only once.
 type keyBatch struct {
 	wasPQ  bool            // all recipients were post-quantum before the batch
 	rotate bool            // a recipient left: the audit log needs a new key
@@ -77,8 +76,8 @@ func (um *UserManager) BeginKeyBatch() {
 	}
 }
 
-// EndKeyBatch checks that the recipients are uniform again and carries out the
-// key work the batch deferred.
+// EndKeyBatch checks that a post-quantum repository stayed post-quantum and
+// carries out the key work the batch deferred.
 func (um *UserManager) EndKeyBatch() error {
 	batch := um.batch
 	um.batch = nil
@@ -87,8 +86,11 @@ func (um *UserManager) EndKeyBatch() error {
 	}
 
 	allRecps := AllRecipients(um.state.keyring)
-	if err := checkRecipientKind(allRecps, nil); err != nil {
-		return fmt.Errorf("%w (non-pq keys: %s)", err, strings.Join(um.state.ClassicRecipientUsers(), ", "))
+	if batch.wasPQ && !allRecps.AllPostQuantum() {
+		return fmt.Errorf(
+			"refusing non-pq keys for %s: every key in this repository was post-quantum already",
+			strings.Join(um.state.ClassicRecipientUsers(), ", "),
+		)
 	}
 
 	switch {
@@ -119,41 +121,29 @@ func (um *UserManager) EndKeyBatch() error {
 	return nil
 }
 
-// checkRecipientKind refuses added recipients whose kind (post-quantum or
-// classic) differs from the existing ones, as age cannot encrypt a file to
-// both. With no added recipients it checks existing on its own.
+// checkRecipientKind refuses added non-pq recipients once every existing one
+// is post-quantum: a repository may mix both kinds while it migrates, but not
+// fall back afterwards.
 func checkRecipientKind(existing, added Recipients) error {
-	all := slices.Concat(existing, added)
-	if len(all) == 0 || all.AllPostQuantum() || !slices.ContainsFunc(all, (*Recipient).IsPostQuantum) {
+	if len(added) == 0 || !existing.AllPostQuantum() || added.AllPostQuantum() {
 		return nil
 	}
 
-	if len(added) == 0 {
-		return errors.New("the repository would mix post-quantum and non-pq keys, which age cannot encrypt to; give every user keys of one kind")
-	}
-
-	if existing.AllPostQuantum() {
-		hint := "generate one with `age-keygen -pq`"
-		for _, r := range added {
-			if repo := forgeProfileRepo(r.Source); repo != "" {
-				hint += " and publish it as age.pub in " + repo
-				break
-			}
-			if strings.HasPrefix(string(r.Source), "keyserver:") {
-				hint += " and register it at " + geomysKeyserverURL
-				break
-			}
+	hint := "generate one with `age-keygen -pq`"
+	for _, r := range added {
+		if repo := forgeProfileRepo(r.Source); repo != "" {
+			hint += " and publish it as age.pub in " + repo
+			break
 		}
-
-		return fmt.Errorf(
-			"%s is not post-quantum, but every key in this repository is - age cannot encrypt to both kinds; %s",
-			strings.Join(classicRecipients(added), ", "), hint,
-		)
+		if strings.HasPrefix(string(r.Source), "keyserver:") {
+			hint += " and register it at " + geomysKeyserverURL
+			break
+		}
 	}
 
 	return fmt.Errorf(
-		"this repository still uses non-pq keys, and age cannot encrypt to post-quantum and non-pq keys at once; " +
-			"switch all users together by declaring post-quantum keys for everyone in sesam.yml and running `sesam config apply`",
+		"%s is not post-quantum, but every key in this repository is already; %s",
+		strings.Join(classicRecipients(added), ", "), hint,
 	)
 }
 
