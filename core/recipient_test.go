@@ -593,7 +593,7 @@ func TestForgeProfileRepo(t *testing.T) {
 	}
 
 	for _, tt := range tests {
-		require.Equal(t, tt.want, ForgeProfileRepo(tt.source), tt.source)
+		require.Equal(t, tt.want, forgeProfileRepo(tt.source), tt.source)
 	}
 }
 

@@ -135,7 +135,7 @@ func checkRecipientKind(existing, added Recipients) error {
 	if existing.AllPostQuantum() {
 		hint := "generate one with `age-keygen -pq`"
 		for _, r := range added {
-			if repo := ForgeProfileRepo(r.Source); repo != "" {
+			if repo := forgeProfileRepo(r.Source); repo != "" {
 				hint += " and publish it as age.pub in " + repo
 				break
 			}

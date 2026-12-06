@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"maps"
 	"net/http"
 	"net/url"
 	"os"
@@ -23,11 +24,8 @@ import (
 	"golang.org/x/crypto/ssh"
 )
 
-var SupportedForges = []string{
-	"github",
-	"gitlab",
-	"codeberg",
-}
+// SupportedForges lists the forge prefixes (`<forge>:<user>`), sorted.
+var SupportedForges = slices.Sorted(maps.Keys(forges))
 
 // KeySource records where a public key originally came from. It is
 // stored alongside the key itself in the audit log so that a later
@@ -289,9 +287,9 @@ var (
 	forgeHTTPClient *http.Client
 )
 
-// ForgeProfileRepo names where a user of a `<forge>:<user>` source publishes
+// forgeProfileRepo names where a user of a `<forge>:<user>` source publishes
 // their age.pub, or "" for other sources.
-func ForgeProfileRepo(source KeySource) string {
+func forgeProfileRepo(source KeySource) string {
 	forge, user, ok := strings.Cut(string(source), ":")
 	urls, known := forges[forge]
 	if !ok || !known {
