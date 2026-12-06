@@ -167,7 +167,7 @@ func printReport(opts repo.VerifyOptions, report *repo.VerifyReport) {
 
 		if report.HistoryStoppedAt != "" {
 			slog.Warn(fmt.Sprintf(
-				"History: only checked down to commit %s - your identity cannot read the logs before",
+				"History: only checked down to commit %s - your identity cannot read the logs before (pass more -i flags, if you have older keys)",
 				report.HistoryStoppedAt,
 			))
 		}
