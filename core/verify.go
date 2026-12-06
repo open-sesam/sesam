@@ -8,12 +8,11 @@ import (
 	"fmt"
 	"runtime"
 	"slices"
-	"strings"
 	"sync/atomic"
-	"unicode"
 
 	"github.com/hdevalence/ed25519consensus"
 	"golang.org/x/sync/errgroup"
+	"golang.org/x/text/cases"
 )
 
 // Membership is the part of a user that the audit log and the config describe
@@ -250,7 +249,6 @@ func (s *VerifiedState) SecretExists(revealedPath string) (*SecretAccess, bool) 
 
 // secretCaseClash returns a secret other than except whose path equals p when
 // case is ignored. Case-insensitive filesystems store both as one file.
-// Verified states hold no clashing pair, so one path per fold key suffices.
 func (s *VerifiedState) secretCaseClash(p, except string) (string, bool) {
 	if s.secretFoldIdx == nil {
 		s.rebuildSecretIndex()
@@ -264,16 +262,10 @@ func (s *VerifiedState) secretCaseClash(p, except string) (string, bool) {
 	return other, true
 }
 
-// foldKey maps every rune to the smallest rune of its simple case-folding
-// orbit, so foldKey(a) == foldKey(b) exactly when strings.EqualFold(a, b).
+// foldKey returns the full Unicode case folding of s, so paths differing only
+// in case (including e.g. ß/SS) share a key.
 func foldKey(s string) string {
-	return strings.Map(func(r rune) rune {
-		lowest := r
-		for f := unicode.SimpleFold(r); f != r; f = unicode.SimpleFold(f) {
-			lowest = min(lowest, f)
-		}
-		return lowest
-	}, s)
+	return cases.Fold().String(s)
 }
 
 // ClassicSignKeyUsers lists the users whose signing key is not hybrid yet.
@@ -1172,7 +1164,7 @@ func verifyBatch(checks []SigCheck) bool {
 	for _, c := range checks {
 		// Add slices the signature into R/s, so a malformed length would panic;
 		// reject such a batch instead (the caller falls back to serial).
-		if _, err := checkSignatureShape(c.PubKey, c.SigCode, c.Signature); err != nil {
+		if _, err := checkSignature(c.PubKey, c.SigCode, c.Signature); err != nil {
 			return false
 		}
 
