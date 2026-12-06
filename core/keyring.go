@@ -34,7 +34,8 @@ type Keyring interface {
 	// An error will be returned when there was no match.
 	RemoveRecipient(user string, recp *Recipient) error
 
-	// SetSignPubKey sets the signing key for a a specific user.
+	// SetSignPubKey sets the signing key for a a specific user. Once every
+	// signing key is post-quantum, classic keys are refused from then on.
 	SetSignPubKey(user string, pub SignPublicKey) error
 
 	// DeleteUser removes a user from they Keyring.
@@ -75,6 +76,10 @@ type Keyring interface {
 type MemoryKeyring struct {
 	recipients map[string]Recipients
 	signPubs   map[string]SignPublicKey
+
+	// pqSigning is set once no non-pq are leftover.
+	// It is used to protect against downgrading to non-pq algorithms.
+	pqSigning bool
 }
 
 func EmptyKeyring() *MemoryKeyring {
@@ -158,14 +163,34 @@ func (mk *MemoryKeyring) SetSignPubKey(user string, newKey SignPublicKey) error 
 		}
 	}
 
+	if mk.pqSigning && newKey.Code != MhMLDSA65Ed25519Pub {
+		return fmt.Errorf("refusing classic signing key for %s: all signing keys are post-quantum already", user)
+	}
+
 	mk.signPubs[user] = newKey
+	mk.updatePQSigning()
 	return nil
+}
+
+func (mk *MemoryKeyring) updatePQSigning() {
+	if len(mk.signPubs) == 0 || mk.pqSigning {
+		return
+	}
+
+	for _, key := range mk.signPubs {
+		if key.Code != MhMLDSA65Ed25519Pub {
+			return
+		}
+	}
+
+	mk.pqSigning = true
 }
 
 func (mk *MemoryKeyring) DeleteUser(user string) bool {
 	_, ok := mk.recipients[user]
 	delete(mk.recipients, user)
 	delete(mk.signPubs, user)
+	mk.updatePQSigning()
 	return ok
 }
 
@@ -277,6 +302,7 @@ func (mk *MemoryKeyring) Clone() Keyring {
 	return &MemoryKeyring{
 		recipients: cloneRecipientsMap(mk.recipients),
 		signPubs:   cloneSignPubs(mk.signPubs),
+		pqSigning:  mk.pqSigning,
 	}
 }
 
@@ -289,6 +315,7 @@ func (mk *MemoryKeyring) Restore(src Keyring) {
 	// Deep copy so src stays independent and reusable after the restore.
 	mk.recipients = cloneRecipientsMap(other.recipients)
 	mk.signPubs = cloneSignPubs(other.signPubs)
+	mk.pqSigning = other.pqSigning
 }
 
 func (mk *MemoryKeyring) RenameUser(oldUser, newUser string) {

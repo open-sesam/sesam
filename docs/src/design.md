@@ -245,6 +245,8 @@ either algorithm holds. Keys created before are Ed25519 only and keep working;
 `sesam user regen-sign-key --all` replaces them. The key code (multicode)
 names the algorithm, and the audit log pins each user's key, so a signature of
 another algorithm than the registered key is rejected.
+Once no Ed25519-only key is left, the audit log refuses them for good, so the
+repository cannot be downgraded to classic signing again.
 
 A signing key file is only as quantum-safe as the recipients it is encrypted to.
 

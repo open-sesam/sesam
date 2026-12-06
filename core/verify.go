@@ -375,6 +375,10 @@ outer:
 // both together; this is for the callers that have a state read back from disk.
 func KeyringFromState(state *VerifiedState) (Keyring, error) {
 	kr := EmptyKeyring()
+
+	// Hybrid keys go in last, as we would otherwise set the pq flag in keyring.
+	// Ordering is not guaranteed mid-migration from non-pq to pq.
+	var hybrid []*VerifiedUser
 	for idx := range state.Users {
 		user := &state.Users[idx]
 
@@ -383,10 +387,22 @@ func KeyringFromState(state *VerifiedState) (Keyring, error) {
 			return nil, fmt.Errorf("sign key of %s: %w", user.Name, err)
 		}
 
+		if signPubKey.Code == MhMLDSA65Ed25519Pub {
+			hybrid = append(hybrid, user)
+		} else if err := kr.SetSignPubKey(user.Name, signPubKey); err != nil {
+			return nil, fmt.Errorf("keyring entry for %s: %w", user.Name, err)
+		}
+	}
+
+	for _, user := range hybrid {
+		signPubKey, _ := decodeSignPubKey(user.SignPubKey) // decoded fine above
 		if err := kr.SetSignPubKey(user.Name, signPubKey); err != nil {
 			return nil, fmt.Errorf("keyring entry for %s: %w", user.Name, err)
 		}
+	}
 
+	for idx := range state.Users {
+		user := &state.Users[idx]
 		for _, recp := range user.Recps {
 			if _, err := kr.AddRecipient(user.Name, recp); err != nil {
 				return nil, fmt.Errorf("recipient of %s: %w", user.Name, err)

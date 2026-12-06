@@ -450,6 +450,98 @@ func TestVerifyUserKillSecondAdmin(t *testing.T) {
 	require.False(t, exists)
 }
 
+// TestVerifyRefusesSignKeyDowngrade asserts that once no classic signing key
+// is left, replay refuses Ed25519 keys again, while a mixed repo still takes them.
+func TestVerifyRefusesSignKeyDowngrade(t *testing.T) {
+	hybridUser := func(name string) *testUser {
+		u := newTestUser(t, name)
+		signer, err := newHybridSigner(nil, name)
+		require.NoError(t, err)
+		u.Signer = signer
+		u.SignPubKey = signer.PublicKey().String()
+		return u
+	}
+
+	tell := func(u *testUser) *DetailUserTell {
+		return &DetailUserTell{
+			User: u.Name, Groups: []string{"admin"},
+			PubKeys:    []UserPubKey{{Key: u.Recipient.String(), Source: KeySourceManual}},
+			SignPubKey: u.SignPubKey,
+		}
+	}
+
+	tests := []struct {
+		name    string
+		migrate bool // kill the classic admin so only hybrid keys are left
+		last    func(bob *testUser) *AuditEntry
+		wantErr bool
+	}{
+		{
+			name: "mixed repo accepts classic tell",
+			last: func(*testUser) *AuditEntry { return newAuditEntry("bob", tell(newTestUser(t, "carol"))) },
+		},
+		{
+			name:    "migrated repo refuses classic tell",
+			migrate: true,
+			last:    func(*testUser) *AuditEntry { return newAuditEntry("bob", tell(newTestUser(t, "carol"))) },
+			wantErr: true,
+		},
+		{
+			name:    "migrated repo refuses regen to classic",
+			migrate: true,
+			last: func(bob *testUser) *AuditEntry {
+				return newAuditEntry("bob", &DetailUserRegenerateSignKey{User: bob.Name, NewSignPubKey: newTestUser(t, "x").SignPubKey})
+			},
+			wantErr: true,
+		},
+		{
+			name:    "migrated repo accepts hybrid tell",
+			migrate: true,
+			last:    func(*testUser) *AuditEntry { return newAuditEntry("bob", tell(hybridUser("carol"))) },
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			admin := newTestUser(t, "admin")
+			al := initAuditLog(t, testRepo(t), admin)
+
+			bob := hybridUser("bob")
+			al.AddEntry(admin.Signer, newAuditEntry("admin", tell(bob)), nil)
+			if tc.migrate {
+				al.AddEntry(bob.Signer, newAuditEntry("bob", &DetailUserKill{User: "admin"}), nil)
+			}
+
+			al.AddEntry(bob.Signer, tc.last(bob), nil)
+
+			err := verifyStateFail(t, al, EmptyKeyring())
+			if tc.wantErr {
+				require.ErrorContains(t, err, "refusing classic signing key")
+			} else {
+				require.NoError(t, err)
+			}
+		})
+	}
+}
+
+// TestKeyringFromStateMixedOrder asserts a mid-migration state loads even when
+// a hybrid user is listed before a classic one.
+func TestKeyringFromStateMixedOrder(t *testing.T) {
+	hybrid, err := newHybridSigner(nil, "alice")
+	require.NoError(t, err)
+	alice := newTestUser(t, "alice")
+	bob := newTestUser(t, "bob")
+
+	state := &VerifiedState{Users: []VerifiedUser{
+		{Membership: Membership{Name: "alice"}, SignPubKey: hybrid.PublicKey().String(), Recps: Recipients{alice.Recipient}},
+		{Membership: Membership{Name: "bob"}, SignPubKey: bob.SignPubKey, Recps: Recipients{bob.Recipient}},
+	}}
+
+	kr, err := KeyringFromState(state)
+	require.NoError(t, err)
+	require.False(t, kr.(*MemoryKeyring).pqSigning)
+}
+
 // --- verifySecretChange tests ---
 
 func TestVerifySecretChangeBasic(t *testing.T) {
