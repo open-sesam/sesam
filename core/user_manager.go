@@ -286,10 +286,6 @@ func (um *UserManager) UserAddRecipient(ctx context.Context, user string, pubKey
 		return err
 	}
 
-	if err := checkRecipientKind(AllRecipients(um.state.keyring), recps); err != nil {
-		return err
-	}
-
 	if err := um.state.FeedEntry(
 		um.signer,
 		newAuditEntry(um.signer.UserName(), &DetailUserAddRecipients{

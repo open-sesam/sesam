@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"filippo.io/age"
 	"github.com/stretchr/testify/require"
 )
 
@@ -517,6 +518,66 @@ func TestVerifyRefusesSignKeyDowngrade(t *testing.T) {
 			err := verifyStateFail(t, al, EmptyKeyring())
 			if tc.wantErr {
 				require.ErrorContains(t, err, "refusing non-pq signing key")
+			} else {
+				require.NoError(t, err)
+			}
+		})
+	}
+}
+
+// TestVerifyRefusesRecipientDowngrade asserts that once every recipient is
+// post-quantum, replay refuses non-pq keys again (e.g. from a merged branch).
+func TestVerifyRefusesRecipientDowngrade(t *testing.T) {
+	pqKey := func() UserPubKey {
+		id, err := age.GenerateHybridIdentity()
+		require.NoError(t, err)
+		return UserPubKey{Key: id.Recipient().String(), Source: KeySourceManual}
+	}
+	classicKey := func() UserPubKey {
+		return UserPubKey{Key: newTestUser(t, "x").Recipient.String(), Source: KeySourceManual}
+	}
+	tell := func(name string, key UserPubKey) *DetailUserTell {
+		return &DetailUserTell{
+			User: name, Groups: []string{"admin"},
+			PubKeys: []UserPubKey{key}, SignPubKey: newTestUser(t, name).SignPubKey,
+		}
+	}
+
+	tests := []struct {
+		name    string
+		migrate bool // kill the classic admin so only pq recipients are left
+		last    func() *AuditEntry
+		wantErr bool
+	}{
+		{name: "mixed repo accepts classic tell", last: func() *AuditEntry { return newAuditEntry("bob", tell("carol", classicKey())) }},
+		{name: "migrated repo refuses classic tell", migrate: true, last: func() *AuditEntry { return newAuditEntry("bob", tell("carol", classicKey())) }, wantErr: true},
+		{
+			name: "migrated repo refuses classic add-recipient", migrate: true, wantErr: true,
+			last: func() *AuditEntry {
+				return newAuditEntry("bob", &DetailUserAddRecipients{User: "bob", PubKeys: []UserPubKey{classicKey()}})
+			},
+		},
+		{name: "migrated repo accepts pq tell", migrate: true, last: func() *AuditEntry { return newAuditEntry("bob", tell("carol", pqKey())) }},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			admin := newTestUser(t, "admin")
+			al := initAuditLog(t, testRepo(t), admin)
+
+			bob := newTestUser(t, "bob")
+			bobTell := tell("bob", pqKey())
+			bobTell.SignPubKey = bob.SignPubKey
+			al.AddEntry(admin.Signer, newAuditEntry("admin", bobTell), nil)
+			if tc.migrate {
+				al.AddEntry(bob.Signer, newAuditEntry("bob", &DetailUserKill{User: "admin"}), nil)
+			}
+
+			al.AddEntry(bob.Signer, tc.last(), nil)
+
+			err := verifyStateFail(t, al, EmptyKeyring())
+			if tc.wantErr {
+				require.ErrorContains(t, err, "is not post-quantum, but every key in this repository is already")
 			} else {
 				require.NoError(t, err)
 			}

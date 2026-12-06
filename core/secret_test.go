@@ -1,6 +1,7 @@
 package core
 
 import (
+	"bytes"
 	"crypto/ed25519"
 	"crypto/rand"
 	"fmt"
@@ -148,6 +149,45 @@ func TestReadFooterVersion(t *testing.T) {
 			require.Equal(t, tt.version, footer.Version)
 		})
 	}
+}
+
+// TestRevealFooterV1 pins that objects sealed by older sesam (footer v1,
+// Ed25519 signature) still reveal and are not resealed just for their version.
+// The version field is not signed, so rewriting it yields a genuine v1 object.
+func TestRevealFooterV1(t *testing.T) {
+	mgr := testSecretManager(t)
+	path := testSecret(t, mgr, "secrets/v1", "old-secret")
+
+	_, err := sealSecret(mgr, path, mgr.recipientsFor(path), mgr.cryptPath(path), "testuser")
+	require.NoError(t, err)
+
+	objPath := filepath.Join(mgr.SesamDir, mgr.cryptPath(path))
+	obj, err := os.ReadFile(objPath)
+	require.NoError(t, err)
+	current := fmt.Sprintf(`"version":%d}`, footerFormatVersion)
+	require.True(t, bytes.HasSuffix(obj, []byte(current)))
+	obj = append(bytes.TrimSuffix(obj, []byte(current)), `"version":1}`...)
+	require.NoError(t, os.WriteFile(objPath, obj, 0o600))
+
+	fd, err := os.Open(objPath)
+	require.NoError(t, err)
+	defer func() { _ = fd.Close() }()
+	_, footer, err := readFooter(fd)
+	require.NoError(t, err)
+	require.Equal(t, 1, footer.Version)
+	_, code, err := multicodeDecode(footer.Signature)
+	require.NoError(t, err)
+	require.Equal(t, uint64(MhEdDSA), code, "v1 footers carry Ed25519 signatures")
+
+	outdated, err := mgr.footerOutdated(footer, path)
+	require.NoError(t, err)
+	require.False(t, outdated, "a v1 footer alone is no reason to reseal")
+
+	require.NoError(t, os.Remove(filepath.Join(mgr.SesamDir, path)))
+	require.NoError(t, revealSecret(mgr, path))
+	got, err := os.ReadFile(filepath.Join(mgr.SesamDir, path))
+	require.NoError(t, err)
+	require.Equal(t, "old-secret", string(got))
 }
 
 func TestSealRevealTableDriven(t *testing.T) {

@@ -606,6 +606,11 @@ func registerUser(state *VerifiedState, tell *DetailUserTell, kr Keyring) error 
 		return err
 	}
 
+	// Checked on replay too, so a merge cannot bring non-pq keys back.
+	if err := checkRecipientKind(AllRecipients(kr), recps); err != nil {
+		return err
+	}
+
 	stored := make(Recipients, 0, len(recps))
 	for _, recp := range recps {
 		inserted, err := kr.AddRecipient(tell.User, recp)
@@ -785,6 +790,10 @@ func verifyUserAddRecipients(log *AuditLog, state *VerifiedState, entry *AuditEn
 
 	recps, err := resolveRecipients(duar.PubKeys, state.pluginUI)
 	if err != nil {
+		return err
+	}
+
+	if err := checkRecipientKind(AllRecipients(kr), recps); err != nil {
 		return err
 	}
 
