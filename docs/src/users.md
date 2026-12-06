@@ -54,7 +54,7 @@ The public key will be fetched only once initially and the result is cached. Apa
 
 ### Post-quantum keys
 
-SSH keys and classic age keys (`age1…`) could be broken by a future quantum
+SSH keys and non-post-quantum age keys (`age1…`) could be broken by a future quantum
 computer, and anything encrypted to them today could be decrypted then.
 Post-quantum age keys (`age1pq1…`) are not affected:
 
@@ -63,17 +63,17 @@ age-keygen -pq -o ~/.config/sesam/identity.age
 ```
 
 age cannot encrypt to both kinds at once, so a repository uses only one. In a
-post-quantum repository classic keys are refused, and vice versa. To switch an
+post-quantum repository non-pq keys are refused, and vice versa. To switch an
 existing repository, declare a post-quantum key for **every** user in
 `sesam.yml` and run `sesam config apply`: it swaps all keys in one go. Older
-versions of the secrets in git history stay encrypted to the classic keys, so
+versions of the secrets in git history stay encrypted to the non-pq keys, so
 rotate the secret values afterwards. `sesam doctor` shows who still holds
-classic keys.
+non-pq keys.
 
 Forges only host SSH keys. To keep `github:alice` working, alice publishes her
 post-quantum public key as `age.pub` in her profile repository
 (`github.com/alice/alice`). `github:alice` uses that file when it exists and
-falls back to her SSH keys otherwise. To tell her into a classic repository
+falls back to her SSH keys otherwise. To tell her into a non-pq repository
 anyway, use `https://github.com/alice.keys`.
 
 ## Applying a changed config

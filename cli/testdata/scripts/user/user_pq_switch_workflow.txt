@@ -13,16 +13,19 @@ exec git commit -m 'init sesam'
 
 # A single post-quantum key in a classic repository is refused.
 ! exec sesam user add-recipient --user bob --recipient $BOB_PQ_PUBKEY
-stderr 'still uses classic keys'
+stderr 'still uses non-pq keys'
 ! exec sesam tell --user carol --recipient $BOB_PQ_PUBKEY --group dev
-stderr 'still uses classic keys'
+stderr 'still uses non-pq keys'
 
 # Switching only some users is refused as a whole, naming who is left over.
 cp partial.yml sesam.yml
 envsubst sesam.yml
 ! exec sesam config apply
-stderr 'classic keys: bob'
+stderr 'non-pq keys: bob'
 exec sesam verify
+stderr 'Post-quantum: non-pq keys left'
+! stderr 'signing keys'
+stderr 'recipients: admin, bob'
 
 # Declaring post-quantum keys for everyone switches in one apply.
 cp declared.yml sesam.yml
@@ -33,6 +36,7 @@ stderr 'rotate the secret values'
 
 env SESAM_ID=$ADMIN_PQ_KEY
 exec sesam verify --all
+stderr 'Post-quantum: ok'
 exec sesam config diff
 ! stdout .
 exec sesam doctor

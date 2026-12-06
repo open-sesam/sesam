@@ -227,6 +227,9 @@ Verify sesam signatures and encryption state
 \fB--key-reuse\fP: Double-check that no key is re-used between users
 
 .PP
+\fB--post-quantum\fP: Warn about users still holding non-post-quantum keys
+
+.PP
 \fB--truncate\fP: Verify the audit log was not truncated over history
 
 .SS clean
@@ -1383,7 +1386,7 @@ Peter on the other hand might not have an forge account. Maybe he also has an aw
 The key of \fBbob\fR was derived from the identity used during init. If you use the same public key for (e.g.) your GitHub account you can also write something like \fBgithub:bob\fR there.
 
 .SS Post-quantum keys
-SSH keys and classic age keys (\fBage1…\fR) could be broken by a future quantum
+SSH keys and non-post-quantum age keys (\fBage1…\fR) could be broken by a future quantum
 computer, and anything encrypted to them today could be decrypted then.
 Post-quantum age keys (\fBage1pq1…\fR) are not affected:
 
@@ -1393,18 +1396,18 @@ age-keygen -pq -o ~/.config/sesam/identity.age
 
 .PP
 age cannot encrypt to both kinds at once, so a repository uses only one. In a
-post-quantum repository classic keys are refused, and vice versa. To switch an
+post-quantum repository non-pq keys are refused, and vice versa. To switch an
 existing repository, declare a post-quantum key for \fBevery\fP user in
 \fBsesam.yml\fR and run \fBsesam config apply\fR: it swaps all keys in one go. Older
-versions of the secrets in git history stay encrypted to the classic keys, so
+versions of the secrets in git history stay encrypted to the non-pq keys, so
 rotate the secret values afterwards. \fBsesam doctor\fR shows who still holds
-classic keys.
+non-pq keys.
 
 .PP
 Forges only host SSH keys. To keep \fBgithub:alice\fR working, alice publishes her
 post-quantum public key as \fBage.pub\fR in her profile repository
 (\fBgithub.com/alice/alice\fR). \fBgithub:alice\fR uses that file when it exists and
-falls back to her SSH keys otherwise. To tell her into a classic repository
+falls back to her SSH keys otherwise. To tell her into a non-pq repository
 anyway, use \fBhttps://github.com/alice.keys\fR\&.
 
 .SS Applying a changed config
@@ -1978,10 +1981,22 @@ keyring and flags any public key that maps to more than one user.
 .PP
 This will be run on \fBsesam verify --key-reuse\fR
 
+.SS Post-quantum check
+Lists the users that still hold non-post-quantum signing keys or
+recipients, with the command that migrates them. See
+Post-quantum keys.
+
+.PP
+This will be run on \fBsesam verify --post-quantum\fR
+
+.PP
+It only warns: non-pq repositories stay valid, so it does not give
+\fBsesam verify\fR a non-zero exit code.
+
 .SS Running everything
 \fBsesam verify --all\fR (also the default when no check is selected) runs all of
 the above at once. It exits non-zero if any check other than the forge
-synchronicity check fails.
+synchronicity and post-quantum checks fails.
 
 
 .SH TEMPLATE SECRETS

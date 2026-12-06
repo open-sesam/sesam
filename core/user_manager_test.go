@@ -747,12 +747,12 @@ func TestUserTellRefusesPostQuantumInClassicRepo(t *testing.T) {
 	require.NoError(t, err)
 
 	err = um.UserTell(context.Background(), "bob", []string{pqID.Recipient().String()}, []string{"dev"})
-	require.ErrorContains(t, err, "still uses classic keys")
+	require.ErrorContains(t, err, "still uses non-pq keys")
 	_, exists := um.state.UserExists("bob")
 	require.False(t, exists)
 
 	err = um.UserAddRecipient(context.Background(), "admin", []string{pqID.Recipient().String()})
-	require.ErrorContains(t, err, "still uses classic keys")
+	require.ErrorContains(t, err, "still uses non-pq keys")
 }
 
 // A key batch may pass through mixed states as long as it ends uniform: that
@@ -790,5 +790,5 @@ func TestKeyBatchRefusesMixedEndState(t *testing.T) {
 
 	um.BeginKeyBatch()
 	require.NoError(t, um.UserAddRecipient(context.Background(), "admin", []string{pqID.Recipient().String()}))
-	require.ErrorContains(t, um.EndKeyBatch(), "would mix post-quantum and classic keys, which age cannot encrypt to; give every user keys of one kind (classic keys: admin)")
+	require.ErrorContains(t, um.EndKeyBatch(), "would mix post-quantum and non-pq keys, which age cannot encrypt to; give every user keys of one kind (non-pq keys: admin)")
 }

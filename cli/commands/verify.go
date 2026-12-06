@@ -38,6 +38,11 @@ func verifyOpts(cmd *cli.Command) repo.VerifyOptions {
 		anySpecified = true
 	}
 
+	if cmd.Bool("post-quantum") {
+		opts.PostQuantum = true
+		anySpecified = true
+	}
+
 	if cmd.Bool("config") {
 		opts.Config = true
 		anySpecified = true
@@ -49,6 +54,7 @@ func verifyOpts(cmd *cli.Command) repo.VerifyOptions {
 		opts.KeySources = true
 		opts.KeyReuse = true
 		opts.History = true
+		opts.PostQuantum = true
 		// Config is deliberately not part of a bare verify: sesam.yml's
 		// plain-text merge and the audit log's own semantic merge can
 		// legitimately disagree right after an ordinary merge (see
@@ -229,6 +235,21 @@ func printReport(opts repo.VerifyOptions, report *repo.VerifyReport) {
 					orange(strings.Join(spk.Users, ", ")),
 					orange(spk.PubKey),
 				))
+			}
+		}
+	}
+
+	if opts.PostQuantum {
+		signKeys, recps := report.ClassicSignKeyUsers, report.ClassicRecipientUsers
+		if len(signKeys) == 0 && len(recps) == 0 {
+			slog.Info(fmt.Sprintf("Post-quantum: %s", green("ok")))
+		} else {
+			slog.Warn(fmt.Sprintf("Post-quantum: %s", orange("non-pq keys left")))
+			if len(signKeys) > 0 {
+				slog.Warn(fmt.Sprintf("  - signing keys: %s (sesam user regen-sign-key --all)", orange(strings.Join(signKeys, ", "))))
+			}
+			if len(recps) > 0 {
+				slog.Warn(fmt.Sprintf("  - recipients: %s (declare age1pq1 keys in sesam.yml, then sesam config apply)", orange(strings.Join(recps, ", "))))
 			}
 		}
 	}

@@ -164,7 +164,7 @@ func (mk *MemoryKeyring) SetSignPubKey(user string, newKey SignPublicKey) error 
 	}
 
 	if mk.pqSigning && newKey.Code != MhMLDSA65Ed25519Pub {
-		return fmt.Errorf("refusing classic signing key for %s: all signing keys are post-quantum already", user)
+		return fmt.Errorf("refusing non-pq signing key for %s: all signing keys are post-quantum already", user)
 	}
 
 	mk.signPubs[user] = newKey

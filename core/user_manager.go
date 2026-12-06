@@ -88,7 +88,7 @@ func (um *UserManager) EndKeyBatch() error {
 
 	allRecps := AllRecipients(um.state.keyring)
 	if err := checkRecipientKind(allRecps, nil); err != nil {
-		return fmt.Errorf("%w (classic keys: %s)", err, strings.Join(um.state.ClassicRecipientUsers(), ", "))
+		return fmt.Errorf("%w (non-pq keys: %s)", err, strings.Join(um.state.ClassicRecipientUsers(), ", "))
 	}
 
 	switch {
@@ -113,7 +113,7 @@ func (um *UserManager) EndKeyBatch() error {
 	}
 
 	if !batch.wasPQ && allRecps.AllPostQuantum() {
-		slog.Warn("switched to post-quantum keys: older versions of the secrets in git history stay encrypted to the classic keys, so rotate the secret values")
+		slog.Warn("switched to post-quantum keys: older versions of the secrets in git history stay encrypted to the non-pq keys, so rotate the secret values")
 	}
 
 	return nil
@@ -129,7 +129,7 @@ func checkRecipientKind(existing, added Recipients) error {
 	}
 
 	if len(added) == 0 {
-		return errors.New("the repository would mix post-quantum and classic keys, which age cannot encrypt to; give every user keys of one kind")
+		return errors.New("the repository would mix post-quantum and non-pq keys, which age cannot encrypt to; give every user keys of one kind")
 	}
 
 	if existing.AllPostQuantum() {
@@ -148,7 +148,7 @@ func checkRecipientKind(existing, added Recipients) error {
 	}
 
 	return fmt.Errorf(
-		"this repository still uses classic keys, and age cannot encrypt to post-quantum and classic keys at once; " +
+		"this repository still uses non-pq keys, and age cannot encrypt to post-quantum and non-pq keys at once; " +
 			"switch all users together by declaring post-quantum keys for everyone in sesam.yml and running `sesam config apply`",
 	)
 }
@@ -448,7 +448,7 @@ func (um *UserManager) UserRegenerateSignKey(user string) error {
 	newRecps := um.state.keyring.Recipients([]string{user})
 	if !newRecps.AllPostQuantum() {
 		slog.Warn(
-			"the signing key file is encrypted to classic recipients, so it is only as quantum-safe as those",
+			"the signing key file is encrypted to non-pq recipients, so it is only as quantum-safe as those",
 			slog.String("user", user),
 		)
 	}

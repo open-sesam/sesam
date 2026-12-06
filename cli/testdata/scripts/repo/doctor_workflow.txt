@@ -21,7 +21,7 @@ stdout '## Git'
 stdout '## Summary'
 
 # The test identities are classic, the signing keys sesam generates are hybrid.
-stdout 'quantum-risk: classic keys held by admin'
+stdout 'quantum-risk: non-pq keys held by admin'
 stdout 'age-keygen -pq'
 stdout 'every signing key is hybrid'
 

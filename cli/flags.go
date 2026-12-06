@@ -476,6 +476,10 @@ var flagsVerify = []cli.Flag{
 		Usage: "Check file integrity on disk",
 	},
 	&cli.BoolFlag{
+		Name:  "post-quantum",
+		Usage: "Warn about users still holding non-post-quantum keys",
+	},
+	&cli.BoolFlag{
 		Name:  "config",
 		Usage: "Check sesam.yml does not declare a change that already arrived committed (not part of a bare verify)",
 	},

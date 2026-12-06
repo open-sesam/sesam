@@ -172,6 +172,8 @@ Verify sesam signatures and encryption state
 
 **--key-reuse**: Double-check that no key is re-used between users
 
+**--post-quantum**: Warn about users still holding non-post-quantum keys
+
 **--truncate**: Verify the audit log was not truncated over history
 
 ### clean
@@ -1126,7 +1128,7 @@ The public key will be fetched only once initially and the result is cached. Apa
 
 ### Post-quantum keys
 
-SSH keys and classic age keys (`age1…`) could be broken by a future quantum
+SSH keys and non-post-quantum age keys (`age1…`) could be broken by a future quantum
 computer, and anything encrypted to them today could be decrypted then.
 Post-quantum age keys (`age1pq1…`) are not affected:
 
@@ -1135,17 +1137,17 @@ age-keygen -pq -o ~/.config/sesam/identity.age
 ```
 
 age cannot encrypt to both kinds at once, so a repository uses only one. In a
-post-quantum repository classic keys are refused, and vice versa. To switch an
+post-quantum repository non-pq keys are refused, and vice versa. To switch an
 existing repository, declare a post-quantum key for **every** user in
 `sesam.yml` and run `sesam config apply`: it swaps all keys in one go. Older
-versions of the secrets in git history stay encrypted to the classic keys, so
+versions of the secrets in git history stay encrypted to the non-pq keys, so
 rotate the secret values afterwards. `sesam doctor` shows who still holds
-classic keys.
+non-pq keys.
 
 Forges only host SSH keys. To keep `github:alice` working, alice publishes her
 post-quantum public key as `age.pub` in her profile repository
 (`github.com/alice/alice`). `github:alice` uses that file when it exists and
-falls back to her SSH keys otherwise. To tell her into a classic repository
+falls back to her SSH keys otherwise. To tell her into a non-pq repository
 anyway, use `https://github.com/alice.keys`.
 
 ### Applying a changed config
@@ -1639,11 +1641,22 @@ keyring and flags any public key that maps to more than one user.
 
 This will be run on `sesam verify --key-reuse`
 
+### Post-quantum check
+
+Lists the users that still hold non-post-quantum signing keys or
+recipients, with the command that migrates them. See
+Post-quantum keys.
+
+This will be run on `sesam verify --post-quantum`
+
+It only warns: non-pq repositories stay valid, so it does not give
+`sesam verify` a non-zero exit code.
+
 ### Running everything
 
 `sesam verify --all` (also the default when no check is selected) runs all of
 the above at once. It exits non-zero if any check other than the forge
-synchronicity check fails.
+synchronicity and post-quantum checks fails.
 
 # TEMPLATE SECRETS
 

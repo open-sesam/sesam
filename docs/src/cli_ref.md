@@ -124,6 +124,8 @@ Verify sesam signatures and encryption state
 
 **--key-sources**: Verify the keys at each user's key source (forge, https, file) did not change since adding users
 
+**--post-quantum**: Warn about users still holding non-post-quantum keys
+
 ## clean
 
 Remove revealed plaintext and other untracked files from the sesam directory

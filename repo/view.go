@@ -413,6 +413,11 @@ func (v *View) Verify(ctx context.Context, opts VerifyOptions) (*VerifyReport, e
 		report.CommittedConfigChanges = conflicts
 	}
 
+	if opts.PostQuantum {
+		report.ClassicSignKeyUsers = v.vstate.ClassicSignKeyUsers()
+		report.ClassicRecipientUsers = v.vstate.ClassicRecipientUsers()
+	}
+
 	report.Success = report.OK()
 	return report, nil
 }

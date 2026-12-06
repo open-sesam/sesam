@@ -516,7 +516,7 @@ func TestVerifyRefusesSignKeyDowngrade(t *testing.T) {
 
 			err := verifyStateFail(t, al, EmptyKeyring())
 			if tc.wantErr {
-				require.ErrorContains(t, err, "refusing classic signing key")
+				require.ErrorContains(t, err, "refusing non-pq signing key")
 			} else {
 				require.NoError(t, err)
 			}
