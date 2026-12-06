@@ -368,7 +368,7 @@ we assume 'sesam show path/to/secret' as convenience.`,
 				},
 			},
 			{
-				Name:          "forget",
+				Name:          "kick",
 				Aliases:       []string{"kill"},
 				Category:      catAccess,
 				Flags:         flagsKill,

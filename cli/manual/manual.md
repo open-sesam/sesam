@@ -381,7 +381,7 @@ Add or update a user and re-encrypt files
 
 **--seal-all, --all**: Seal every secret from its plaintext as it is, stale and diverged ones included
 
-### forget, kill
+### kick, kill
 
 Remove a user from the sesam repo entirely
 
@@ -1174,7 +1174,7 @@ If you want to work in batches then add `--no-seal` and seal explicitly once at 
 Removing users is also something only admins can do:
 
 ```bash
-sesam forget alice
+sesam kick alice
 ```
 
 This will remove `alice` from all the access, delete any group that is now empty and then re-encrypt all files.
@@ -1724,12 +1724,12 @@ sesam --lock-timeout 30s open
 If a process was killed hard and left the lock behind, remove `.sesam.lock`
 manually **after** making sure nothing else is running.
 
-### I removed a user with `forget` but they can still read secrets
+### I removed a user with `kick` but they can still read secrets
 
 This is expected and it is sadly just a fact of life.
 You have to consider all secrets they had access to as lost (see rotation).
 
-`sesam forget` (old name: `sesam kill`) removes the user from the current state so they can no longer be
+`sesam kick` (alias: `sesam kill`) removes the user from the current state so they can no longer be
 added as a recipient of *future* seals. It does **not** revoke access to what
 they could already read:
 
@@ -1737,9 +1737,9 @@ they could already read:
    forever.
 2. Past commits still contain those secrets encrypted to their old key.
 
-> **forget is not revocation**
+> **kick is not revocation**
 >
-> To actually revoke access, follow `forget` with a rotation of every secret the
+> To actually revoke access, follow `kick` with a rotation of every secret the
 > user was able to read. Then re-deploy the secrets.
 
 ### `sesam verify` fails after a pull or merge

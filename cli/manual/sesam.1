@@ -476,7 +476,7 @@ Add or update a user and re-encrypt files
 .PP
 \fB--seal-all, --all\fP: Seal every secret from its plaintext as it is, stale and diverged ones included
 
-.SS forget, kill
+.SS kick, kill
 Remove a user from the sesam repo entirely
 
 .PP
@@ -1436,7 +1436,7 @@ If you want to work in batches then add \fB--no-seal\fR and seal explicitly once
 Removing users is also something only admins can do:
 
 .EX
-sesam forget alice
+sesam kick alice
 .EE
 
 .PP
@@ -2092,12 +2092,12 @@ sesam --lock-timeout 30s open
 If a process was killed hard and left the lock behind, remove \fB\&.sesam.lock\fR
 manually \fBafter\fP making sure nothing else is running.
 
-.SS I removed a user with \fBforget\fR but they can still read secrets
+.SS I removed a user with \fBkick\fR but they can still read secrets
 This is expected and it is sadly just a fact of life.
 You have to consider all secrets they had access to as lost (see rotation).
 
 .PP
-\fBsesam forget\fR (old name: \fBsesam kill\fR) removes the user from the current state so they can no longer be
+\fBsesam kick\fR (alias: \fBsesam kill\fR) removes the user from the current state so they can no longer be
 added as a recipient of \fIfuture\fP seals. It does \fBnot\fP revoke access to what
 they could already read:
 .IP "  1." 5
@@ -2110,10 +2110,10 @@ Past commits still contain those secrets encrypted to their old key.
 .RS
 
 .PP
-\fBforget is not revocation\fP
+\fBkick is not revocation\fP
 
 .PP
-To actually revoke access, follow \fBforget\fR with a rotation of every secret the
+To actually revoke access, follow \fBkick\fR with a rotation of every secret the
 user was able to read. Then re-deploy the secrets.
 
 .RE

@@ -49,8 +49,8 @@ stdout '--identity'
 # Add a second user so user-name completion has more than the admin.
 exec sesam tell bob --recipient $BOB_PUBKEY --group dev
 
-# `sesam kill <TAB>`: completes known user names from .sesam/signkeys.
-exec sesam kill --generate-shell-completion
+# `sesam kick <TAB>`: completes known user names from .sesam/signkeys.
+exec sesam kick --generate-shell-completion
 stdout '^admin$'
 stdout '^bob$'
 exec sesam user remove-recipient --generate-shell-completion
@@ -63,7 +63,7 @@ exec sesam user rename bob --generate-shell-completion
 ! stdout '^bob$'
 ! stdout '^admin$'
 
-# `sesam tell <TAB>`: unlike `kill`, `tell` adds a NEW user, so it must
+# `sesam tell <TAB>`: unlike `kick`, `tell` adds a NEW user, so it must
 # NOT complete existing user names (and must never print the bare "help").
 exec sesam tell --generate-shell-completion
 ! stdout '^bob$'

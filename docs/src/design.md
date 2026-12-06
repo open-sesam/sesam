@@ -219,7 +219,7 @@ for the entry schema.
 - Each entry carries its own random nonce as a prefix. 
 - The `seq_id` is the entry's associated data, so a line moved within the log fails to decrypt.
 - Anyone who can decrypt line 1 can decrypt the entire log. In practice
-  this means every currently-active user. After a `forget`, the
+  this means every currently-active user. After a `kick`, the
   symmetric key is rotated and line 1 is rewritten - but a removed
   user who already pulled retains the ability to decrypt log entries
   up to the rotation point.
@@ -236,7 +236,7 @@ Why separate signkeys? Because regular age keys do not allow signing, while ssh 
 To allow both (and possibly more in the future) we coupled the identity to a separately managed signing key.
 ```
 
-A user who has been removed via `sesam forget` retains their old
+A user who has been removed via `sesam kick` retains their old
 `signkeys/<user>.age` file in git history, and can still recover the
 private key with their identity. They can therefore still produce
 ed25519 signatures with their old key. This is harmless because their
@@ -305,7 +305,7 @@ previously read. Two reasons:
 2. Past commits in git history still contain those ciphertexts encrypted
    to their old recipient.
 
-To actually revoke access, follow `sesam forget` with `sesam rotate` for
+To actually revoke access, follow `sesam kick` with `sesam rotate` for
 every secret the user could read. This is a property of any
 secret store - not unique to `sesam`.
 ```
@@ -314,7 +314,7 @@ secret store - not unique to `sesam`.
 
 Both the audit log and the actual secret files have signatures attached to them.
 
-The audit log's signatures are verified on most commands (seal, tell, forget, ...) but not all
+The audit log's signatures are verified on most commands (seal, tell, kick, ...) but not all
 (`sesam show` for git diff textconv is intentionally lightweight for UI/UX purposes).
 
 Full integrity check is being done on revealing the secrets or when doing `sesam verify`.
