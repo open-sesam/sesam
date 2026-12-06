@@ -139,6 +139,10 @@ func checkRecipientKind(existing, added Recipients) error {
 				hint += " and publish it as age.pub in " + repo
 				break
 			}
+			if strings.HasPrefix(string(r.Source), "keyserver:") {
+				hint += " and register it at " + geomysKeyserverURL
+				break
+			}
 		}
 
 		return fmt.Errorf(

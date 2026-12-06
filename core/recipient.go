@@ -333,6 +333,18 @@ func ResolveRecipient(ctx context.Context, root *os.Root, pubKeySpec string) ([]
 			return keys, KeySource(pubKeySpec), err
 		}
 		forgeURL = fmt.Sprintf(urls.keys, user)
+	case strings.HasPrefix(pubKeySpec, "keyserver:"):
+		ks, err := defaultKeyserver()
+		if err != nil {
+			return nil, "", err
+		}
+
+		key, err := ks.Lookup(ctx, forgeIdToUser(pubKeySpec), forgeHTTPClient)
+		if err != nil {
+			return nil, "", err
+		}
+
+		return []string{key}, KeySource(pubKeySpec), nil
 	case strings.HasPrefix(pubKeySpec, "https://"):
 		forgeURL = pubKeySpec
 	case strings.HasPrefix(pubKeySpec, "file://"):
@@ -401,6 +413,17 @@ func httpsOnlyRedirect(req *http.Request, via []*http.Request) error {
 
 // resolveLink downloads the public-key material at the given https URL.
 func resolveLink(ctx context.Context, url string, client ...*http.Client) ([]string, error) {
+	data, err := fetchLink(ctx, url, client...)
+	if err != nil {
+		return nil, err
+	}
+
+	return splitByLine(string(data)), nil
+}
+
+// fetchLink downloads at most maxKeyMaterialSize bytes from an https URL.
+// A 404 is reported as errLinkNotFound.
+func fetchLink(ctx context.Context, url string, client ...*http.Client) ([]byte, error) {
 	if !strings.HasPrefix(url, "https://") {
 		// we should not download public keys over http:// or whatever.
 		// https is not ideal either, so links should be noted in the docs to be difficult from a security perspective.
@@ -438,7 +461,7 @@ func resolveLink(ctx context.Context, url string, client ...*http.Client) ([]str
 	tr := io.LimitReader(resp.Body, maxKeyMaterialSize)
 	buf := bytes.Buffer{}
 	_, err = io.Copy(&buf, tr)
-	return splitByLine(buf.String()), err
+	return buf.Bytes(), err
 }
 
 // errUnknownRecipientType marks key types age cannot encrypt to. Forges list

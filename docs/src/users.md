@@ -96,6 +96,23 @@ This is a sesam convention, but maybe it becomes a little [unofficial
 standard](https://xkcd.com/927/). We are watching for forges to offer a proper
 way to register post-quantum keys and will switch to it once one exists.
 
+#### Keyserver
+
+`keyserver:alice@example.com` looks up the age key alice registered for her
+email address at [keyserver.geomys.org](https://keyserver.geomys.org).
+Post-quantum keys are accepted there.
+
+Unlike a forge, the keyserver cannot quietly hand out a different key: every
+key comes with a proof that it is part of a public, append-only
+[transparency log](https://words.filippo.io/keyserver-tlog/) that independent
+witnesses co-sign, and `sesam` refuses keys without a valid proof. What the
+proof cannot show is that the key is alice's *current* one, or that alice and
+not someone with access to her mailbox registered it. Alice can watch the log
+for keys she did not register with `age-keylookup -all alice@example.com`.
+
+As with forge ids, `sesam verify --forge-check` re-fetches the key and
+reports changes.
+
 ## Applying a changed config
 
 Once we've changed the config we can use this command, which should be familiar by now. This will then adjust the repository state accordingly:

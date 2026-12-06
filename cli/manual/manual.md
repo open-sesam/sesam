@@ -1147,24 +1147,45 @@ non-pq keys.
 
 ### Forge ids and post-quantum keys
 
-Forge ids like `github:alice` are limited for post-quantum repositories: forges
+Forge ids like `github:alice` are limited for post-quantum repositories. forges
 only host SSH keys, and there is no post-quantum SSH key type that age can
-encrypt to. As a workaround, alice publishes her post-quantum public key as
-`age.pub` in her profile repository:
+encrypt to. As a workaround for now, we also support fetching the public age
+key from the profile repository that most forges offer (which is just a git
+repo with the same name as your user name). Place a `age.pub` file inside that
+repo and `sesam` will find it.
 
-| Forge id         | Profile repository            |
-|------------------|-------------------------------|
-| `github:alice`   | `github.com/alice/alice`      |
-| `gitlab:alice`   | `gitlab.com/alice/alice`      |
-| `codeberg:alice` | `codeberg.org/alice/.profile` |
+
+| Forge id         | Profile repository            | Documentation link |
+|------------------|-------------------------------|----------------------------------------------|
+| `github:alice`   | `github.com/alice/alice`      | [Docs](https://docs.github.com/en/account-and-profile/how-tos/profile-customization/managing-your-profile-readme) |
+| `gitlab:alice`   | `gitlab.com/alice/alice`      | [Docs](https://docs.gitlab.com/user/profile/#add-details-to-your-profile-with-a-readmeF)           |
+| `codeberg:alice` | `codeberg.org/alice/.profile` | [Docs](https://claytonerrington.com/blog/codeberg-profile/) |
+
 
 The forge id uses that file when it exists and falls back to her SSH keys
 otherwise. To tell her into a non-pq repository anyway, use the SSH keys link
 directly, e.g. `https://github.com/alice.keys`.
 
-This is a sesam convention, not a forge feature. We are watching for forges to
-offer a proper way to register post-quantum keys and will switch to it once
-one exists.
+This is a sesam convention, but maybe it becomes a little [unofficial
+standard](https://xkcd.com/927/). We are watching for forges to offer a proper
+way to register post-quantum keys and will switch to it once one exists.
+
+### Keyserver
+
+`keyserver:alice@example.com` looks up the age key alice registered for her
+email address at [keyserver.geomys.org](https://keyserver.geomys.org).
+Post-quantum keys are accepted there.
+
+Unlike a forge, the keyserver cannot quietly hand out a different key: every
+key comes with a proof that it is part of a public, append-only
+[transparency log](https://words.filippo.io/keyserver-tlog/) that independent
+witnesses co-sign, and `sesam` refuses keys without a valid proof. What the
+proof cannot show is that the key is alice's *current* one, or that alice and
+not someone with access to her mailbox registered it. Alice can watch the log
+for keys she did not register with `age-keylookup -all alice@example.com`.
+
+As with forge ids, `sesam verify --forge-check` re-fetches the key and
+reports changes.
 
 ### Applying a changed config
 

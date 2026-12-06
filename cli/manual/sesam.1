@@ -1406,19 +1406,24 @@ rotate the secret values afterwards. \fBsesam doctor\fR shows who still holds
 non-pq keys.
 
 .SS Forge ids and post-quantum keys
-Forge ids like \fBgithub:alice\fR are limited for post-quantum repositories: forges
+Forge ids like \fBgithub:alice\fR are limited for post-quantum repositories. forges
 only host SSH keys, and there is no post-quantum SSH key type that age can
-encrypt to. As a workaround, alice publishes her post-quantum public key as
-\fBage.pub\fR in her profile repository:
+encrypt to. As a workaround for now, we also support fetching the public age
+key from the profile repository that most forges offer (which is just a git
+repo with the same name as your user name). Place a \fBage.pub\fR file inside that
+repo and \fBsesam\fR will find it.
 
 .TS
 allbox;
-l l 
-l l .
-\fBForge id\fP	\fBProfile repository\fP
-\fBgithub:alice\fR	\fBgithub.com/alice/alice\fR
-\fBgitlab:alice\fR	\fBgitlab.com/alice/alice\fR
-\fBcodeberg:alice\fR	\fBcodeberg.org/alice/.profile\fR
+l l l 
+l l l .
+\fBForge id\fP	\fBProfile repository\fP	\fBDocumentation link\fP
+\fBgithub:alice\fR	\fBgithub.com/alice/alice\fR	Docs
+\[la]https://docs.github.com/en/account\-and\-profile/how\-tos/profile\-customization/managing\-your\-profile\-readme\[ra]
+\fBgitlab:alice\fR	\fBgitlab.com/alice/alice\fR	Docs
+\[la]https://docs.gitlab.com/user/profile/#add\-details\-to\-your\-profile\-with\-a\-readmeF\[ra]
+\fBcodeberg:alice\fR	\fBcodeberg.org/alice/.profile\fR	Docs
+\[la]https://claytonerrington.com/blog/codeberg\-profile/\[ra]
 .TE
 
 .PP
@@ -1427,9 +1432,30 @@ otherwise. To tell her into a non-pq repository anyway, use the SSH keys link
 directly, e.g. \fBhttps://github.com/alice.keys\fR\&.
 
 .PP
-This is a sesam convention, not a forge feature. We are watching for forges to
-offer a proper way to register post-quantum keys and will switch to it once
-one exists.
+This is a sesam convention, but maybe it becomes a little unofficial
+standard
+\[la]https://xkcd.com/927/\[ra]\&. We are watching for forges to offer a proper
+way to register post-quantum keys and will switch to it once one exists.
+
+.SS Keyserver
+\fBkeyserver:alice@example.com\fR looks up the age key alice registered for her
+email address at keyserver.geomys.org
+\[la]https://keyserver.geomys.org\[ra]\&.
+Post-quantum keys are accepted there.
+
+.PP
+Unlike a forge, the keyserver cannot quietly hand out a different key: every
+key comes with a proof that it is part of a public, append-only
+transparency log
+\[la]https://words.filippo.io/keyserver\-tlog/\[ra] that independent
+witnesses co-sign, and \fBsesam\fR refuses keys without a valid proof. What the
+proof cannot show is that the key is alice's \fIcurrent\fP one, or that alice and
+not someone with access to her mailbox registered it. Alice can watch the log
+for keys she did not register with \fBage-keylookup -all alice@example.com\fR\&.
+
+.PP
+As with forge ids, \fBsesam verify --forge-check\fR re-fetches the key and
+reports changes.
 
 .SS Applying a changed config
 Once we've changed the config we can use this command, which should be familiar by now. This will then adjust the repository state accordingly:

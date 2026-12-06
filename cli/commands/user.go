@@ -15,6 +15,12 @@ import (
 
 func guessUserNameFromForgeID(recps []string) (string, error) {
 	for _, recp := range recps {
+		if email, ok := strings.CutPrefix(recp, "keyserver:"); ok {
+			user, _, _ := strings.Cut(strings.TrimSpace(email), "@")
+			slog.Info(fmt.Sprintf("guessed '--user %s' from %s", user, recp))
+			return user, nil
+		}
+
 		for _, prefix := range core.SupportedForges {
 			if strings.HasPrefix(recp, prefix+":") {
 				_, user, _ := strings.Cut(recp, ":")
