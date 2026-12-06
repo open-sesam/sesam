@@ -57,11 +57,12 @@ key concept. Luckily `age` exists, which not only supports `ssh` keys
 for hybrid encryption but also provides a clean encryption format and
 post-quantum keys.
 
-SSH keys are not post-quantum, and age refuses to encrypt a file to
-post-quantum and non-post-quantum recipients at once. A repository therefore uses one
-kind of key. Since forges only host SSH keys, `github:<user>` first looks for
-an `age.pub` in the user's profile repository (`<user>/<user>`) and falls back
-to the SSH keys.
+SSH keys are not post-quantum (yet?), and age refuses to encrypt a file to
+post-quantum and non-post-quantum recipients at once. A repository therefore can use only one
+kind of key. Since forges only host SSH keys (so far), a forge id like `github:<user>`
+first looks for an `age.pub` in the user's profile repository and falls back
+to the SSH keys. This convention is a stopgap until forges can host
+post-quantum keys.
 
 Additionally `age` offers a full [plugin
 system](https://github.com/FiloSottile/awesome-age#plugins), making extending

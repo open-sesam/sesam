@@ -253,14 +253,53 @@ func forgeIdToUser(arg string) string {
 	return strings.TrimSpace(user)
 }
 
-// GitHub hosts no age keys, so `github:<user>` first looks for an age.pub in
-// the user's profile repository (<user>/<user>) - a convention, not a GitHub
-// feature - and falls back to the user's SSH keys. Variables for tests.
+// forgeURLs are the per-forge URL templates; %[1]s is the user name.
+type forgeURLs struct {
+	// agePub is an age.pub in the user's profile repository - a sesam
+	// convention, not a forge feature. Must answer 404 when missing.
+	agePub string
+	keys   string // the user's SSH keys
+	// profileRepo names the profile repository in hints.
+	profileRepo string
+}
+
+// Forges host no age keys, so `<forge>:<user>` first looks for an age.pub in
+// the user's profile repository and falls back to the user's SSH keys.
+// Variables for tests.
 var (
-	githubAgePubURL = "https://raw.githubusercontent.com/%s/%s/HEAD/age.pub"
-	githubKeysURL   = "https://github.com/%s.keys"
+	forges = map[string]forgeURLs{
+		"github": {
+			agePub:      "https://raw.githubusercontent.com/%[1]s/%[1]s/HEAD/age.pub",
+			keys:        "https://github.com/%[1]s.keys",
+			profileRepo: "github.com/%[1]s/%[1]s",
+		},
+		"gitlab": {
+			// The raw web URL redirects to a sign-in page for a missing
+			// project; the API answers 404.
+			agePub:      "https://gitlab.com/api/v4/projects/%[1]s%%2F%[1]s/repository/files/age.pub/raw",
+			keys:        "https://gitlab.com/%[1]s.keys",
+			profileRepo: "gitlab.com/%[1]s/%[1]s",
+		},
+		"codeberg": {
+			agePub:      "https://codeberg.org/%[1]s/.profile/raw/HEAD/age.pub",
+			keys:        "https://codeberg.org/%[1]s.keys",
+			profileRepo: "codeberg.org/%[1]s/.profile",
+		},
+	}
 	forgeHTTPClient *http.Client
 )
+
+// ForgeProfileRepo names where a user of a `<forge>:<user>` source publishes
+// their age.pub, or "" for other sources.
+func ForgeProfileRepo(source KeySource) string {
+	forge, user, ok := strings.Cut(string(source), ":")
+	urls, known := forges[forge]
+	if !ok || !known {
+		return ""
+	}
+
+	return fmt.Sprintf(urls.profileRepo, strings.TrimSpace(user))
+}
 
 // errLinkNotFound reports a key link answered with 404.
 var errLinkNotFound = errors.New("not found")
@@ -282,19 +321,18 @@ const maxKeyMaterialSize = 32 * 1024
 // sesam-relative), so the key file lives inside the repository and
 // every other admin can resolve the same spec.
 func ResolveRecipient(ctx context.Context, root *os.Root, pubKeySpec string) ([]string, KeySource, error) {
+	forge, _, _ := strings.Cut(pubKeySpec, ":")
+	urls, isForge := forges[forge]
+
 	var forgeURL string
 	switch {
-	case strings.HasPrefix(pubKeySpec, "github:"):
+	case isForge:
 		user := url.QueryEscape(forgeIdToUser(pubKeySpec))
-		keys, err := resolveLink(ctx, fmt.Sprintf(githubAgePubURL, user, user), forgeHTTPClient)
+		keys, err := resolveLink(ctx, fmt.Sprintf(urls.agePub, user), forgeHTTPClient)
 		if !errors.Is(err, errLinkNotFound) {
 			return keys, KeySource(pubKeySpec), err
 		}
-		forgeURL = fmt.Sprintf(githubKeysURL, user)
-	case strings.HasPrefix(pubKeySpec, "gitlab:"):
-		forgeURL = fmt.Sprintf("https://gitlab.com/%s.keys", url.QueryEscape(forgeIdToUser(pubKeySpec)))
-	case strings.HasPrefix(pubKeySpec, "codeberg:"):
-		forgeURL = fmt.Sprintf("https://codeberg.org/%s.keys", url.QueryEscape(forgeIdToUser(pubKeySpec)))
+		forgeURL = fmt.Sprintf(urls.keys, user)
 	case strings.HasPrefix(pubKeySpec, "https://"):
 		forgeURL = pubKeySpec
 	case strings.HasPrefix(pubKeySpec, "file://"):

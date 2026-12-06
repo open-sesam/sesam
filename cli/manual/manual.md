@@ -1119,7 +1119,8 @@ deployment. We can do so by adding some more users and a new group:
 We've used two new ways to fetch the keys:
 
 * `github:alice` will use all configured public keys of the GitHub user
-`alice` (actually it's just the `https://github.com/alice.keys`). Many forges support an API to fetch this information. You can also use
+`alice` (actually it's just the `https://github.com/alice.keys`, unless alice
+published an `age.pub`, see Post-quantum keys). Many forges support an API to fetch this information. You can also use
 `gitlab:` or `codeberg:`. This makes adding new users really easy, as you most
 likely already know the user name of your peer on your favorite forge.
 The public key will be fetched only once initially and the result is cached. Apart from the first time there is no online access required therefore.
@@ -1144,11 +1145,26 @@ versions of the secrets in git history stay encrypted to the non-pq keys, so
 rotate the secret values afterwards. `sesam doctor` shows who still holds
 non-pq keys.
 
-Forges only host SSH keys. To keep `github:alice` working, alice publishes her
-post-quantum public key as `age.pub` in her profile repository
-(`github.com/alice/alice`). `github:alice` uses that file when it exists and
-falls back to her SSH keys otherwise. To tell her into a non-pq repository
-anyway, use `https://github.com/alice.keys`.
+### Forge ids and post-quantum keys
+
+Forge ids like `github:alice` are limited for post-quantum repositories: forges
+only host SSH keys, and there is no post-quantum SSH key type that age can
+encrypt to. As a workaround, alice publishes her post-quantum public key as
+`age.pub` in her profile repository:
+
+| Forge id         | Profile repository            |
+|------------------|-------------------------------|
+| `github:alice`   | `github.com/alice/alice`      |
+| `gitlab:alice`   | `gitlab.com/alice/alice`      |
+| `codeberg:alice` | `codeberg.org/alice/.profile` |
+
+The forge id uses that file when it exists and falls back to her SSH keys
+otherwise. To tell her into a non-pq repository anyway, use the SSH keys link
+directly, e.g. `https://github.com/alice.keys`.
+
+This is a sesam convention, not a forge feature. We are watching for forges to
+offer a proper way to register post-quantum keys and will switch to it once
+one exists.
 
 ### Applying a changed config
 
@@ -1649,8 +1665,8 @@ Post-quantum keys.
 
 This will be run on `sesam verify --post-quantum`
 
-It only warns: non-pq repositories stay valid, so it does not give
-`sesam verify` a non-zero exit code.
+It only warns, but does not fail the verify for now. This may change in future
+versions, depending on the state of cryptography at that point in time.
 
 ### Running everything
 

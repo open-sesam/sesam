@@ -45,7 +45,8 @@ deployment. We can do so by adding some more users and a new group:
 We've used two new ways to fetch the keys:
 
 * `github:alice` will use all configured public keys of the GitHub user
-`alice` (actually it's just the `https://github.com/alice.keys`). Many forges support an API to fetch this information. You can also use
+`alice` (actually it's just the `https://github.com/alice.keys`, unless alice
+published an `age.pub`, see [Post-quantum keys](#post-quantum-keys)). Many forges support an API to fetch this information. You can also use
 `gitlab:` or `codeberg:`. This makes adding new users really easy, as you most
 likely already know the user name of your peer on your favorite forge.
 The public key will be fetched only once initially and the result is cached. Apart from the first time there is no online access required therefore.
@@ -70,11 +71,30 @@ versions of the secrets in git history stay encrypted to the non-pq keys, so
 rotate the secret values afterwards. `sesam doctor` shows who still holds
 non-pq keys.
 
-Forges only host SSH keys. To keep `github:alice` working, alice publishes her
-post-quantum public key as `age.pub` in her profile repository
-(`github.com/alice/alice`). `github:alice` uses that file when it exists and
-falls back to her SSH keys otherwise. To tell her into a non-pq repository
-anyway, use `https://github.com/alice.keys`.
+#### Forge ids and post-quantum keys
+
+Forge ids like `github:alice` are limited for post-quantum repositories. forges
+only host SSH keys, and there is no post-quantum SSH key type that age can
+encrypt to. As a workaround for now, we also support fetching the public age
+key from the profile repository that most forges offer (which is just a git
+repo with the same name as your user name). Place a `age.pub` file inside that
+repo and `sesam` will find it.
+
+
+| Forge id         | Profile repository            | Documentation link |
+|------------------|-------------------------------|----------------------------------------------|
+| `github:alice`   | `github.com/alice/alice`      | [Docs](https://docs.github.com/en/account-and-profile/how-tos/profile-customization/managing-your-profile-readme) |
+| `gitlab:alice`   | `gitlab.com/alice/alice`      | [Docs](https://docs.gitlab.com/user/profile/#add-details-to-your-profile-with-a-readmeF)           |
+| `codeberg:alice` | `codeberg.org/alice/.profile` | [Docs](https://claytonerrington.com/blog/codeberg-profile/) |
+
+
+The forge id uses that file when it exists and falls back to her SSH keys
+otherwise. To tell her into a non-pq repository anyway, use the SSH keys link
+directly, e.g. `https://github.com/alice.keys`.
+
+This is a sesam convention, but maybe it becomes a little [unofficial
+standard](https://xkcd.com/927/). We are watching for forges to offer a proper
+way to register post-quantum keys and will switch to it once one exists.
 
 ## Applying a changed config
 

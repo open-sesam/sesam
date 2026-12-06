@@ -530,7 +530,7 @@ func TestResolveLinkHTTP4xx(t *testing.T) {
 
 // TestResolveGitHubAgePub covers the age.pub convention: a key published in
 // the profile repository wins, a missing one falls back to the SSH keys.
-func TestResolveGitHubAgePub(t *testing.T) {
+func TestResolveForgeAgePub(t *testing.T) {
 	tests := []struct {
 		name       string
 		agePubCode int
@@ -542,38 +542,58 @@ func TestResolveGitHubAgePub(t *testing.T) {
 		{name: "age.pub errors", agePubCode: http.StatusInternalServerError, wantErr: "failed with code 500"},
 	}
 
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-				switch r.URL.Path {
-				case "/alice/alice/HEAD/age.pub":
-					if tt.agePubCode != http.StatusOK {
-						http.Error(w, "nope", tt.agePubCode)
-						return
+	for _, forge := range SupportedForges {
+		for _, tt := range tests {
+			t.Run(forge+"/"+tt.name, func(t *testing.T) {
+				srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					switch r.URL.Path {
+					case "/agepub/alice":
+						if tt.agePubCode != http.StatusOK {
+							http.Error(w, "nope", tt.agePubCode)
+							return
+						}
+						_, _ = w.Write([]byte("# my age key\nage1pq1published\n"))
+					case "/keys/alice":
+						_, _ = w.Write([]byte("ssh-ed25519 AAAAfallback\n"))
+					default:
+						http.NotFound(w, r)
 					}
-					_, _ = w.Write([]byte("# my age key\nage1pq1published\n"))
-				case "/alice.keys":
-					_, _ = w.Write([]byte("ssh-ed25519 AAAAfallback\n"))
-				default:
-					http.NotFound(w, r)
+				}))
+				defer srv.Close()
+
+				oldForges, oldClient := forges, forgeHTTPClient
+				forges = map[string]forgeURLs{forge: {agePub: srv.URL + "/agepub/%[1]s", keys: srv.URL + "/keys/%[1]s"}}
+				forgeHTTPClient = srv.Client()
+				t.Cleanup(func() { forges, forgeHTTPClient = oldForges, oldClient })
+
+				got, source, err := ResolveRecipient(t.Context(), nil, forge+":alice")
+				if tt.wantErr != "" {
+					require.ErrorContains(t, err, tt.wantErr)
+					return
 				}
-			}))
-			defer srv.Close()
 
-			oldAgePub, oldKeys, oldClient := githubAgePubURL, githubKeysURL, forgeHTTPClient
-			githubAgePubURL, githubKeysURL, forgeHTTPClient = srv.URL+"/%s/%s/HEAD/age.pub", srv.URL+"/%s.keys", srv.Client()
-			t.Cleanup(func() { githubAgePubURL, githubKeysURL, forgeHTTPClient = oldAgePub, oldKeys, oldClient })
+				require.NoError(t, err)
+				require.Equal(t, tt.want, got)
+				require.Equal(t, KeySource(forge+":alice"), source)
+			})
+		}
+	}
+}
 
-			got, source, err := ResolveRecipient(t.Context(), nil, "github:alice")
-			if tt.wantErr != "" {
-				require.ErrorContains(t, err, tt.wantErr)
-				return
-			}
+func TestForgeProfileRepo(t *testing.T) {
+	tests := []struct {
+		source KeySource
+		want   string
+	}{
+		{"github:alice", "github.com/alice/alice"},
+		{"gitlab:alice", "gitlab.com/alice/alice"},
+		{"codeberg:alice", "codeberg.org/alice/.profile"},
+		{KeySourceManual, ""},
+		{"https://example.com/alice.keys", ""},
+	}
 
-			require.NoError(t, err)
-			require.Equal(t, tt.want, got)
-			require.Equal(t, KeySource("github:alice"), source)
-		})
+	for _, tt := range tests {
+		require.Equal(t, tt.want, ForgeProfileRepo(tt.source), tt.source)
 	}
 }
 
