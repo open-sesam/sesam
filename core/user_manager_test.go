@@ -760,21 +760,19 @@ func TestUserTellMixesKinds(t *testing.T) {
 	}
 }
 
-// A key batch can swap all keys at once; regeneration waits for its end.
-func TestKeyBatchSwitchesToPostQuantum(t *testing.T) {
+// Swapping the last non-pq key switches the repository; it cannot fall back.
+func TestUserSwitchesToPostQuantum(t *testing.T) {
 	um, admin := buildTestUserManager(t)
 	pqID, err := age.GenerateHybridIdentity()
 	require.NoError(t, err)
 
-	um.BeginKeyBatch()
 	require.NoError(t, um.UserAddRecipient(context.Background(), "admin", []string{pqID.Recipient().String()}))
 	require.NoError(t, um.UserRmRecipient(context.Background(), "admin", []string{admin.Recipient.String()}))
-	require.NoError(t, um.EndKeyBatch())
 
 	require.True(t, um.state.keyring.Recipients([]string{"admin"}).AllPostQuantum())
 	require.Empty(t, um.state.ClassicRecipientUsers())
 	signKey, _ := um.state.keyring.SignPubKey("admin")
-	require.Equal(t, MhMLDSA65Ed25519Pub, signKey.Code, "regen was deferred to the end of the batch")
+	require.Equal(t, MhMLDSA65Ed25519Pub, signKey.Code)
 
 	// Only the post-quantum identity can open the audit log now.
 	pqIdentity := &Identity{Identity: pqID, pub: newStringPubKey(pqID.Recipient().String())}
@@ -785,20 +783,7 @@ func TestKeyBatchSwitchesToPostQuantum(t *testing.T) {
 
 	_, err = LoadAuditLog(um.root, Identities{admin.Identity})
 	require.Error(t, err)
-}
 
-// Once every key is post-quantum, a batch may not bring a non-pq one back.
-func TestKeyBatchRefusesFallbackToNonPQ(t *testing.T) {
-	um, admin := buildTestUserManager(t)
-	pqID, err := age.GenerateHybridIdentity()
-	require.NoError(t, err)
-
-	um.BeginKeyBatch()
-	require.NoError(t, um.UserAddRecipient(context.Background(), "admin", []string{pqID.Recipient().String()}))
-	require.NoError(t, um.UserRmRecipient(context.Background(), "admin", []string{admin.Recipient.String()}))
-	require.NoError(t, um.EndKeyBatch())
-
-	um.BeginKeyBatch()
-	require.NoError(t, um.UserAddRecipient(context.Background(), "admin", []string{admin.Recipient.String()}))
-	require.ErrorContains(t, um.EndKeyBatch(), "refusing non-pq keys for admin")
+	err = um.UserAddRecipient(context.Background(), "admin", []string{admin.Recipient.String()})
+	require.ErrorContains(t, err, "age-keygen -pq")
 }

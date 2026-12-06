@@ -81,16 +81,10 @@ func (s *Stage) ConfigApply(ctx context.Context, opts ConfigApplyOpts) ([]diff.C
 		return nil, err
 	}
 
-	// Key work waits for the last step, so the audit key is re-encrypted once.
-	// An error rolls the stage back, batch included.
-	s.user.BeginKeyBatch()
 	for _, change := range plan.Changes {
 		if err := s.applyChange(ctx, change); err != nil {
 			return nil, fmt.Errorf("failed to apply %q: %w%s", change, err, keyMoveHint(plan.Changes, change, err))
 		}
-	}
-	if err := s.user.EndKeyBatch(); err != nil {
-		return nil, fmt.Errorf("failed to apply sesam.yml: %w", err)
 	}
 
 	// The plan is only correct if it actually closed the gap. Re-diffing
