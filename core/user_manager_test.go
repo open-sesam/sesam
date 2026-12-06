@@ -480,6 +480,7 @@ func TestUserAddRecipientSuccess(t *testing.T) {
 // Re-adding a key bob already holds must not diverge the keyring from the
 // verified state: both must keep exactly one entry (regression - the state
 // used to gain a phantom second entry that broke a later rm_recipients).
+// Nothing changed, so neither the log nor bob's sign key may change either.
 func TestUserAddRecipientReAddIsConsistent(t *testing.T) {
 	um, _ := buildTestUserManager(t)
 	bob := newTestUser(t, "bob")
@@ -487,6 +488,8 @@ func TestUserAddRecipientReAddIsConsistent(t *testing.T) {
 		context.Background(), "bob", []string{bob.Recipient.String()}, []string{"dev"},
 	))
 
+	entriesBefore := len(um.state.auditLog.Entries)
+	signKeyBefore, _ := um.state.keyring.SignPubKey("bob")
 	require.NoError(t, um.UserAddRecipient(
 		context.Background(), "bob", []string{bob.Recipient.String()},
 	))
@@ -496,6 +499,31 @@ func TestUserAddRecipientReAddIsConsistent(t *testing.T) {
 	require.Len(t, vu.Recps, 1, "state must not gain a phantom duplicate")
 	require.Len(t, um.state.keyring.Recipients([]string{"bob"}), 1,
 		"keyring and state must agree on the recipient count")
+	require.Len(t, um.state.auditLog.Entries, entriesBefore)
+	signKeyAfter, _ := um.state.keyring.SignPubKey("bob")
+	require.True(t, signKeyBefore.Equal(signKeyAfter))
+}
+
+// Re-adding a known key under a new source records the source, but keeps
+// bob's sign key.
+func TestUserAddRecipientNewSourceKeepsSignKey(t *testing.T) {
+	um, _ := buildTestUserManager(t)
+	bob := newTestUser(t, "bob")
+	require.NoError(t, um.UserTell(
+		context.Background(), "bob", []string{bob.Recipient.String()}, []string{"dev"},
+	))
+	require.NoError(t, um.root.WriteFile("bob.pub", []byte(bob.Recipient.String()+"\n"), 0o600))
+
+	entriesBefore := len(um.state.auditLog.Entries)
+	signKeyBefore, _ := um.state.keyring.SignPubKey("bob")
+	require.NoError(t, um.UserAddRecipient(context.Background(), "bob", []string{"file://bob.pub"}))
+
+	vu, _ := um.state.UserExists("bob")
+	require.Len(t, vu.Recps, 1)
+	require.Equal(t, KeySource("file://bob.pub"), vu.Recps[0].Source)
+	require.Len(t, um.state.auditLog.Entries, entriesBefore+1, "only the add entry, no sign key rotation")
+	signKeyAfter, _ := um.state.keyring.SignPubKey("bob")
+	require.True(t, signKeyBefore.Equal(signKeyAfter))
 }
 
 func TestUserAddRecipientNonAdmin(t *testing.T) {

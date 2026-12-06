@@ -286,6 +286,21 @@ func (um *UserManager) UserAddRecipient(ctx context.Context, user string, pubKey
 		return err
 	}
 
+	// Re-adding known keys must not rotate the sign key: that would only
+	// invalidate the footers this user signed. A changed source is still logged.
+	var newKeys, newSource bool
+	if vu, ok := um.state.UserExists(user); ok {
+		for _, recp := range recps {
+			idx := slices.IndexFunc(vu.Recps, func(r *Recipient) bool { return r.Equal(recp) })
+			newKeys = newKeys || idx < 0
+			newSource = newSource || (idx >= 0 && vu.Recps[idx].Source != recp.Source)
+		}
+		if !newKeys && !newSource {
+			slog.Info("user already has these keys", slog.String("user", user))
+			return nil
+		}
+	}
+
 	if err := um.state.FeedEntry(
 		um.signer,
 		newAuditEntry(um.signer.UserName(), &DetailUserAddRecipients{
@@ -294,6 +309,10 @@ func (um *UserManager) UserAddRecipient(ctx context.Context, user string, pubKey
 		}),
 	); err != nil {
 		return err
+	}
+
+	if !newKeys {
+		return nil
 	}
 
 	// make sure new recipients can also decrypt the log.
