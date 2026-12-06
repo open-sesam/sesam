@@ -6,10 +6,10 @@ sesam-repo admin base.txt
 
 cp $TMPDIR/base.txt s
 exec sesam add s --group admin
-exec sesam tell --user bob --recipient $BOB_PUBKEY --group admin
-exec sesam tell --user carol --recipient $CAROL_PUBKEY --group dev
-exec sesam tell --user dave --recipient age1tdy2pxsfwpxxe0c9cuwty8zpsv6uuhf4zyug5f9lfl982lh3tctqrw2ll7 --group dev
-exec sesam user add-recipient --user dave --recipient 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGton+aQGCo+e3c/DPpR6qXCZwBNlh15Aqwua74O/SFA'
+exec sesam tell bob --recipient $BOB_PUBKEY --group admin
+exec sesam tell carol --recipient $CAROL_PUBKEY --group dev
+exec sesam tell dave --recipient age1tdy2pxsfwpxxe0c9cuwty8zpsv6uuhf4zyug5f9lfl982lh3tctqrw2ll7 --group dev
+exec sesam tell dave --recipient 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGton+aQGCo+e3c/DPpR6qXCZwBNlh15Aqwua74O/SFA'
 exec git add -A
 exec git commit -m 'base: bob admin, carol and dave dev'
 exec git branch develop
@@ -17,8 +17,8 @@ exec git branch develop
 # develop: bob kills carol and removes dave's second key.
 exec git checkout develop
 env SESAM_ID=$BOB_KEY
-exec sesam kill --user carol
-exec sesam user remove-recipient --user dave --recipient 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGton+aQGCo+e3c/DPpR6qXCZwBNlh15Aqwua74O/SFA'
+exec sesam kill carol
+exec sesam user remove-recipient dave --recipient 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGton+aQGCo+e3c/DPpR6qXCZwBNlh15Aqwua74O/SFA'
 exec git add -A
 exec git commit -m 'develop: bob kills carol, removes a key of dave'
 
@@ -26,7 +26,7 @@ exec git commit -m 'develop: bob kills carol, removes a key of dave'
 env SESAM_ID=$ADMIN_KEY
 exec git checkout -b feature HEAD~1
 grep AAAAC3NzaC1lZDI1NTE5AAAAIGton sesam.yml
-exec sesam kill --user bob
+exec sesam kill bob
 exec git add -A
 exec git commit -m 'feature: kill bob'
 
@@ -41,8 +41,8 @@ exec sesam user ls
 exec git checkout develop
 exec git merge --squash feature
 exec git commit --no-verify -m 'squash feature'
-exec sesam verify --truncate
-stderr 'Audit log history: ok'
+exec sesam verify --history
+stderr 'History: ok'
 exec sesam user ls
 ! stdout carol
 ! stdout bob

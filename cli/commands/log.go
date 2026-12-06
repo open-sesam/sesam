@@ -264,7 +264,6 @@ func HandleLog(ctx context.Context, cmd *cli.Command, r *repo.Repo) error {
 	userColor := termenv.ANSIBrightCyan
 
 	t := table.NewWriter()
-	t.SetOutputMirror(os.Stdout)
 	t.SuppressTrailingSpaces()
 
 	// A borderless table aligns the columns while staying ANSI-width aware, so
@@ -309,6 +308,5 @@ func HandleLog(ctx context.Context, cmd *cli.Command, r *repo.Repo) error {
 		return err
 	}
 
-	t.Render()
-	return nil
+	return page(ctx, os.Stdout, t.Render()+"\n", usePager(cmd))
 }

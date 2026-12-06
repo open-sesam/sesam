@@ -23,7 +23,7 @@ exec git commit -m 'topic: change s'
 # OURS leaves the secret alone and only touches the audit log, so the merge has
 # something to do without the two sides ever meeting on the object.
 exec git checkout master
-exec sesam tell --user bob --recipient $BOB_PUBKEY --group dev
+exec sesam tell bob --recipient $BOB_PUBKEY --group dev
 exec git add -A
 exec git commit -m 'ours: add bob'
 

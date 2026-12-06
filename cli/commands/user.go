@@ -18,13 +18,13 @@ func guessUserNameFromForgeID(recps []string) (string, error) {
 		for _, prefix := range core.SupportedForges {
 			if strings.HasPrefix(recp, prefix+":") {
 				_, user, _ := strings.Cut(recp, ":")
-				slog.Info(fmt.Sprintf("guessed '--user %s' from %s", user, recp))
+				slog.Info(fmt.Sprintf("guessed user %s from %s", user, recp))
 				return user, nil
 			}
 		}
 	}
 
-	return "", fmt.Errorf("failed to guess user name - please pass --user")
+	return "", fmt.Errorf("failed to guess user name - please pass <user>")
 }
 
 // HandleTell adds a user/group relation and updates access.
@@ -38,7 +38,7 @@ func HandleTell(ctx context.Context, cmd *cli.Command, r *repo.Repo) error {
 	// The "at least one group" rule is enforced where the resulting membership
 	// is known: Stage.UserTell dispatches recipient-only/no-op updates for
 	// existing users, and core rejects a brand-new user with no groups.
-	user := cmd.String("user")
+	user := cmd.StringArg("user")
 	if user == "" {
 		var err error
 		user, err = guessUserNameFromForgeID(recipients)
@@ -62,31 +62,15 @@ func HandleTell(ctx context.Context, cmd *cli.Command, r *repo.Repo) error {
 }
 
 func HandleKill(ctx context.Context, cmd *cli.Command, r *repo.Repo) error {
-	user := cmd.String("user")
+	user := cmd.StringArg("user")
+	if user == "" {
+		return fmt.Errorf("need <user>")
+	}
 	noSeal := cmd.Bool("no-seal")
 
 	// kill + reseal commit atomically as a single .sesam swap.
 	return r.Update(func(s *repo.Stage) error {
 		if err := s.UserKill(user); err != nil {
-			return err
-		}
-		if noSeal {
-			return nil
-		}
-		return sealStage(ctx, cmd, r, s)
-	})
-}
-
-func HandleUserChangeGroups(ctx context.Context, cmd *cli.Command, r *repo.Repo) error {
-	user := cmd.String("user")
-	groups, additive, err := resolveGroups(cmd, true)
-	if err != nil {
-		return err
-	}
-	noSeal := cmd.Bool("no-seal")
-
-	return r.Update(func(s *repo.Stage) error {
-		if err := s.UserChangeGroups(user, groups, additive); err != nil {
 			return err
 		}
 		if noSeal {
@@ -108,24 +92,11 @@ func HandleRenameUser(_ context.Context, cmd *cli.Command, r *repo.Repo) error {
 	})
 }
 
-func HandleUserAddRecipient(ctx context.Context, cmd *cli.Command, r *repo.Repo) error {
-	user := cmd.String("user")
-	recipients := cmd.StringSlice("recipient")
-	noSeal := cmd.Bool("no-seal")
-
-	return r.Update(func(s *repo.Stage) error {
-		if err := s.UserAddRecipient(ctx, user, recipients); err != nil {
-			return err
-		}
-		if noSeal {
-			return nil
-		}
-		return sealStage(ctx, cmd, r, s)
-	})
-}
-
 func HandleUserRemoveRecipient(ctx context.Context, cmd *cli.Command, r *repo.Repo) error {
-	user := cmd.String("user")
+	user := cmd.StringArg("user")
+	if user == "" {
+		return fmt.Errorf("need <user>")
+	}
 	recipients := cmd.StringSlice("recipient")
 	noSeal := cmd.Bool("no-seal")
 
@@ -184,7 +155,10 @@ func HandleUserRemoveRecipient(ctx context.Context, cmd *cli.Command, r *repo.Re
 }
 
 func HandleUserRegenerateSignKey(ctx context.Context, cmd *cli.Command, r *repo.Repo) error {
-	user := cmd.String("user")
+	user := cmd.StringArg("user")
+	if user == "" {
+		return fmt.Errorf("need <user>")
+	}
 	noSeal := cmd.Bool("no-seal")
 
 	return r.Update(func(s *repo.Stage) error {

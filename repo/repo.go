@@ -56,18 +56,18 @@ type Repo struct {
 type VerifyMode string
 
 const (
-	// VerifyModeAll runs the default check (chain verify + root hash verify)
-	VerifyModeAll = "all"
+	// VerifyModeDisk runs the default check (chain verify + root hash verify)
+	VerifyModeDisk = "disk"
 
 	// VerifyModeNoDisk will skip the root hash check
 	VerifyModeNoDisk = "no-disk"
 
-	VerifyModeDefault = VerifyModeAll
+	VerifyModeDefault = VerifyModeDisk
 )
 
 func ToVerifyMode(s string) (VerifyMode, error) {
 	switch s {
-	case VerifyModeAll:
+	case VerifyModeDisk:
 	case VerifyModeNoDisk:
 	default:
 		return VerifyMode(""), fmt.Errorf("invalid verify mode: %s", s)
@@ -623,20 +623,20 @@ type SecretInfo struct {
 
 // VerifyOptions selects which verification checks Verify should run.
 type VerifyOptions struct {
-	// Truncation checks if the audit log was truncated over the git history.
-	Truncation bool
+	// History checks if the audit log was truncated over the git history.
+	History bool
 
-	// TruncationWorktree makes Truncation also check the uncommitted log on disk,
+	// HistoryWorktree makes History also check the uncommitted log on disk,
 	// not only the staged one.
-	TruncationWorktree bool
+	HistoryWorktree bool
 
 	// KeyReuse checks if different users re-use the same public keys.
 	// This should be forbidden by logic in sesam while adding for a single
 	// user, but someone could play dirty tricks (or we have a bug...)
 	KeyReuse bool
 
-	// ForgeCheck will check if the public keys on forge-side changed.
-	ForgeCheck bool
+	// KeySources will check if the public keys at the users' key sources changed.
+	KeySources bool
 
 	// Integrity checks the integrity of all files and whether they match the
 	// current seal's root hash.
@@ -649,13 +649,13 @@ type VerifyOptions struct {
 
 // VerifyReport carries the per-check outcome from Verify.
 type VerifyReport struct {
-	Success       bool                  `json:"success"`
-	Integrity     *core.IntegrityReport `json:"integrity,omitempty"`
-	TruncateError error                 `json:"truncate_error,omitempty"`
-	// TruncateStoppedAt is the commit the history check could not read past.
-	TruncateStoppedAt string                 `json:"truncate_stopped_at,omitempty"`
-	ForgeCheckReport  *core.ForgeReport      `json:"forge_report,omitempty"`
-	SharedPublicKeys  []core.SharedPublicKey `json:"shared_public_keys,omitempty"`
+	Success      bool                  `json:"success"`
+	Integrity    *core.IntegrityReport `json:"integrity,omitempty"`
+	HistoryError error                 `json:"history_error,omitempty"`
+	// HistoryStoppedAt is the commit the history check could not read past.
+	HistoryStoppedAt string                 `json:"history_stopped_at,omitempty"`
+	KeySources       *core.KeySourceReport  `json:"key_sources,omitempty"`
+	SharedPublicKeys []core.SharedPublicKey `json:"shared_public_keys,omitempty"`
 
 	// CommittedConfigChanges are steps sesam.yml currently declares that the
 	// config committed at HEAD would already carry out on its own. Verify only
@@ -673,7 +673,7 @@ func (rep *VerifyReport) OK() bool {
 		return false
 	}
 
-	if rep.TruncateError != nil {
+	if rep.HistoryError != nil {
 		return false
 	}
 
@@ -685,7 +685,7 @@ func (rep *VerifyReport) OK() bool {
 		return false
 	}
 
-	// NOTE: ForgeCheckReport may exist, they're more informal.
+	// NOTE: KeySources may exist, they're more informal.
 	return true
 }
 

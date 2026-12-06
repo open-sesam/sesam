@@ -32,8 +32,8 @@ exec git commit --no-edit
 exec git rev-list --first-parent HEAD
 stdout -count=2 '^[0-9a-f]{40}$'
 
-exec sesam verify --truncate
-stderr 'Audit log history: ok'
+exec sesam verify --history
+stderr 'History: ok'
 
 -- s.txt --
 top secret

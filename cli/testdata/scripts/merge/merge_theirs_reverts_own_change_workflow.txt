@@ -6,22 +6,22 @@
 sesam-repo
 
 # Base: bob in dev.
-exec sesam tell --user bob --recipient $BOB_PUBKEY --group dev
+exec sesam tell bob --recipient $BOB_PUBKEY --group dev
 exec git add -A
 exec git commit -m 'add bob'
 
 # OURS: bob gains sec.
 exec git checkout -b ours
-exec sesam user change-groups --user bob --group-add sec
+exec sesam tell bob --group-add sec
 exec git add -A
 exec git commit -m 'ours: bob += sec'
 
 # THEIRS: bob gains ops, then loses it again.
 exec git checkout -b theirs ours~1
-exec sesam user change-groups --user bob --group-add ops
+exec sesam tell bob --group-add ops
 exec git add -A
 exec git commit -m 'theirs: bob += ops'
-exec sesam user change-groups --user bob --group dev
+exec sesam tell bob --group dev
 exec git add -A
 exec git commit -m 'theirs: bob -= ops'
 

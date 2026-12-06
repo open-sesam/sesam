@@ -32,15 +32,29 @@ cp .sesam/objects/raw.txt.sesam .sesam/objects/extra.txt.sesam
 stderr 'root hash mismatch'
 ! exists started-default
 
-! exec sesam --verify-mode all run --secret RAW=raw.txt -- touch started-all
+! exec sesam --verify-mode disk run --secret RAW=raw.txt -- touch started-disk
 stderr 'root hash mismatch'
-! exists started-all
+! exists started-disk
 
 exec sesam --verify-mode no-disk run --secret RAW=raw.txt -- sh -c 'cat "$RAW"'
 cmp stdout raw-fixture
 exec sesam run --verify-mode no-disk --secret RAW=raw.txt -- sh -c 'cat "$RAW"'
 cmp stdout raw-fixture
+
+# SESAM_VERIFY_MODE sets the mode; the flag wins over it.
+env SESAM_VERIFY_MODE=no-disk
+exec sesam run --secret RAW=raw.txt -- touch started-env
+exists started-env
+! exec sesam --verify-mode disk run --secret RAW=raw.txt -- touch started-env-flag
+stderr 'root hash mismatch'
+! exists started-env-flag
+env SESAM_VERIFY_MODE=
 rm .sesam/objects/extra.txt.sesam
+
+# The old name of the default mode is gone.
+! exec sesam --verify-mode all run --secret RAW=raw.txt -- touch started-all
+stderr 'invalid verify mode: all'
+! exists started-all
 
 # Invalid modes are rejected regardless of flag position.
 ! exec sesam --verify-mode invalid run --secret RAW=raw.txt -- touch started-invalid

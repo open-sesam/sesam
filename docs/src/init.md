@@ -171,7 +171,7 @@ for any branch that carries a `.sesam` directory:
 - **Self-hosted:** `receive.denyNonFastForwards = true`, or a pre-receive hook.
 
 If a force-push does happen, do not trust the remote state. Compare against a
-known-good clone and run `sesam verify --all` before relying on any secret.
+known-good clone and run `sesam verify` before relying on any secret.
 
 The linear-history requirement is usually the better default anyway, and most
 forges make it a one-click setting.

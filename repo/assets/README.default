@@ -67,9 +67,9 @@ Alternatively:
 1. Edit `sesam.yml` and remove the secret there.
 2. Run `sesam apply`.
 
-## Removing persons
+## Removing users
 
-1. Run `sesam kill --user <name>`
+1. Run `sesam kick <name>`
 2. Rotate the secrets the user had access to.
 
 Alternatively:

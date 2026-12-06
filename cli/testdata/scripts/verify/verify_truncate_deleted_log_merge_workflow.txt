@@ -17,8 +17,8 @@ exec git branch side
 exec sesam add s.txt --group dev
 exec git add -A
 exec git commit -m 'add secret'
-exec sesam verify --truncate
-stderr 'Audit log history: ok'
+exec sesam verify --history
+stderr 'History: ok'
 
 # The hooks go from here on: without a log there is no vault for them to load.
 exec sesam hook uninstall
@@ -40,7 +40,7 @@ exec git add -f .sesam/audit/log.jsonl
 exec git commit --amend --no-verify --no-edit
 
 # no-disk isolates the history check from the on-disk mismatches.
-! exec sesam --verify-mode no-disk verify --truncate
+! exec sesam --verify-mode no-disk verify --history
 stderr 'audit log was removed from history'
 
 -- s.txt --

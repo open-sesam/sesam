@@ -3,6 +3,7 @@ package commands
 import (
 	"context"
 	"fmt"
+	"os"
 	"sort"
 	"strings"
 
@@ -12,7 +13,7 @@ import (
 )
 
 // HandleListSecrets prints tracked secret metadata.
-func HandleListSecrets(_ context.Context, cmd *cli.Command, r *repo.Repo) error {
+func HandleListSecrets(ctx context.Context, cmd *cli.Command, r *repo.Repo) error {
 	dirs, err := toRepoPaths(r.SesamDir(), cmd.StringArgs("dir"))
 	if err != nil {
 		return err
@@ -48,13 +49,12 @@ func HandleListSecrets(_ context.Context, cmd *cli.Command, r *repo.Repo) error 
 		})
 	}
 	t.AppendFooter([]any{"", "", fmt.Sprintf("%d secrets", len(secrets))})
-	t.Render()
 
-	return nil
+	return page(ctx, os.Stdout, t.Render()+"\n", usePager(cmd))
 }
 
 // HandleListUsers lists users, groups, and access bindings.
-func HandleListUsers(_ context.Context, cmd *cli.Command, r *repo.Repo) error {
+func HandleListUsers(ctx context.Context, cmd *cli.Command, r *repo.Repo) error {
 	users, err := r.ListUsers()
 	if err != nil {
 		return err
@@ -88,9 +88,8 @@ func HandleListUsers(_ context.Context, cmd *cli.Command, r *repo.Repo) error {
 		})
 	}
 	t.AppendFooter([]any{"", "", "", "", "", fmt.Sprintf("%d users", len(users))})
-	t.Render()
 
-	return nil
+	return page(ctx, os.Stdout, t.Render()+"\n", usePager(cmd))
 }
 
 func sortedGroups(groups []string) []string {

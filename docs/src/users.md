@@ -113,25 +113,25 @@ You can have the same effect without editing configs:
 
 ```bash
 # Add users like above:
-sesam tell --user alice --recipient "github:alice"
-sesam tell --user peter --recipient "file://keys/peter.txt"
+sesam tell alice --recipient "github:alice" --group deployment
+sesam tell peter --recipient "file://keys/peter.txt" --group deployment
 # --group  can be given several times:
 sesam add some_password.txt --group deploy --group ops
 ```
 
 `sesam tell` also works on a user that already exists: it changes their groups
 (`--group` replaces the set, `--group-add`/`-G` adds to it) and adds any
-`--recipient` you pass. For an existing user both are optional, but you have to
-give at least one. Creating a brand-new user requires a `--recipient`; groups
-are optional there too.
+`--recipient` you pass. For an existing user groups and recipients are optional;
+passing neither is a no-op. Creating a brand-new user requires a `--recipient`
+and at least one group.
 
 ```bash
 # alice already exists: set her groups to just "ops"
-sesam tell --user alice --group ops
+sesam tell alice --group ops
 # ...and additionally put her in "deploy" without dropping "ops"
-sesam tell --user alice --group-add deploy
+sesam tell alice --group-add deploy
 # register a second device key for her without touching her groups
-sesam tell --user alice --recipient "file://keys/alice-laptop.txt"
+sesam tell alice --recipient "file://keys/alice-laptop.txt"
 ```
 
 Files automatically get re-encrypted ("sealed") after each operation.
@@ -142,7 +142,7 @@ If you want to work in batches then add `--no-seal` and seal explicitly once at 
 Removing users is also something only admins can do:
 
 ```bash
-sesam kill --user alice
+sesam kick alice
 ```
 
 This will remove `alice` from all the access, delete any group that is now empty and then re-encrypt all files.
@@ -163,36 +163,16 @@ sesam user list
 ```
 
 ```bash
-# Change the groups a user is in
-sesam user change-groups --user alice --group a --group b
-
-# Append, instead of overwriting:
-sesam user change-groups --user alice --group-add c
-
-# Can be also done by tell for existing users:
-sesam tell --user alice --group a --group b
-
-```
-
-```bash
-# Add one or more recipients to an existing user
-sesam user add-recipient --user alice --recipient "..." --recipient "..."
-
-# Can be also done by tell for existing users:
-sesam tell --user alice --recipient "..."
-```
-
-```bash
 # Remove one or more recipients from an existing user.
-sesam user remove-recipient --user alice --recipient "..."
+sesam user remove-recipient alice --recipient "..."
 
 # Alternatively, invert it and delete all but the specified:
-sesam user remove-recipient --user alice --all-except --recipient "..."
+sesam user remove-recipient alice --all-except --recipient "..."
 ```
 
 ```bash
 # Regenerate the signing key of a user (seldomly useful)
-sesam user regen-sign-key --user alice
+sesam user regen-sign-key alice
 ```
 
 ```bash

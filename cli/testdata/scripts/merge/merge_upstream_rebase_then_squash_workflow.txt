@@ -12,7 +12,7 @@ exec git branch develop
 
 # feature: own entry F.
 exec git checkout -b feature
-exec sesam tell --user bob --recipient $BOB_PUBKEY --group dev
+exec sesam tell bob --recipient $BOB_PUBKEY --group dev
 exec git add -A
 exec git commit -m 'feature: tell bob'
 
@@ -26,26 +26,26 @@ exec git commit -m 'develop: reseal s'
 # Update feature by rebase.
 exec git checkout feature
 exec git rebase develop
-exec sesam verify --truncate
-stderr 'Audit log history: ok'
+exec sesam verify --history
+stderr 'History: ok'
 
 # develop moves on (D3) before the feature lands; feature updates again.
 exec git checkout develop
-exec sesam tell --user carol --recipient $CAROL_PUBKEY --group dev
+exec sesam tell carol --recipient $CAROL_PUBKEY --group dev
 exec git add -A
 exec git commit -m 'develop: tell carol'
 
 exec git checkout feature
 exec git rebase develop
-exec sesam verify --truncate
-stderr 'Audit log history: ok'
+exec sesam verify --history
+stderr 'History: ok'
 
 # Squash into develop, GitHub-style (no drivers, no hooks).
 exec git checkout develop
 exec git merge --squash feature
 exec git commit --no-verify -m 'squash feature'
-exec sesam verify --truncate
-stderr 'Audit log history: ok'
+exec sesam verify --history
+stderr 'History: ok'
 exec sesam user ls
 stdout bob
 stdout carol

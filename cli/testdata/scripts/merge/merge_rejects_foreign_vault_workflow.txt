@@ -21,7 +21,7 @@ exec git config user.email test@sesam.dev
 exec git config user.name 'Sesam Test'
 env SESAM_ID=$BOB_KEY
 exec sesam init --user mallory
-exec sesam tell --user admin --recipient $ADMIN_PUBKEY --group admin
+exec sesam tell admin --recipient $ADMIN_PUBKEY --group admin
 cp $TMPDIR/evil.txt app.env
 exec sesam add app.env --group admin
 cd $WORK

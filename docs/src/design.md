@@ -219,7 +219,7 @@ for the entry schema.
 - Each entry carries its own random nonce as a prefix. 
 - The `seq_id` is the entry's associated data, so a line moved within the log fails to decrypt.
 - Anyone who can decrypt line 1 can decrypt the entire log. In practice
-  this means every currently-active user. After a `kill`, the
+  this means every currently-active user. After a `kick`, the
   symmetric key is rotated and line 1 is rewritten - but a removed
   user who already pulled retains the ability to decrypt log entries
   up to the rotation point.
@@ -236,7 +236,7 @@ Why separate signkeys? Because regular age keys do not allow signing, while ssh 
 To allow both (and possibly more in the future) we coupled the identity to a separately managed signing key.
 ```
 
-A user who has been removed via `sesam kill` retains their old
+A user who has been removed via `sesam kick` retains their old
 `signkeys/<user>.age` file in git history, and can still recover the
 private key with their identity. They can therefore still produce
 ed25519 signatures with their old key. This is harmless because their
@@ -305,7 +305,7 @@ previously read. Two reasons:
 2. Past commits in git history still contain those ciphertexts encrypted
    to their old recipient.
 
-To actually revoke access, follow `sesam kill` with `sesam rotate` for
+To actually revoke access, follow `sesam kick` with `sesam rotate` for
 every secret the user could read. This is a property of any
 secret store - not unique to `sesam`.
 ```
@@ -314,13 +314,13 @@ secret store - not unique to `sesam`.
 
 Both the audit log and the actual secret files have signatures attached to them.
 
-The audit log's signatures are verified on most commands (seal, tell, kill, ...) but not all
+The audit log's signatures are verified on most commands (seal, tell, kick, ...) but not all
 (`sesam show` for git diff textconv is intentionally lightweight for UI/UX purposes).
 
-Full integrity check is being done on revealing the secrets or when doing `sesam verify --all`.
+Full integrity check is being done on revealing the secrets or when doing `sesam verify`.
 This includes checking that the user named in `sealed_by` has access to the secret
 according to the verified state. `sesam show` (git diff textconv) skips this check
-by design. Run `sesam verify --all` for the authoritative result before trusting a
+by design. Run `sesam verify` for the authoritative result before trusting a
 value.
 
 #### Availability - data/systems are accessible when needed
@@ -334,7 +334,7 @@ Secret availability means that we have to make the secrets available when needed
 The stronger the verification is the more likely it is that deployments will fail to run because we found
 something suspicious. As a user you can choose between fast reveals (more availability - just
 `git pull` plus the smudge filter) and high integrity (additionally
-running `sesam verify --all`, or using `sesam reveal --pull`).
+running `sesam verify`, or using `sesam reveal --pull`).
 
 The best solution of both worlds is to set up a job in CI that tells you when a
 sesam repo does not verify correctly anymore and act accordingly before you go
@@ -388,7 +388,7 @@ We assume a few things about our environment that are hopefully not fully unreas
 - Users having write access to the repository have a certain level of trust. If malicious, they might not be able to read secrets, but it
   might be possible to cause outages by pushing broken secrets that make `sesam verify` or other commands complain.
 - Some local operations (like viewing diffs or doing an checkout of old branches) do not require full verification on every step. We assume the user
-  regularly runs `sesam verify --all` (e.g. during CI/CD) before doing anything serious like deployment.
+  regularly runs `sesam verify` (e.g. during CI/CD) before doing anything serious like deployment.
 - User identities are stored securely and are not shared between users.
 
 ### Attack vectors
@@ -401,7 +401,7 @@ Signatures protect the integrity of a secret, but what if the signature is repla
 
 - If the attacker does not add an entry to the audit log, then we will notice because the `root_hash` changed.
 - If the attacker tries to add an audit entry then he has no way to sign it if he is not already part of the repository.
-- If the attacker is part of the repository but cannot access this specific secret, the file's footer will name them in `sealed_by`. On `sesam reveal` and `sesam verify --all` we check that `sealed_by` is in the secret's access list and reject the file otherwise. `sesam show` and the git diff/smudge integration skip this check by design.
+- If the attacker is part of the repository but cannot access this specific secret, the file's footer will name them in `sealed_by`. On `sesam reveal` and `sesam verify` we check that `sealed_by` is in the secret's access list and reject the file otherwise. `sesam show` and the git diff/smudge integration skip this check by design.
 - If the attacker already had legitimate access to the secret then this is out of scope for `sesam`.
 
 #### Self-add to reveal list or admin list

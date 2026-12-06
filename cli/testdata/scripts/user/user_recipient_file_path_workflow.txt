@@ -12,7 +12,7 @@ exec git commit -m 'init sesam'
 
 # A relative file:// path is read through the repo root and recorded verbatim as
 # the key's source in the audit log.
-exec sesam tell --user peter --recipient file://keys/peter.pub --group dev
+exec sesam tell peter --recipient file://keys/peter.pub --group dev
 exec sesam show .sesam/audit/log.jsonl
 stdout '"peter"'
 stdout 'file://keys/peter.pub'
@@ -20,28 +20,28 @@ stdout 'file://keys/peter.pub'
 exec sesam verify
 
 # An absolute file:// path is refused - other admins could not read it.
-! exec sesam tell --user mallory --recipient file:///etc/hostname --group dev
+! exec sesam tell mallory --recipient file:///etc/hostname --group dev
 stderr 'must be relative'
 
 # A path escaping the repository via .. is confined by the repo root.
-! exec sesam tell --user mallory --recipient file://../outside.pub --group dev
+! exec sesam tell mallory --recipient file://../outside.pub --group dev
 
 # Key files carry headers - age-keygen writes two of them - so comments are
 # skipped rather than taken for key material.
-exec sesam tell --user paula --recipient file://keys/paula.pub --group dev
+exec sesam tell paula --recipient file://keys/paula.pub --group dev
 exec sesam user list
 stdout 'paula'
 
 # Pointing at the age-keygen *identity* file instead of the public key is an
 # easy mistake (it is the same file `sesam init -i` takes). It has to be named
 # as such, and the private key must never be echoed back.
-! exec sesam tell --user percy --recipient file://keys/percy.age --group dev
+! exec sesam tell percy --recipient file://keys/percy.age --group dev
 stderr 'private key'
 ! stderr 'AGE-SECRET-KEY'
 ! stdout 'AGE-SECRET-KEY'
 
 # A file without any usable key fails on the spot, not somewhere downstream.
-! exec sesam tell --user pam --recipient file://keys/pam.pub --group dev
+! exec sesam tell pam --recipient file://keys/pam.pub --group dev
 stderr 'no public key'
 
 exec sesam verify

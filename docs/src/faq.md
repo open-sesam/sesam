@@ -62,12 +62,12 @@ sesam --lock-timeout 30s open
 If a process was killed hard and left the lock behind, remove `.sesam.lock`
 manually **after** making sure nothing else is running.
 
-## I removed a user with `kill` but they can still read secrets
+## I removed a user with `kick` but they can still read secrets
 
 This is expected and it is sadly just a fact of life.
 You have to consider all secrets they had access to as lost (see [rotation](./rotation.md)).
 
-`sesam kill` removes the user from the current state so they can no longer be
+`sesam kick` (alias: `sesam kill`) removes the user from the current state so they can no longer be
 added as a recipient of *future* seals. It does **not** revoke access to what
 they could already read:
 
@@ -75,8 +75,8 @@ they could already read:
    forever.
 2. Past commits still contain those secrets encrypted to their old key.
 
-```admonish danger title="kill is not revocation"
-To actually revoke access, follow `kill` with a rotation of every secret the
+```admonish danger title="kick is not revocation"
+To actually revoke access, follow `kick` with a rotation of every secret the
 user was able to read. Then re-deploy the secrets.
 ```
 
@@ -165,11 +165,11 @@ the groups it needs) and point `sesam` at it explicitly so nothing prompts on a
 missing TTY:
 
 ```bash
-sesam --identity /secure/ci-key.age verify --all
+sesam --identity /secure/ci-key.age verify
 sesam --identity /secure/ci-key.age open
 ```
 
-Run `sesam verify --all` **before** you deploy and let a non-zero exit stop the
+Run `sesam verify` **before** you deploy and let a non-zero exit stop the
 pipeline. This is the integrity-vs-availability trade-off: a stronger check
 means a broken or tampered repo fails the build instead of shipping stale or
 malicious secrets. A scheduled verify job that alerts you before deploy time is

@@ -131,9 +131,9 @@ func HandleHookPreCommit(ctx context.Context, cmd *cli.Command) error {
 		}
 
 		verifyOpts := repo.VerifyOptions{
-			Truncation: true,
+			History:    true,
 			KeyReuse:   true,
-			ForgeCheck: false,
+			KeySources: false,
 			Integrity:  true,
 		}
 

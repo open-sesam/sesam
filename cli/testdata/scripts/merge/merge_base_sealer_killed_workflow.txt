@@ -10,7 +10,7 @@
 
 sesam-repo admin base.txt ours.txt theirs.txt alice.txt
 
-exec sesam tell --user alice --recipient $BOB_PUBKEY --group dev
+exec sesam tell alice --recipient $BOB_PUBKEY --group dev
 cp $TMPDIR/base.txt s
 exec sesam add s --group dev
 exec git add -A
@@ -24,7 +24,7 @@ exec git commit -m 'alice seals s'
 exec git branch topic
 
 # OURS: alice leaves, and the secret changes.
-exec sesam kill --user alice
+exec sesam kill alice
 cp $TMPDIR/ours.txt s
 exec sesam seal
 exec git add -A
@@ -32,7 +32,7 @@ exec git commit -m 'ours: kill alice, change s'
 
 # THEIRS: the same call, made independently on the other branch.
 exec git checkout topic
-exec sesam kill --user alice
+exec sesam kill alice
 cp $TMPDIR/theirs.txt s
 exec sesam seal
 exec git add -A

@@ -12,7 +12,7 @@ exec git commit -m 'add s'
 
 # THEIRS: a new admin is told in, and that new user reseals the secret.
 exec git checkout -b withbob
-exec sesam tell --user bob --recipient $BOB_PUBKEY --group admin
+exec sesam tell bob --recipient $BOB_PUBKEY --group admin
 exec git add -A
 exec git commit -m 'tell bob'
 

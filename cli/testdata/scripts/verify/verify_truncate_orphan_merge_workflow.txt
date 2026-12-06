@@ -18,8 +18,8 @@ cp .sesam/audit/log.jsonl log-c1.jsonl
 exec sesam add s.txt --group dev
 exec git add -A
 exec git commit -m 'c2'
-exec sesam verify --truncate
-stderr 'Audit log history: ok'
+exec sesam verify --history
+stderr 'History: ok'
 
 # Name the real history, then start an unrelated root and merge the vault into
 # it: the merge's first parent is that root, the vault is only its second.
@@ -44,7 +44,7 @@ stdout -count=2 '^[0-9a-f]{40}$'
 
 # ...and the shortened log must still be caught. no-disk isolates the history
 # check from the on-disk root-hash mismatch the rollback also introduces.
-! exec sesam --verify-mode no-disk verify --truncate
+! exec sesam --verify-mode no-disk verify --history
 stderr 'not a prefix'
 
 -- s.txt --

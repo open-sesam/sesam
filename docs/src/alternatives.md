@@ -180,7 +180,7 @@ recipient listed there is equal.
 | sesam                                                            | ✓       | ✓              | ✓ (encrypted, signed, hash-chained) | manual         | ✓ (automatic)    |
 
 ² `gopass recipients remove` re-encrypts every secret to the remaining recipients. It is a
-separate step you have to remember; sesam does it as part of `sesam kill` and rotates the
+separate step you have to remember; sesam does it as part of `sesam kick` and rotates the
 underlying key while doing so. Neither can help with what the removed person already read,
 or with old revisions still sitting in the git history - gopass says so plainly in its docs,
 and it applies to sesam just the same.
@@ -223,4 +223,3 @@ These tools make the most sense when you are operating a large organization, nee
 | [**AWS Secrets Manager**](https://aws.amazon.com/secrets-manager/)        | AWS managed            | AES-256 (KMS)                 | ✓ (CloudTrail)  | ✓ (IAM policies)      | ✓ (IaC/CDK)       | SDK / env-inject            |
 | [**GCP Secret Manager**](https://cloud.google.com/secret-manager)         | GCP managed            | AES-256 (CMEK opt.)           | ✓ (Cloud Audit) | ✓ (IAM roles)         | ✓ (IaC/Terraform) | SDK / env-inject            |
 | [**Ansible Vault**](https://docs.ansible.com/ansible/latest/vault_guide/) | file-based (no server) | AES-256-CTR + HMAC-SHA256     | ✗               | ✗                     | ✓ (playbooks)     | committed ciphertext        |
-

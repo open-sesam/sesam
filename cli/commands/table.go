@@ -14,7 +14,6 @@ import (
 // capped to its width so long cells wrap instead of overflowing.
 func newTable(title string, headers ...any) table.Writer {
 	t := table.NewWriter()
-	t.SetOutputMirror(os.Stdout)
 	t.SetStyle(table.StyleRounded)
 	t.SuppressTrailingSpaces()
 

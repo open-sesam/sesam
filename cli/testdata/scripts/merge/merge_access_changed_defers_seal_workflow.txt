@@ -5,8 +5,8 @@
 
 sesam-repo admin base.txt ours.txt theirs.txt
 
-exec sesam tell --user bob --recipient $BOB_PUBKEY --group dev
-exec sesam tell --user carol --recipient $CAROL_PUBKEY --group ops
+exec sesam tell bob --recipient $BOB_PUBKEY --group dev
+exec sesam tell carol --recipient $CAROL_PUBKEY --group ops
 cp $TMPDIR/base.txt s
 exec sesam add s --group admin
 exec git add -A

@@ -18,6 +18,7 @@ sesam
 [--lock-timeout]=[value]
 [--memprofile]=[value]
 [--no-color]
+[--no-pager]
 [--quiet|-q]
 [--sesam-dir|-r|--repo]=[value]
 [--verbose|-v]
@@ -150,6 +151,9 @@ Deeper support for \fBenv\fR files.
 \fB--no-color\fP: Disable color always (a non-empty $NO_COLOR does the same) [$SESAM_NO_COLOR]
 
 .PP
+\fB--no-pager\fP: Never open a pager, print long output directly [$SESAM_NO_PAGER]
+
+.PP
 \fB--quiet, -q\fP: Print less log output
 
 .PP
@@ -159,7 +163,7 @@ Deeper support for \fBenv\fR files.
 \fB--verbose, -v\fP: Print more log output
 
 .PP
-\fB--verify-mode\fP="": Adjust how strong or weak the disk state is verified ('all', or 'no-disk') (default: "all")
+\fB--verify-mode\fP="": Choose whether the disk state is verified against the audit log ('disk' or 'no-disk') [$SESAM_VERIFY_MODE] (default: "disk")
 
 .PP
 \fB--version\fP: Print the version and exit
@@ -206,16 +210,16 @@ Removes git integration and optionally all of the sesam repo
 Verify sesam signatures and encryption state
 
 .PP
-\fB--all\fP: Run all verifications
+\fB--all\fP: Run every check, including --config
 
 .PP
-\fB--config\fP: Check sesam.yml does not declare a change that already arrived committed (not part of --all)
-
-.PP
-\fB--forge-check\fP: Verify the forge public keys did not change since adding users
+\fB--config\fP: Check sesam.yml does not declare a change that already arrived committed (not part of a bare verify)
 
 .PP
 \fB--help, -h\fP: show help
+
+.PP
+\fB--history\fP: Verify the audit log only grew over the git history
 
 .PP
 \fB--integrity\fP: Check file integrity on disk
@@ -227,7 +231,7 @@ Verify sesam signatures and encryption state
 \fB--key-reuse\fP: Double-check that no key is re-used between users
 
 .PP
-\fB--truncate\fP: Verify the audit log was not truncated over history
+\fB--key-sources\fP: Verify the keys at each user's key source (forge, https, file) did not change since adding users
 
 .SS clean
 Remove revealed plaintext and other untracked files from the sesam directory
@@ -455,7 +459,7 @@ Plan and execute secret rotation
 \fB--help, -h\fP: show help
 
 .SS tell
-Add a person to a group and re-encrypt files
+Add or update a user and re-encrypt files
 
 .PP
 \fB--group, -g\fP="": Group assignment (repeatable)
@@ -475,11 +479,8 @@ Add a person to a group and re-encrypt files
 .PP
 \fB--seal-all, --all\fP: Seal every secret from its plaintext as it is, stale and diverged ones included
 
-.PP
-\fB--user, -u\fP="": User name to add or update
-
-.SS kill
-Remove a person from the sesam repo entirely
+.SS kick, kill
+Remove a user from the sesam repo entirely
 
 .PP
 \fB--help, -h\fP: show help
@@ -489,9 +490,6 @@ Remove a person from the sesam repo entirely
 
 .PP
 \fB--seal-all, --all\fP: Seal every secret from its plaintext as it is, stale and diverged ones included
-
-.PP
-\fB--user, -u\fP="": User name to remove
 
 .SS user, u
 User management commands
@@ -500,52 +498,13 @@ User management commands
 \fB--help, -h\fP: show help
 
 .SS user list, ls
-List persons, groups, and access
+List users, groups, and access
 
 .PP
 \fB--help, -h\fP: show help
 
 .PP
 \fB--json\fP: Print output as JSON
-
-.SS user change-groups
-Change the groups a user is in
-
-.PP
-\fB--group, -g\fP="": Group assignment for the user (repeatable) - 'admin' is implicit
-
-.PP
-\fB--group-add, -G\fP="": Add to the user's existing groups instead of replacing them
-
-.PP
-\fB--help, -h\fP: show help
-
-.PP
-\fB--no-seal\fP: Do not run 'sesam seal' afterwards - useful when batching
-
-.PP
-\fB--seal-all, --all\fP: Seal every secret from its plaintext as it is, stale and diverged ones included
-
-.PP
-\fB--user, -u\fP="": Which user should be changed
-
-.SS user add-recipient, ar
-Add a recipient to an existing user
-
-.PP
-\fB--help, -h\fP: show help
-
-.PP
-\fB--no-seal\fP: Do not run 'sesam seal' afterwards - useful when batching
-
-.PP
-\fB--recipient\fP="": Recipient key spec (e.g. github:alice) - can be given several times
-
-.PP
-\fB--seal-all, --all\fP: Seal every secret from its plaintext as it is, stale and diverged ones included
-
-.PP
-\fB--user, -u\fP="": Which user receives the new recipient
 
 .SS user remove-recipient, rr
 Remove a recipient from an existing user (may not be the last one)
@@ -565,9 +524,6 @@ Remove a recipient from an existing user (may not be the last one)
 .PP
 \fB--seal-all, --all\fP: Seal every secret from its plaintext as it is, stale and diverged ones included
 
-.PP
-\fB--user, -u\fP="": Which user loses the specified recipient
-
 .SS user regen-sign-key, rsk
 Regenerate the signing key of a specific user
 
@@ -579,9 +535,6 @@ Regenerate the signing key of a specific user
 
 .PP
 \fB--seal-all, --all\fP: Seal every secret from its plaintext as it is, stale and diverged ones included
-
-.PP
-\fB--user, -u\fP="": Which user gets a new signing key
 
 .SS user rename
 Give a user a different name
@@ -935,7 +888,7 @@ for any branch that carries a \fB\&.sesam\fR directory:
 
 .PP
 If a force-push does happen, do not trust the remote state. Compare against a
-known-good clone and run \fBsesam verify --all\fR before relying on any secret.
+known-good clone and run \fBsesam verify\fR before relying on any secret.
 
 .PP
 The linear-history requirement is usually the better default anyway, and most
@@ -1456,8 +1409,8 @@ You can have the same effect without editing configs:
 
 .EX
 # Add users like above:
-sesam tell --user alice --recipient "github:alice"
-sesam tell --user peter --recipient "file://keys/peter.txt"
+sesam tell alice --recipient "github:alice" --group deployment
+sesam tell peter --recipient "file://keys/peter.txt" --group deployment
 # --group  can be given several times:
 sesam add some_password.txt --group deploy --group ops
 .EE
@@ -1465,17 +1418,17 @@ sesam add some_password.txt --group deploy --group ops
 .PP
 \fBsesam tell\fR also works on a user that already exists: it changes their groups
 (\fB--group\fR replaces the set, \fB--group-add\fR/\fB-G\fR adds to it) and adds any
-\fB--recipient\fR you pass. For an existing user both are optional, but you have to
-give at least one. Creating a brand-new user requires a \fB--recipient\fR; groups
-are optional there too.
+\fB--recipient\fR you pass. For an existing user groups and recipients are optional;
+passing neither is a no-op. Creating a brand-new user requires a \fB--recipient\fR
+and at least one group.
 
 .EX
 # alice already exists: set her groups to just "ops"
-sesam tell --user alice --group ops
+sesam tell alice --group ops
 # ...and additionally put her in "deploy" without dropping "ops"
-sesam tell --user alice --group-add deploy
+sesam tell alice --group-add deploy
 # register a second device key for her without touching her groups
-sesam tell --user alice --recipient "file://keys/alice-laptop.txt"
+sesam tell alice --recipient "file://keys/alice-laptop.txt"
 .EE
 
 .PP
@@ -1486,7 +1439,7 @@ If you want to work in batches then add \fB--no-seal\fR and seal explicitly once
 Removing users is also something only admins can do:
 
 .EX
-sesam kill --user alice
+sesam kick alice
 .EE
 
 .PP
@@ -1514,36 +1467,16 @@ sesam user list
 .EE
 
 .EX
-# Change the groups a user is in
-sesam user change-groups --user alice --group a --group b
-
-# Append, instead of overwriting:
-sesam user change-groups --user alice --group-add c
-
-# Can be also done by tell for existing users:
-sesam tell --user alice --group a --group b
-
-.EE
-
-.EX
-# Add one or more recipients to an existing user
-sesam user add-recipient --user alice --recipient "..." --recipient "..."
-
-# Can be also done by tell for existing users:
-sesam tell --user alice --recipient "..."
-.EE
-
-.EX
 # Remove one or more recipients from an existing user.
-sesam user remove-recipient --user alice --recipient "..."
+sesam user remove-recipient alice --recipient "..."
 
 # Alternatively, invert it and delete all but the specified:
-sesam user remove-recipient --user alice --all-except --recipient "..."
+sesam user remove-recipient alice --all-except --recipient "..."
 .EE
 
 .EX
 # Regenerate the signing key of a user (seldomly useful)
-sesam user regen-sign-key --user alice
+sesam user regen-sign-key alice
 .EE
 
 .EX
@@ -1631,7 +1564,7 @@ Seal all files you edited.
 .IP \(bu 2
 Refuse when a secret changed on both sides - you edited it and \fBgit\fR replaced its object - and name both ways out.
 .IP \(bu 2
-Run \fBsesam verify --all\fR\&.
+Run the history, key reuse and integrity checks of \fBsesam verify\fR\&.
 
 .PP
 If errors happen the commit will be aborted and you can check if there is indeed something wrong.
@@ -1835,7 +1768,7 @@ and warn the user. There are several checks that are being run on commits, which
 TL;DR:
 
 .PP
-We recommend running \fBsesam verify --all\fR as part of your CI/CD pipeline.
+We recommend running \fBsesam verify\fR as part of your CI/CD pipeline.
 If it fails, you should fail the pipeline and let a human look over it.
 
 .RE
@@ -1856,6 +1789,12 @@ sesam log
  #2  +  2026 Jun 21 12:34  sahib@online.de  added README.md (admin)
  #1  ★  2026 Jun 21 12:34  sahib@online.de  initialized repo 4e0d7eb1
 .EE
+
+.PP
+The newest entry comes first. On a terminal a long log opens in your \fB$PAGER\fR,
+or in \fBless\fR when that is not set. \fBsesam status\fR, \fBsesam ls\fR and
+\fBsesam user ls\fR do the same. \fB--json\fR and piped output are never paged, and
+\fBsesam --no-pager\fR (or \fBSESAM_NO_PAGER=1\fR) turns the pager off.
 
 .PP
 The audit log is a list of entries, each describing a change to the repository.
@@ -1890,6 +1829,10 @@ sesam --verify-mode no-disk seal
 .EE
 
 .PP
+The default mode is \fBdisk\fR\&. The environment variable \fBSESAM_VERIFY_MODE\fR sets
+the mode as well; the option wins over it.
+
+.PP
 If it happened on a multi-user system, you should be wary - maybe somebody tried to sneak in some changes.
 
 .SS Extended checks
@@ -1897,7 +1840,7 @@ Apart from this default verification we have the \fBsesam verify\fR command. It
 will do some slightly more costly checks to see if anything malicious might be
 going on.
 
-.SS Audit Log truncation check
+.SS Audit log history check
 Check git history from the working tree's audit log over the staged one
 through \fBHEAD\fR back to the init commit to see if each older audit log is a
 prefix of the newer one. The log is
@@ -1911,7 +1854,7 @@ instead of surfacing later in CI. The hook stages \fB\&.sesam\fR before it check
 leaves out the working tree, since only the staged log gets committed.
 
 .PP
-This will be run on \fBsesam verify --truncate\fR and by the pre-commit hook.
+This will be run on \fBsesam verify --history\fR and by the pre-commit hook.
 
 .SS File integrity check
 The \fBage\fR encryption format cannot give us a way to detect if a file was
@@ -1924,20 +1867,21 @@ sealers, and root-hash mismatches.
 .PP
 This will be run on \fBsesam verify --integrity\fR
 
-.SS Forge synchronicity check
-When using forge user IDs like \fBgithub:sahib\fR, \fBsesam verify --forge-check\fR
+.SS Key source check
+When a user's keys come from a key source - a forge ID like \fBgithub:sahib\fR, an
+https link or a file - \fBsesam verify --key-sources\fR
 re-fetches the live keys and checks them against the values recorded in the
 audit log when the user was added. A mismatch is not a security issue per-se -
 it can also mean a user has rotated their keys upstream and might have locked
 themselves out - but it is something an admin should investigate.
 
 .PP
-This will be run on \fBsesam verify --forge-check\fR
+This will be run on \fBsesam verify --key-sources\fR
 
 .PP
 It does not give \fBsesam verify\fR a non-zero exit code if keys are not in sync.
 
-.SS Key re-use check
+.SS Key reuse check
 Each user should have their own keys. \fBsesam\fR already refuses to add a
 recipient that another user already holds, but a hand-edited or tampered audit
 log could still smuggle in a shared key. This check re-scans the resulting
@@ -1946,10 +1890,19 @@ keyring and flags any public key that maps to more than one user.
 .PP
 This will be run on \fBsesam verify --key-reuse\fR
 
+.SS Config check
+Check that \fBsesam.yml\fR does not declare a change that already arrived committed
+(see Invalid modified config). Right after an ordinary merge the
+config and the audit log can differ for honest reasons, so this check only runs
+when you ask for it.
+
+.PP
+This will be run on \fBsesam verify --config\fR
+
 .SS Running everything
-\fBsesam verify --all\fR (also the default when no check is selected) runs all of
-the above at once. It exits non-zero if any check other than the forge
-synchronicity check fails.
+\fBsesam verify\fR without a check selected runs all of the above at once, except
+the config check. \fBsesam verify --all\fR runs the config check too. Both exit
+non-zero if any check other than the key source check fails.
 
 
 .SH TEMPLATE SECRETS
@@ -2142,12 +2095,12 @@ sesam --lock-timeout 30s open
 If a process was killed hard and left the lock behind, remove \fB\&.sesam.lock\fR
 manually \fBafter\fP making sure nothing else is running.
 
-.SS I removed a user with \fBkill\fR but they can still read secrets
+.SS I removed a user with \fBkick\fR but they can still read secrets
 This is expected and it is sadly just a fact of life.
 You have to consider all secrets they had access to as lost (see rotation).
 
 .PP
-\fBsesam kill\fR removes the user from the current state so they can no longer be
+\fBsesam kick\fR (alias: \fBsesam kill\fR) removes the user from the current state so they can no longer be
 added as a recipient of \fIfuture\fP seals. It does \fBnot\fP revoke access to what
 they could already read:
 .IP "  1." 5
@@ -2160,10 +2113,10 @@ Past commits still contain those secrets encrypted to their old key.
 .RS
 
 .PP
-\fBkill is not revocation\fP
+\fBkick is not revocation\fP
 
 .PP
-To actually revoke access, follow \fBkill\fR with a rotation of every secret the
+To actually revoke access, follow \fBkick\fR with a rotation of every secret the
 user was able to read. Then re-deploy the secrets.
 
 .RE
@@ -2257,12 +2210,12 @@ the groups it needs) and point \fBsesam\fR at it explicitly so nothing prompts o
 missing TTY:
 
 .EX
-sesam --identity /secure/ci-key.age verify --all
+sesam --identity /secure/ci-key.age verify
 sesam --identity /secure/ci-key.age open
 .EE
 
 .PP
-Run \fBsesam verify --all\fR \fBbefore\fP you deploy and let a non-zero exit stop the
+Run \fBsesam verify\fR \fBbefore\fP you deploy and let a non-zero exit stop the
 pipeline. This is the integrity-vs-availability trade-off: a stronger check
 means a broken or tampered repo fails the build instead of shipping stale or
 malicious secrets. A scheduled verify job that alerts you before deploy time is

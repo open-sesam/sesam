@@ -13,12 +13,12 @@ exec git branch f1
 exec git branch f2
 
 exec git checkout f1
-exec sesam tell --user bob --recipient $BOB_PUBKEY --group dev
+exec sesam tell bob --recipient $BOB_PUBKEY --group dev
 exec git add -A
 exec git commit -m 'f1: tell bob'
 
 exec git checkout f2
-exec sesam tell --user carol --recipient $CAROL_PUBKEY --group dev
+exec sesam tell carol --recipient $CAROL_PUBKEY --group dev
 exec git add -A
 exec git commit -m 'f2: tell carol'
 
@@ -40,21 +40,21 @@ exec git commit --no-edit
 exec git checkout develop
 exec git merge --squash f1
 exec git commit --no-verify -m 'squash f1'
-exec sesam verify --truncate
-stderr 'Audit log history: ok'
+exec sesam verify --history
+stderr 'History: ok'
 
 # f2 updates from the reordered develop and lands.
 exec git checkout f2
 ! exec git merge --no-edit develop
 exec git commit --no-edit
-exec sesam verify --truncate
-stderr 'Audit log history: ok'
+exec sesam verify --history
+stderr 'History: ok'
 
 exec git checkout develop
 exec git merge --squash f2
 exec git commit --no-verify -m 'squash f2'
-exec sesam verify --truncate
-stderr 'Audit log history: ok'
+exec sesam verify --history
+stderr 'History: ok'
 exec sesam user ls
 stdout bob
 stdout carol
