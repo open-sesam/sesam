@@ -100,7 +100,7 @@ var flagsGeneral = []cli.Flag{
 	},
 	&cli.StringFlag{
 		Name:    "reveal-override",
-		Usage:   "Reveal mode for every secret, overriding sesam.yml: always, explicit or never (e.g. on CI machines)",
+		Usage:   "Reveal mode for every secret, overriding sesam.yml: auto or manual (e.g. on CI machines)",
 		Sources: cli.EnvVars("SESAM_REVEAL"),
 		Validator: func(s string) error {
 			if s == "" {
@@ -257,7 +257,7 @@ var flagsAdd = []cli.Flag{
 	},
 	&cli.StringFlag{
 		Name:  "reveal",
-		Usage: "When the secret is revealed to disk: always, explicit (only when named or with --all) or never (only show, run and edit); defaults to defaults.reveal from sesam.yml, else always",
+		Usage: "When the secret is revealed to disk: auto (by every reveal and the git hooks) or manual (only when named); defaults to defaults.reveal from sesam.yml, else auto",
 	},
 	flagNoSeal,
 	flagSeal,

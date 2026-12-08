@@ -13,22 +13,20 @@ import (
 type RevealMode string
 
 const (
-	// RevealModeAlways reveals on every reveal, implicit or explicit.
-	RevealModeAlways RevealMode = "always"
-	// RevealModeExplicit reveals only when asked for by path or --all, and
-	// keeps plaintext revealed that way fresh.
-	RevealModeExplicit RevealMode = "explicit"
-	// RevealModeNever never reveals; show, run and edit still work.
-	RevealModeNever RevealMode = "never"
+	// RevealModeAuto reveals on every reveal, including hooks.
+	RevealModeAuto RevealMode = "auto"
+	// RevealModeManual reveals only when named; once on disk, the plaintext
+	// is kept fresh like auto.
+	RevealModeManual RevealMode = "manual"
 )
 
-var revealModes = []RevealMode{RevealModeAlways, RevealModeExplicit, RevealModeNever}
+var revealModes = []RevealMode{RevealModeAuto, RevealModeManual}
 
-// ParseRevealMode parses one of always, explicit or never.
+// ParseRevealMode parses auto or manual.
 func ParseRevealMode(s string) (RevealMode, error) {
 	m := RevealMode(s)
 	if !slices.Contains(revealModes, m) {
-		return "", fmt.Errorf("invalid reveal mode %q: want always, explicit or never", s)
+		return "", fmt.Errorf("invalid reveal mode %q: want auto or manual", s)
 	}
 
 	return m, nil
@@ -38,7 +36,7 @@ func ParseRevealMode(s string) (RevealMode, error) {
 func (m *RevealMode) UnmarshalYAML(node ast.Node) error {
 	s, ok := node.(*ast.StringNode)
 	if !ok {
-		return fmt.Errorf("reveal must be always, explicit or never, got %s", node.Type())
+		return fmt.Errorf("reveal must be auto or manual, got %s", node.Type())
 	}
 
 	parsed, err := ParseRevealMode(s.Value)

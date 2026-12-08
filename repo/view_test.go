@@ -87,7 +87,7 @@ func revealModeRepo(t *testing.T) (string, *Repo) {
 	admin := writeTestIdentity(t, "admin")
 	dir, r := bootstrapRepo(t, admin)
 
-	for _, mode := range []sesamConf.RevealMode{sesamConf.RevealModeAlways, sesamConf.RevealModeExplicit, sesamConf.RevealModeNever} {
+	for _, mode := range []sesamConf.RevealMode{sesamConf.RevealModeAuto, sesamConf.RevealModeManual} {
 		writeRepoFile(t, dir, string(mode), string(mode)+"-content")
 		require.NoError(t, r.Update(func(s *Stage) error {
 			return s.SecretAdd(t.Context(), []string{string(mode)}, []string{"admin"}, 0, &mode, false, false)
@@ -101,11 +101,10 @@ func revealModeRepo(t *testing.T) (string, *Repo) {
 }
 
 func TestView_RevealModes(t *testing.T) {
-	allExplicit := map[string]sesamConf.RevealMode{
-		"README.md": sesamConf.RevealModeExplicit,
-		"always":    sesamConf.RevealModeExplicit,
-		"explicit":  sesamConf.RevealModeExplicit,
-		"never":     sesamConf.RevealModeExplicit,
+	allManual := map[string]sesamConf.RevealMode{
+		"README.md": sesamConf.RevealModeManual,
+		"auto":      sesamConf.RevealModeManual,
+		"manual":    sesamConf.RevealModeManual,
 	}
 
 	tcs := []struct {
@@ -117,19 +116,18 @@ func TestView_RevealModes(t *testing.T) {
 		{
 			name: "from config",
 			want: map[string]sesamConf.RevealMode{
-				"README.md": sesamConf.RevealModeAlways,
-				"always":    sesamConf.RevealModeAlways,
-				"explicit":  sesamConf.RevealModeExplicit,
-				"never":     sesamConf.RevealModeNever,
+				"README.md": sesamConf.RevealModeAuto,
+				"auto":      sesamConf.RevealModeAuto,
+				"manual":    sesamConf.RevealModeManual,
 			},
 		},
 		{
-			name:    "missing config falls back to explicit",
+			name:    "missing config falls back to manual",
 			corrupt: func(t *testing.T, cfgPath string) { require.NoError(t, os.Remove(cfgPath)) },
-			want:    allExplicit,
+			want:    allManual,
 		},
 		{
-			name: "broken config falls back to explicit",
+			name: "broken config falls back to manual",
 			corrupt: func(t *testing.T, cfgPath string) {
 				f, err := os.OpenFile(cfgPath, os.O_APPEND|os.O_WRONLY, 0)
 				require.NoError(t, err)
@@ -137,17 +135,12 @@ func TestView_RevealModes(t *testing.T) {
 				require.NoError(t, err)
 				require.NoError(t, f.Close())
 			},
-			want: allExplicit,
+			want: allManual,
 		},
 		{
 			name:     "override replaces every mode",
-			override: sesamConf.RevealModeNever,
-			want: map[string]sesamConf.RevealMode{
-				"README.md": sesamConf.RevealModeNever,
-				"always":    sesamConf.RevealModeNever,
-				"explicit":  sesamConf.RevealModeNever,
-				"never":     sesamConf.RevealModeNever,
-			},
+			override: sesamConf.RevealModeManual,
+			want:     allManual,
 		},
 	}
 
@@ -167,48 +160,36 @@ func TestView_RevealModes(t *testing.T) {
 	}
 }
 
-func TestView_HideNever(t *testing.T) {
-	dir, r := revealModeRepo(t)
-
-	kept, err := r.HideNever(t.Context())
-	require.NoError(t, err)
-	require.Empty(t, kept)
-	require.False(t, fileExists(t, filepath.Join(dir, "never")), "in-sync never plaintext is removed")
-	require.True(t, fileExists(t, filepath.Join(dir, "always")))
-	require.True(t, fileExists(t, filepath.Join(dir, "explicit")))
-
-	// Edited plaintext is the only copy of its content: kept and named.
-	writeRepoFile(t, dir, "never", "unsealed edit")
-	kept, err = r.HideNever(t.Context())
-	require.NoError(t, err)
-	require.Equal(t, []string{"never"}, kept)
-	require.True(t, fileExists(t, filepath.Join(dir, "never")))
-}
-
 func TestView_RevealAll_RevealModes(t *testing.T) {
 	dir, r := revealModeRepo(t)
-	for _, p := range []string{"always", "explicit"} {
+	for _, p := range []string{"auto", "manual"} {
 		require.NoError(t, os.Remove(filepath.Join(dir, p)))
 	}
-	require.True(t, fileExists(t, filepath.Join(dir, "never")), "precondition: never plaintext on disk")
 
-	kept, err := r.RevealAll(t.Context(), false)
-	require.NoError(t, err)
-	require.Empty(t, kept)
-	require.True(t, fileExists(t, filepath.Join(dir, "always")))
-	require.False(t, fileExists(t, filepath.Join(dir, "explicit")), "explicit is not created implicitly")
-	require.False(t, fileExists(t, filepath.Join(dir, "never")), "existing never plaintext is removed")
+	require.NoError(t, r.RevealAll(t.Context()))
+	require.True(t, fileExists(t, filepath.Join(dir, "auto")))
+	require.False(t, fileExists(t, filepath.Join(dir, "manual")), "manual is not created by --all")
 
-	_, err = r.RevealAll(t.Context(), true)
+	// Manual plaintext that is already there is overwritten like auto.
+	writeRepoFile(t, dir, "manual", "local")
+	require.NoError(t, r.RevealAll(t.Context()))
+	got, err := os.ReadFile(filepath.Join(dir, "manual"))
 	require.NoError(t, err)
-	require.True(t, fileExists(t, filepath.Join(dir, "explicit")), "explicit is created with --all")
-	require.False(t, fileExists(t, filepath.Join(dir, "never")), "never stays hidden even with --all")
+	require.Equal(t, "manual-content", string(got))
+}
 
-	// Explicit plaintext that is already there is overwritten like always.
-	writeRepoFile(t, dir, "explicit", "local")
-	_, err = r.RevealAll(t.Context(), false)
+func TestView_RefreshRevealed_RevealModes(t *testing.T) {
+	dir, r := revealModeRepo(t)
+	for _, p := range []string{"auto", "manual"} {
+		require.NoError(t, os.Remove(filepath.Join(dir, p)))
+	}
+
+	states, err := r.SyncStates(t.Context(), SyncOpts{})
 	require.NoError(t, err)
-	got, err := os.ReadFile(filepath.Join(dir, "explicit"))
-	require.NoError(t, err)
-	require.Equal(t, "explicit-content", string(got))
+	require.NoError(t, r.RefreshRevealed(t.Context(), states, true))
+
+	require.True(t, fileExists(t, filepath.Join(dir, "auto")))
+	require.Equal(t, SecretStateInSync, states["auto"])
+	require.False(t, fileExists(t, filepath.Join(dir, "manual")), "manual is not created implicitly")
+	require.Equal(t, SecretStateNoRevealedPath, states["manual"])
 }

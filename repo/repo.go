@@ -483,7 +483,7 @@ func Setup(ctx context.Context, sesamDir string, idPaths []string, opts RepoInit
 
 	who, _ := r.Whoami()
 	opts.PrintStep("Revealing secrets available to »%s«…", who)
-	if _, err := r.RevealAll(ctx, false); err != nil {
+	if err := r.RevealAll(ctx); err != nil {
 		opts.PrintStep("Could not reveal yet (%v) - run `sesam reveal` once your access is set up.", err)
 	}
 
@@ -879,10 +879,6 @@ type StatusForFile struct {
 
 	// AccessUsers are the users having access to this file.
 	AccessUsers []string `json:"access_users,omitempty"`
-
-	// UnrevealedByMode marks plaintext missing on purpose: its reveal mode
-	// did not ask for it.
-	UnrevealedByMode bool `json:"-"`
 }
 
 // Status describes how the revealed state compares to the sealed state

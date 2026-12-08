@@ -16,10 +16,9 @@ func TestEditSecret_RevealMode(t *testing.T) {
 		revealedBefore bool
 		wantOnDisk     bool
 	}{
-		{name: "always stays", path: "always", revealedBefore: false, wantOnDisk: true},
-		{name: "never is removed", path: "never", revealedBefore: true, wantOnDisk: false},
-		{name: "explicit revealed before stays", path: "explicit", revealedBefore: true, wantOnDisk: true},
-		{name: "explicit not revealed before is removed", path: "explicit", revealedBefore: false, wantOnDisk: false},
+		{name: "auto stays", path: "auto", revealedBefore: false, wantOnDisk: true},
+		{name: "manual revealed before stays", path: "manual", revealedBefore: true, wantOnDisk: true},
+		{name: "manual not revealed before is removed", path: "manual", revealedBefore: false, wantOnDisk: false},
 	}
 
 	for _, tc := range tcs {

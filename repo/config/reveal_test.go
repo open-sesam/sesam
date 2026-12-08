@@ -14,15 +14,14 @@ func TestRevealMode_UnmarshalYAML(t *testing.T) {
 		want    RevealMode
 		wantErr bool
 	}{
-		{name: "always", value: "always", want: RevealModeAlways},
-		{name: "explicit", value: "explicit", want: RevealModeExplicit},
-		{name: "never", value: "never", want: RevealModeNever},
-		{name: "quoted", value: `"never"`, want: RevealModeNever},
+		{name: "auto", value: "auto", want: RevealModeAuto},
+		{name: "manual", value: "manual", want: RevealModeManual},
+		{name: "quoted", value: `"manual"`, want: RevealModeManual},
 		{name: "unknown", value: "sometimes", wantErr: true},
-		{name: "case matters", value: "Never", wantErr: true},
+		{name: "case matters", value: "Manual", wantErr: true},
 		{name: "empty string", value: `""`, wantErr: true},
 		{name: "bool", value: "true", wantErr: true},
-		{name: "not a scalar", value: "[never]", wantErr: true},
+		{name: "not a scalar", value: "[manual]", wantErr: true},
 	}
 
 	for _, tc := range tcs {
@@ -41,16 +40,16 @@ func TestRevealMode_UnmarshalYAML(t *testing.T) {
 }
 
 func TestRevealMode_MarshalYAML(t *testing.T) {
-	out, err := yaml.Marshal([]Secret{{Path: "a", RevealMode: RevealModeNever}, {Path: "b"}})
+	out, err := yaml.Marshal([]Secret{{Path: "a", RevealMode: RevealModeManual}, {Path: "b"}})
 	require.NoError(t, err)
-	require.Equal(t, "- path: a\n  reveal: never\n- path: b\n", string(out))
+	require.Equal(t, "- path: a\n  reveal: manual\n- path: b\n", string(out))
 }
 
 func TestParseRevealMode(t *testing.T) {
-	m, err := ParseRevealMode("explicit")
+	m, err := ParseRevealMode("manual")
 	require.NoError(t, err)
-	require.Equal(t, RevealModeExplicit, m)
+	require.Equal(t, RevealModeManual, m)
 
 	_, err = ParseRevealMode("sometimes")
-	require.ErrorContains(t, err, "want always, explicit or never")
+	require.ErrorContains(t, err, "want auto or manual")
 }

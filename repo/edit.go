@@ -42,22 +42,20 @@ func (r *Repo) EditSecret(ctx context.Context, revealedPath string, edit func(pa
 	return r.hideAfterEdit(ctx, revealedPath, before)
 }
 
-// hideAfterEdit removes the plaintext the edit left at revealedPath when its
-// reveal mode would not have put it there: never, or explicit and not
-// revealed before. Clean keeps it should it hold anything unsealed.
+// hideAfterEdit removes the plaintext the edit left at revealedPath when it
+// is manual and was not revealed before. Clean keeps it should it hold
+// anything unsealed.
 func (r *Repo) hideAfterEdit(ctx context.Context, revealedPath string, before SecretState) error {
+	if before != SecretStateNoRevealedPath {
+		return nil
+	}
+
 	modes, err := r.RevealModes()
 	if err != nil {
 		return err
 	}
 
-	switch modes[revealedPath] {
-	case sesamConf.RevealModeNever:
-	case sesamConf.RevealModeExplicit:
-		if before != SecretStateNoRevealedPath {
-			return nil
-		}
-	default:
+	if modes[revealedPath] != sesamConf.RevealModeManual {
 		return nil
 	}
 

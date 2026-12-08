@@ -223,19 +223,9 @@ func (v *View) ListSecrets(paths []string) ([]SecretInfo, error) {
 }
 
 // RevealAll writes out every secret the user can read, whatever the plaintext
-// holds, except those with reveal mode never. Explicit ones are included with
-// withExplicit, else only when already revealed. Plaintext of never secrets is
-// removed afterwards; see HideNever for what is kept. The selective variant is
-// RevealPaths fed by SyncStates.
-func (v *View) RevealAll(ctx context.Context, withExplicit bool) ([]string, error) {
-	if err := v.revealAll(ctx, withExplicit); err != nil {
-		return nil, err
-	}
-
-	return v.HideNever(ctx)
-}
-
-func (v *View) revealAll(ctx context.Context, withExplicit bool) error {
+// holds. Manual secrets are only overwritten when already on disk. The
+// selective variant is RevealPaths fed by SyncStates.
+func (v *View) RevealAll(ctx context.Context) error {
 	v.mu.Lock()
 	defer v.mu.Unlock()
 
@@ -250,13 +240,8 @@ func (v *View) revealAll(ctx context.Context, withExplicit bool) error {
 
 	var paths []string
 	for p, mode := range modes {
-		switch mode {
-		case sesamConf.RevealModeNever:
+		if mode == sesamConf.RevealModeManual && !v.isRevealed(p) {
 			continue
-		case sesamConf.RevealModeExplicit:
-			if !withExplicit && !v.isRevealed(p) {
-				continue
-			}
 		}
 		paths = append(paths, p)
 	}
@@ -269,74 +254,43 @@ func (v *View) revealAll(ctx context.Context, withExplicit bool) error {
 }
 
 // RefreshRevealed is the implicit reveal of hooks and a bare `sesam reveal`:
-// it reveals the stale plaintext (with missing, also the plaintext that is not
-// there) as far as each reveal mode allows, then removes never plaintext. It
-// updates states to match, so a Seal handed them only checks recipients, and
-// returns the never plaintext kept for holding unsealed content.
-func (v *View) RefreshRevealed(ctx context.Context, states SyncStates, missing bool) ([]string, error) {
+// it reveals the stale plaintext and, with missing, the plaintext that is not
+// there, except for manual secrets. It updates states to match, so a Seal
+// handed them only checks recipients.
+func (v *View) RefreshRevealed(ctx context.Context, states SyncStates, missing bool) error {
 	modes, err := v.RevealModes()
 	if err != nil {
-		return nil, err
+		return err
 	}
 
-	want := []SecretState{SecretStateStale}
+	paths := states.Paths(SecretStateStale)
 	if missing {
-		want = append(want, SecretStateNoRevealedPath)
-	}
-
-	var paths []string
-	for _, p := range states.Paths(want...) {
-		switch modes[p] {
-		case sesamConf.RevealModeNever:
-			continue
-		case sesamConf.RevealModeExplicit:
-			// Kept fresh once revealed, but only created on request.
-			if states[p] == SecretStateNoRevealedPath {
-				continue
+		for _, p := range states.Paths(SecretStateNoRevealedPath) {
+			if modes[p] != sesamConf.RevealModeManual {
+				paths = append(paths, p)
 			}
 		}
-		paths = append(paths, p)
 	}
 
 	if err := v.RevealPaths(ctx, paths); err != nil {
-		return nil, err
+		return err
 	}
 
 	for _, p := range paths {
 		states[p] = SecretStateInSync
 	}
 
-	kept, err := v.HideNever(ctx)
-	if err != nil {
-		return nil, err
-	}
-
-	for p, mode := range modes {
-		state, ok := states[p]
-		if mode != sesamConf.RevealModeNever || !ok || state == SecretStateUserHasNoAccess || slices.Contains(kept, p) {
-			continue
-		}
-		states[p] = SecretStateNoRevealedPath
-	}
-
-	return kept, nil
+	return nil
 }
 
-// CheckRevealable refuses named paths a reveal could not or must not write,
-// instead of leaving them alone without a word.
+// CheckRevealable refuses named paths a reveal could not write, instead of
+// leaving them alone without a word.
 func (v *View) CheckRevealable(states SyncStates, paths []string) error {
-	modes, err := v.RevealModes()
-	if err != nil {
-		return err
-	}
-
 	for _, p := range paths {
 		state, ok := states[p]
 		switch {
 		case !ok:
 			return fmt.Errorf("%s: not a tracked secret", p)
-		case modes[p] == sesamConf.RevealModeNever:
-			return fmt.Errorf("%s: reveal mode is never; read it with `sesam show`, `run` or `edit`", p)
 		case state == SecretStateUserHasNoAccess:
 			return fmt.Errorf("%s: you have no access to this secret", p)
 		case state == SecretStateNoSealedPath:
@@ -379,13 +333,13 @@ func (v *View) revealModes() (map[string]sesamConf.RevealMode, error) {
 	}
 
 	// A missing or broken config (see `sesam config reset`, or conflict
-	// markers after a merge): explicit creates and removes nothing, so
-	// status still works and other checks get to report the damage.
+	// markers after a merge): manual creates nothing, so status still works
+	// and other checks get to report the damage.
 	if !errors.Is(err, fs.ErrNotExist) {
-		slog.Warn("cannot read reveal modes, treating every secret as explicit", slog.Any("err", err))
+		slog.Warn("cannot read reveal modes, treating every secret as manual", slog.Any("err", err))
 	}
 
-	return allRevealModes(paths, sesamConf.RevealModeExplicit), nil
+	return allRevealModes(paths, sesamConf.RevealModeManual), nil
 }
 
 func allRevealModes(paths []string, mode sesamConf.RevealMode) map[string]sesamConf.RevealMode {
@@ -401,42 +355,6 @@ func allRevealModes(paths []string, mode sesamConf.RevealMode) map[string]sesamC
 func (v *View) isRevealed(revealedPath string) bool {
 	info, err := v.root.Lstat(revealedPath)
 	return err == nil && info.Mode().IsRegular()
-}
-
-// HideNever removes the plaintext of secrets with reveal mode never. Like
-// Clean it keeps plaintext that is the only copy of its content, and returns
-// those paths.
-func (v *View) HideNever(ctx context.Context) ([]string, error) {
-	modes, err := v.RevealModes()
-	if err != nil {
-		return nil, err
-	}
-
-	never := make(map[string]bool)
-	for p, mode := range modes {
-		if mode == sesamConf.RevealModeNever {
-			never[p] = true
-		}
-	}
-	if len(never) == 0 {
-		return nil, nil
-	}
-
-	res, err := v.Clean(ctx, CleanOpts{
-		CheckFunc: func(path string) (bool, error) { return never[path], nil },
-	})
-	if err != nil {
-		return nil, err
-	}
-
-	var kept []string
-	for _, p := range res.Kept {
-		if never[p] {
-			kept = append(kept, p)
-		}
-	}
-
-	return kept, nil
 }
 
 // RevealPaths writes out the named secrets from their objects, whatever their
@@ -1026,11 +944,6 @@ func (v *View) Status(ctx context.Context, opts StatusOpts) (*Status, error) {
 		return nil, err
 	}
 
-	revealModes, err := v.revealModes()
-	if err != nil {
-		return nil, err
-	}
-
 	if !opts.IgnoreUnmanaged {
 		allPaths, err := v.cleanablePaths(ctx)
 		if err != nil {
@@ -1081,8 +994,6 @@ func (v *View) Status(ctx context.Context, opts StatusOpts) (*Status, error) {
 			State:        state,
 			AccessGroups: slices.Clone(secret.AccessGroups),
 			AccessUsers:  v.vstate.UserForGroups(secret.AccessGroups),
-			UnrevealedByMode: state == SecretStateNoRevealedPath &&
-				revealModes[revealedPath] != sesamConf.RevealModeAlways,
 		}
 
 		sort.Strings(sff.AccessGroups)

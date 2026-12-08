@@ -18,9 +18,7 @@ func HandleOpen(ctx context.Context, cmd *cli.Command, r *repo.Repo) error {
 	}
 
 	if cmd.Bool("all") {
-		kept, err := r.RevealAll(ctx, true)
-		printKeptNever(kept)
-		return err
+		return r.RevealAll(ctx)
 	}
 
 	paths, err := toRepoPaths(r.SesamDir(), cmd.Args().Slice())
@@ -57,7 +55,7 @@ func HandleOpen(ctx context.Context, cmd *cli.Command, r *repo.Repo) error {
 		states[p] = repo.SecretStateInSync
 	}
 
-	if err := refreshStale(ctx, r, states, true); err != nil {
+	if err := r.RefreshRevealed(ctx, states, true); err != nil {
 		return err
 	}
 
@@ -78,27 +76,6 @@ func printDiscardedEdits(discarded repo.SyncStates) {
 		fmt.Sprintf("discarded your unsealed edits in %d %s:", len(paths), pluralize("secret", len(paths))),
 		paths,
 		"They were overwritten with the sealed version.",
-	)
-}
-
-// refreshStale is RefreshRevealed, naming the never plaintext it kept.
-func refreshStale(ctx context.Context, r *repo.Repo, states repo.SyncStates, missing bool) error {
-	kept, err := r.RefreshRevealed(ctx, states, missing)
-	printKeptNever(kept)
-	return err
-}
-
-// printKeptNever names never plaintext that stayed because it holds content
-// not sealed yet.
-func printKeptNever(kept []string) {
-	if len(kept) == 0 {
-		return
-	}
-
-	printNote(
-		fmt.Sprintf("kept %d %s with reveal mode never:", len(kept), pluralize("secret", len(kept))),
-		kept,
-		"They hold content that is not sealed yet. Seal or discard it; the next `sesam reveal` removes the plaintext.",
 	)
 }
 
