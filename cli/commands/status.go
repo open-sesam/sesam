@@ -194,10 +194,9 @@ func renderLeaf(out *termenv.Output, name string, file repo.StatusForFile, showU
 	return line
 }
 
-// printStatusTree renders the status as a tree rooted at ".". In-sync secrets,
-// secrets left unrevealed by their reveal mode and unmanaged files are hidden
-// unless `all` is set, inaccessible ones unless `all` or `noAccess`; the footer
-// counts every state regardless of what is shown.
+// printStatusTree renders the status as a tree rooted at ".". In-sync secrets
+// and unmanaged files are hidden unless `all` is set, inaccessible ones unless
+// `all` or `noAccess`; the footer counts every state regardless of what is shown.
 func printStatusTree(w *strings.Builder, sesamDir string, status *repo.Status, all, noAccess, showUsers bool) {
 	// Colors follow the terminal even though the text goes to w first.
 	out := termenv.NewOutput(os.Stdout)
@@ -207,7 +206,7 @@ func printStatusTree(w *strings.Builder, sesamDir string, status *repo.Status, a
 	visible := 0
 	for _, file := range status.Files {
 		counts[file.State]++
-		if !all && (file.UnrevealedByMode || file.State == repo.SecretStateInSync ||
+		if !all && (file.State == repo.SecretStateInSync ||
 			file.State == repo.SecretStateUnmanaged ||
 			(file.State == repo.SecretStateUserHasNoAccess && !noAccess)) {
 			continue

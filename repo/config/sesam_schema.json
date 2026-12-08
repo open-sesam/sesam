@@ -21,12 +21,11 @@
       "pattern": "^0[oO]?[0-7]{1,4}$"
     },
     "reveal": {
-      "description": "always: revealed by every reveal and hook. explicit: only by `sesam open <path>` or `--all`, then kept fresh. never: not revealed at all; use show, run or edit",
+      "description": "auto: revealed by every reveal and hook. manual: only by `sesam reveal <path>`, then kept fresh like auto",
       "type": "string",
       "enum": [
-        "always",
-        "explicit",
-        "never"
+        "auto",
+        "manual"
       ]
     }
   },

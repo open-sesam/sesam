@@ -487,34 +487,34 @@ func TestStageSecretAddRevealMode(t *testing.T) {
 	}{
 		{
 			name:       "new secret records the reveal mode",
-			mode:       modePtr(sesamConf.RevealModeNever),
-			wantConfig: "reveal: never",
-			wantMode:   sesamConf.RevealModeNever,
+			mode:       modePtr(sesamConf.RevealModeManual),
+			wantConfig: "reveal: manual",
+			wantMode:   sesamConf.RevealModeManual,
 		},
 		{
 			name:       "the default is not spelled out",
-			mode:       modePtr(sesamConf.RevealModeAlways),
+			mode:       modePtr(sesamConf.RevealModeAuto),
 			wantConfig: "!reveal:",
-			wantMode:   sesamConf.RevealModeAlways,
+			wantMode:   sesamConf.RevealModeAuto,
 		},
 		{
 			name:     "without a reveal mode a hand edit is kept",
 			existing: true,
 			pending: func(cfg string) string {
-				return strings.Replace(cfg, "- path: api.token", "- path: api.token\n    reveal: explicit", 1)
+				return strings.Replace(cfg, "- path: api.token", "- path: api.token\n    reveal: manual", 1)
 			},
-			wantConfig: "reveal: explicit",
-			wantMode:   sesamConf.RevealModeExplicit,
+			wantConfig: "reveal: manual",
+			wantMode:   sesamConf.RevealModeManual,
 		},
 		{
 			name:     "a reveal mode replaces a hand edit",
 			existing: true,
 			pending: func(cfg string) string {
-				return strings.Replace(cfg, "- path: api.token", "- path: api.token\n    reveal: explicit", 1)
+				return strings.Replace(cfg, "- path: api.token", "- path: api.token\n    reveal: manual", 1)
 			},
-			mode:       modePtr(sesamConf.RevealModeNever),
-			wantConfig: "!reveal: explicit",
-			wantMode:   sesamConf.RevealModeNever,
+			mode:       modePtr(sesamConf.RevealModeAuto),
+			wantConfig: "!reveal: manual",
+			wantMode:   sesamConf.RevealModeAuto,
 		},
 	}
 

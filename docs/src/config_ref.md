@@ -69,25 +69,23 @@ sets it for every secret, and a secret's own `reveal` takes priority over it:
 
 ```yaml
 defaults:
-  reveal: explicit
+  reveal: manual
 
 secrets:
-  - path: prod/signing.key
-    reveal: never       # only ever read through show, run or edit
-  - path: .env          # gets explicit from defaults
-    reveal: always
+  - path: prod/signing.key  # gets manual from defaults
+  - path: .env
+    reveal: auto
 ```
 
-| Mode       | `sesam reveal`, hooks       | `sesam reveal <path>`, `--all` |
-|------------|-----------------------------|--------------------------------|
-| `always`   | reveals                     | reveals                        |
-| `explicit` | refreshes only if revealed  | reveals                        |
-| `never`    | removes existing plaintext  | refused / skipped              |
+| Mode     | `sesam reveal`, `--all`, hooks | `sesam reveal <path>` |
+|----------|--------------------------------|-----------------------|
+| `auto`   | reveals                        | reveals               |
+| `manual` | refreshes only if on disk      | reveals               |
 
-`always` is the default. `sesam show`, `sesam run` and `sesam edit` work in
-every mode; `edit` leaves no plaintext behind where the mode would not have
-revealed it. Plaintext that holds unsealed changes is never removed: it is kept
-and named until you seal or discard it.
+`auto` is the default. A manual secret is written to disk only when you name
+it; after that the hooks keep it fresh like any other, until you delete it or
+run `sesam clean`. `sesam show`, `sesam run` and `sesam edit` work in either
+mode; `edit` on a manual secret leaves no plaintext behind it did not find.
 
 Unlike the file mode, the reveal mode is not signed. It is hygiene, not access
 control: anyone who can decrypt a secret can always write it to disk, and a
@@ -96,8 +94,8 @@ without `sesam apply`.
 
 `SESAM_REVEAL` (or `--reveal-override`) replaces the reveal mode of every
 secret on one machine, whatever `sesam.yml` says. On a CI runner,
-`SESAM_REVEAL=explicit` keeps hooks and a bare `sesam reveal` from writing
-anything, while `sesam reveal <path>` still fetches the file a step needs.
+`SESAM_REVEAL=manual` keeps hooks and a bare `sesam reveal` from writing
+anything new, while `sesam reveal <path>` still fetches the file a step needs.
 
 ## Validation
 

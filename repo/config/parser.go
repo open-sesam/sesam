@@ -526,7 +526,7 @@ func (c *Config) SecretFileMode(rel string) (core.SecretFileMode, error) {
 }
 
 // DefaultRevealMode returns the reveal mode of a secret without its own
-// reveal:, falling back to always.
+// reveal:, falling back to auto.
 func (c *Config) DefaultRevealMode() (RevealMode, error) {
 	d, err := c.Defaults()
 	if err != nil {
@@ -534,7 +534,7 @@ func (c *Config) DefaultRevealMode() (RevealMode, error) {
 	}
 
 	if d.RevealMode == "" {
-		return RevealModeAlways, nil
+		return RevealModeAuto, nil
 	}
 
 	return d.RevealMode, nil

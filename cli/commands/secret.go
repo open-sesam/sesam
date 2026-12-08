@@ -65,14 +65,7 @@ func HandleAdd(ctx context.Context, cmd *cli.Command, r *repo.Repo) error {
 	}
 
 	// The plaintext is already on disk, so no reveal would apply the mode.
-	if err := r.SyncFileModes(); err != nil {
-		return err
-	}
-
-	// Plaintext that is not sealed yet (--no-seal) is kept.
-	kept, err := r.HideNever(ctx)
-	printKeptNever(kept)
-	return err
+	return r.SyncFileModes()
 }
 
 // HandleRemove removes a secret path from sesam metadata.
