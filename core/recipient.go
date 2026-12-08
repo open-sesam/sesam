@@ -7,6 +7,8 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
+	"maps"
 	"net/http"
 	"net/url"
 	"os"
@@ -22,11 +24,8 @@ import (
 	"golang.org/x/crypto/ssh"
 )
 
-var SupportedForges = []string{
-	"github",
-	"gitlab",
-	"codeberg",
-}
+// SupportedForges lists the forge prefixes (`<forge>:<user>`), sorted.
+var SupportedForges = slices.Sorted(maps.Keys(forges))
 
 // KeySource records where a public key originally came from. It is
 // stored alongside the key itself in the audit log so that a later
@@ -95,7 +94,13 @@ func (fkw *FileKeyWrapper) WrapWithLabels(fileKey []byte) (s []*age.Stanza, labe
 		return s, nil, err
 	}
 
-	return rwl.WrapWithLabels(fileKey)
+	// age refuses to mix post-quantum and non-pq recipients; sesam allows it
+	// while users migrate one by one. Such a file is only as strong as its
+	// weakest stanza. This is here for easier migration purposes, since we warn
+	// in `sesam verify` and other places anyways (otherwise we'd need to turn
+	// all users to pq keys in one change)
+	s, labels, err = rwl.WrapWithLabels(fileKey)
+	return s, slices.DeleteFunc(labels, func(l string) bool { return l == "postquantum" }), err
 }
 
 func (fkw *FileKeyWrapper) ReadKey() []byte {
@@ -118,6 +123,18 @@ func (rs Recipients) AgeRecipients() []age.Recipient {
 	return ageRecps
 }
 
+// AllPostQuantum reports whether rs is non-empty and every recipient is
+// post-quantum.
+func (rs Recipients) AllPostQuantum() bool {
+	for _, r := range rs {
+		if !r.IsPostQuantum() {
+			return false
+		}
+	}
+
+	return len(rs) > 0
+}
+
 func (rs Recipients) UserPubKeys() []UserPubKey {
 	upks := make([]UserPubKey, 0, len(rs))
 	for _, recp := range rs {
@@ -128,6 +145,28 @@ func (rs Recipients) UserPubKeys() []UserPubKey {
 	}
 
 	return upks
+}
+
+// IsPostQuantum reports whether r is a hybrid ML-KEM recipient: native
+// (age1pq1…) or tagged for hardware keys (age1tagpq1…).
+// shortcut: other plugin recipients count as classic; asking a plugin for its
+// labels means running it, revisit once PQ plugins exist.
+func (r *Recipient) IsPostQuantum() bool {
+	if _, ok := r.Recipient.(*age.HybridRecipient); ok {
+		return true
+	}
+
+	return strings.HasPrefix(r.String(), "age1tagpq1")
+}
+
+// Abbrev shortens long keys (post-quantum ones are ~1.9 KB) for messages.
+func (r *Recipient) Abbrev() string {
+	s := r.String()
+	if len(s) <= 40 {
+		return s
+	}
+
+	return s[:24] + "…" + s[len(s)-8:]
 }
 
 // Spec is how a recipient would be written in a config: the spec it was
@@ -222,6 +261,57 @@ func forgeIdToUser(arg string) string {
 	return strings.TrimSpace(user)
 }
 
+// forgeURLs are the per-forge URL templates; %[1]s is the user name.
+type forgeURLs struct {
+	// agePub is an age.pub in the user's profile repository - a sesam
+	// convention, not a forge feature. Must answer 404 when missing.
+	agePub string
+	keys   string // the user's SSH keys
+	// profileRepo names the profile repository in hints.
+	profileRepo string
+}
+
+// Forges host no age keys, so `<forge>:<user>` first looks for an age.pub in
+// the user's profile repository and falls back to the user's SSH keys.
+// Variables for tests.
+var (
+	forges = map[string]forgeURLs{
+		"github": {
+			agePub:      "https://raw.githubusercontent.com/%[1]s/%[1]s/HEAD/age.pub",
+			keys:        "https://github.com/%[1]s.keys",
+			profileRepo: "github.com/%[1]s/%[1]s",
+		},
+		"gitlab": {
+			// The raw web URL redirects to a sign-in page for a missing
+			// project; the API answers 404.
+			agePub:      "https://gitlab.com/api/v4/projects/%[1]s%%2F%[1]s/repository/files/age.pub/raw",
+			keys:        "https://gitlab.com/%[1]s.keys",
+			profileRepo: "gitlab.com/%[1]s/%[1]s",
+		},
+		"codeberg": {
+			agePub:      "https://codeberg.org/%[1]s/.profile/raw/HEAD/age.pub",
+			keys:        "https://codeberg.org/%[1]s.keys",
+			profileRepo: "codeberg.org/%[1]s/.profile",
+		},
+	}
+	forgeHTTPClient *http.Client
+)
+
+// forgeProfileRepo names where a user of a `<forge>:<user>` source publishes
+// their age.pub, or "" for other sources.
+func forgeProfileRepo(source KeySource) string {
+	forge, user, ok := strings.Cut(string(source), ":")
+	urls, known := forges[forge]
+	if !ok || !known {
+		return ""
+	}
+
+	return fmt.Sprintf(urls.profileRepo, strings.TrimSpace(user))
+}
+
+// errLinkNotFound reports a key link answered with 404.
+var errLinkNotFound = errors.New("not found")
+
 // maxKeyMaterialSize bounds the bytes we accept from a single forge
 // fetch or local key file. Forge endpoints can return several keys at
 // once (one per line), which is why this is generous.
@@ -239,14 +329,30 @@ const maxKeyMaterialSize = 32 * 1024
 // sesam-relative), so the key file lives inside the repository and
 // every other admin can resolve the same spec.
 func ResolveRecipient(ctx context.Context, root *os.Root, pubKeySpec string) ([]string, KeySource, error) {
+	forge, _, _ := strings.Cut(pubKeySpec, ":")
+	urls, isForge := forges[forge]
+
 	var forgeURL string
 	switch {
-	case strings.HasPrefix(pubKeySpec, "github:"):
-		forgeURL = fmt.Sprintf("https://github.com/%s.keys", url.QueryEscape(forgeIdToUser(pubKeySpec)))
-	case strings.HasPrefix(pubKeySpec, "gitlab:"):
-		forgeURL = fmt.Sprintf("https://gitlab.com/%s.keys", url.QueryEscape(forgeIdToUser(pubKeySpec)))
-	case strings.HasPrefix(pubKeySpec, "codeberg:"):
-		forgeURL = fmt.Sprintf("https://codeberg.org/%s.keys", url.QueryEscape(forgeIdToUser(pubKeySpec)))
+	case isForge:
+		user := url.QueryEscape(forgeIdToUser(pubKeySpec))
+		keys, err := resolveLink(ctx, fmt.Sprintf(urls.agePub, user), forgeHTTPClient)
+		if !errors.Is(err, errLinkNotFound) {
+			return keys, KeySource(pubKeySpec), err
+		}
+		forgeURL = fmt.Sprintf(urls.keys, user)
+	case strings.HasPrefix(pubKeySpec, "keyserver:"):
+		ks, err := defaultKeyserver()
+		if err != nil {
+			return nil, "", err
+		}
+
+		key, err := ks.Lookup(ctx, forgeIdToUser(pubKeySpec), forgeHTTPClient)
+		if err != nil {
+			return nil, "", err
+		}
+
+		return []string{key}, KeySource(pubKeySpec), nil
 	case strings.HasPrefix(pubKeySpec, "https://"):
 		forgeURL = pubKeySpec
 	case strings.HasPrefix(pubKeySpec, "file://"):
@@ -280,7 +386,7 @@ func ResolveRecipient(ctx context.Context, root *os.Root, pubKeySpec string) ([]
 		return []string{pubKeySpec}, KeySourceManual, nil
 	}
 
-	keys, err := resolveLink(ctx, forgeURL)
+	keys, err := resolveLink(ctx, forgeURL, forgeHTTPClient)
 	return keys, KeySource(pubKeySpec), err
 }
 
@@ -315,6 +421,17 @@ func httpsOnlyRedirect(req *http.Request, via []*http.Request) error {
 
 // resolveLink downloads the public-key material at the given https URL.
 func resolveLink(ctx context.Context, url string, client ...*http.Client) ([]string, error) {
+	data, err := fetchLink(ctx, url, client...)
+	if err != nil {
+		return nil, err
+	}
+
+	return splitByLine(string(data)), nil
+}
+
+// fetchLink downloads at most maxKeyMaterialSize bytes from an https URL.
+// A 404 is reported as errLinkNotFound.
+func fetchLink(ctx context.Context, url string, client ...*http.Client) ([]byte, error) {
 	if !strings.HasPrefix(url, "https://") {
 		// we should not download public keys over http:// or whatever.
 		// https is not ideal either, so links should be noted in the docs to be difficult from a security perspective.
@@ -341,6 +458,10 @@ func resolveLink(ctx context.Context, url string, client ...*http.Client) ([]str
 	}
 	defer closeLogged(resp.Body)
 
+	if resp.StatusCode == http.StatusNotFound {
+		return nil, fmt.Errorf("%s: %w", url, errLinkNotFound)
+	}
+
 	if resp.StatusCode >= 400 {
 		return nil, fmt.Errorf("%s failed with code %d", url, resp.StatusCode)
 	}
@@ -348,8 +469,12 @@ func resolveLink(ctx context.Context, url string, client ...*http.Client) ([]str
 	tr := io.LimitReader(resp.Body, maxKeyMaterialSize)
 	buf := bytes.Buffer{}
 	_, err = io.Copy(&buf, tr)
-	return splitByLine(buf.String()), err
+	return buf.Bytes(), err
 }
+
+// errUnknownRecipientType marks key types age cannot encrypt to. Forges list
+// all of a user's keys, so ParseRecipients skips these instead of failing.
+var errUnknownRecipientType = errors.New("unknown recipient type")
 
 // PrivateKeyError reports that a recipient spec resolved to private key
 // material rather than a public one.
@@ -410,6 +535,11 @@ func ParseRecipient(arg string, pluginUI *PluginUI) (*Recipient, error) {
 		}
 		r, s = pr.Recipient, pr.String()
 	case strings.HasPrefix(arg, "ssh-"):
+		// e.g. ssh-mldsa44-ed25519 is sign-only; age cannot encrypt to it.
+		if typ := strings.Fields(arg)[0]; typ != "ssh-rsa" && typ != "ssh-ed25519" {
+			return nil, fmt.Errorf("%w: %s", errUnknownRecipientType, typ)
+		}
+
 		// ssh keys have no stringer sadly. Incoming ssh keys might contain comments (like user@host) or options.
 		// which can making comparison hard. Parse it therefore and re-marshal to strip that kind of stops.
 		canonical, err := canonicalSSHKey(arg)
@@ -431,7 +561,7 @@ func ParseRecipient(arg string, pluginUI *PluginUI) (*Recipient, error) {
 		case "empty":
 			return nil, errors.New("empty recipient")
 		case "unknown":
-			return nil, errors.New("unknown recipient type")
+			return nil, errUnknownRecipientType
 		default:
 			return nil, &PrivateKeyError{Kind: kind}
 		}
@@ -471,16 +601,28 @@ func parsePluginRecipient(arg string, pluginUI *PluginUI) (*Recipient, error) {
 }
 
 // ParseRecipients parses one or more newline-separated recipient keys.
+// Key types age cannot encrypt to are skipped with a warning, unless no usable
+// key remains.
 func ParseRecipients(recps []string, pluginUI *PluginUI) (Recipients, error) {
 	var recipients Recipients
+	var skipped error
 
 	for _, recp := range recps {
 		recp, err := ParseRecipient(recp, pluginUI)
+		if errors.Is(err, errUnknownRecipientType) {
+			slog.Warn("skipping unsupported recipient key", slog.Any("err", err))
+			skipped = err
+			continue
+		}
 		if err != nil {
 			return nil, err
 		}
 
 		recipients = append(recipients, recp)
+	}
+
+	if len(recipients) == 0 && skipped != nil {
+		return nil, skipped
 	}
 
 	return recipients, nil

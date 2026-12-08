@@ -19,8 +19,9 @@ import (
 	"filippo.io/age"
 )
 
-// assumption: signature fits into one page, a file with less that one page is suspicious here.
-const maxFooterSize = 4096
+// maxFooterSize bounds the footer search at the end of an object. Footer v1
+// had 4 KiB; v2 has room for post-quantum signatures (~4.5 KiB base64).
+const maxFooterSize = 16 * 1024
 
 type secretFooter struct {
 	RevealedPath    string `json:"path"`
@@ -35,7 +36,8 @@ type secretFooter struct {
 // footerFormatVersion is written to every new footer. It versions the footer
 // layout only; the hash algorithm is self-describing via the multihash prefix
 // on each stored hash (see hasherForStored), not tied to this number.
-const footerFormatVersion = 1
+// v2 footers may exceed the 4 KiB window older sesam versions search.
+const footerFormatVersion = 2
 
 // recipientsHash digests the recipients' public keys, order-independent, so
 // Seal can detect a changed recipient set (e.g. a user told into a group)
@@ -225,7 +227,7 @@ func SealStream(
 	if len(sigJSONBytes) >= maxFooterSize { // the reader also needs the newline before it
 		// This might in theory happen for very very long paths and/or exceedingly long users.
 		// If this ever becomes a real use case/problem we could go and make this dynamic.
-		return nil, fmt.Errorf("footer bigger than page: %d - please file a bug", len(sigJSONBytes))
+		return nil, fmt.Errorf("footer bigger than %d bytes: %d - please file a bug", maxFooterSize, len(sigJSONBytes))
 	}
 
 	if _, err := dst.Write(sigJSONBytes); err != nil {
@@ -279,6 +281,10 @@ func readFooter(fd io.ReadSeeker) (io.ReadSeeker, *secretFooter, error) {
 	var ss secretFooter
 	if err := json.Unmarshal(footerBuf[idx+1:], &ss); err != nil {
 		return nil, nil, err
+	}
+
+	if ss.Version > footerFormatVersion {
+		return nil, nil, fmt.Errorf("footer version %d is newer than supported (%d) - please upgrade sesam", ss.Version, footerFormatVersion)
 	}
 
 	// move file cursor back to start for decryption.

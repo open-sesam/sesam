@@ -327,6 +327,14 @@ var flagsUserRemoveRecipient = []cli.Flag{
 }
 
 var flagsUserRegenerateSignKey = []cli.Flag{
+	&cli.BoolFlag{
+		Name:  "all",
+		Usage: "Regenerate the signing keys of all users",
+	},
+	&cli.BoolFlag{
+		Name:  "non-pq",
+		Usage: "Regenerate the signing keys of all users that do not have a post-quantum one yet",
+	},
 	flagNoSeal,
 	flagSeal,
 }
@@ -470,6 +478,10 @@ var flagsVerify = []cli.Flag{
 	&cli.BoolFlag{
 		Name:  "integrity",
 		Usage: "Check file integrity on disk",
+	},
+	&cli.BoolFlag{
+		Name:  "post-quantum",
+		Usage: "Warn about users still holding non-post-quantum keys",
 	},
 	&cli.BoolFlag{
 		Name:  "config",

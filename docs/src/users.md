@@ -45,12 +45,80 @@ deployment. We can do so by adding some more users and a new group:
 We've used two new ways to fetch the keys:
 
 * `github:alice` will use all configured public keys of the GitHub user
-`alice` (actually it's just the `https://github.com/alice.keys`). Many forges support an API to fetch this information. You can also use
+`alice` (actually it's just the `https://github.com/alice.keys`, unless alice
+published an `age.pub`, see [Post-quantum keys](#post-quantum-keys)). Many forges support an API to fetch this information. You can also use
 `gitlab:` or `codeberg:`. This makes adding new users really easy, as you most
 likely already know the user name of your peer on your favorite forge.
 The public key will be fetched only once initially and the result is cached. Apart from the first time there is no online access required therefore.
 * Peter on the other hand might not have an forge account. Maybe he also has an awful long RSA key that you don't want to put in the config verbatim. In this case you can just create a file in the repo and add it there. We recommend adding an exception to `.gitignore` if you want to push those public keys.
 * The key of `bob` was derived from the identity used during init. If you use the same public key for (e.g.) your GitHub account you can also write something like `github:bob` there.
+
+### Post-quantum keys
+
+SSH keys and non-post-quantum age keys (`age1…`) could be broken by a future quantum
+computer, and anything encrypted to them today could be decrypted then.
+Post-quantum age keys (`age1pq1…`) are not affected:
+
+```bash
+age-keygen -pq -o ~/.config/sesam/identity.age
+```
+
+A repository can switch user by user. Add a post-quantum key for a user (with
+`sesam user add-recipient`, or in `sesam.yml` and `sesam config apply`) and
+remove the old one. Note that we allow this for migration purposes, while the
+`age` CLI does not allow it.
+
+```admonish warning
+Until the last non-pq key is gone, every secret is still only as safe as that
+key, so the repository does not count as post-quantum yet.
+
+`sesam verify` and `sesam doctor` list who is left. Once every key is
+post-quantum, non-pq keys are refused. Older versions of the secrets in git
+history stay encrypted to the non-pq keys, so rotate the secret values
+afterwards.
+```
+
+#### Forge ids and post-quantum keys
+
+Forge ids like `github:alice` are limited for post-quantum repositories. forges
+only host SSH keys, and there is no post-quantum SSH key type that age can
+encrypt to. As a workaround for now, we also support fetching the public age
+key from the profile repository that most forges offer (which is just a git
+repo with the same name as your user name). Place a `age.pub` file inside that
+repo and `sesam` will find it.
+
+
+| Forge id         | Profile repository            | Documentation link |
+|------------------|-------------------------------|----------------------------------------------|
+| `github:alice`   | `github.com/alice/alice`      | [Docs](https://docs.github.com/en/account-and-profile/how-tos/profile-customization/managing-your-profile-readme) |
+| `gitlab:alice`   | `gitlab.com/alice/alice`      | [Docs](https://docs.gitlab.com/user/profile/#add-details-to-your-profile-with-a-readmeF)           |
+| `codeberg:alice` | `codeberg.org/alice/.profile` | [Docs](https://claytonerrington.com/blog/codeberg-profile/) |
+
+
+The forge id uses that file when it exists and falls back to her SSH keys
+otherwise. To tell her into a non-pq repository anyway, use the SSH keys link
+directly, e.g. `https://github.com/alice.keys`.
+
+This is a sesam convention, but maybe it becomes a little [unofficial
+standard](https://xkcd.com/927/). We are watching for forges to offer a proper
+way to register post-quantum keys and will switch to it once one exists.
+
+#### Keyserver
+
+`keyserver:alice@example.com` looks up the age key alice registered for her
+email address at [keyserver.geomys.org](https://keyserver.geomys.org).
+Post-quantum keys are accepted there.
+
+Unlike a forge, the keyserver cannot quietly hand out a different key: every
+key comes with a proof that it is part of a public, append-only
+[transparency log](https://words.filippo.io/keyserver-tlog/) that independent
+witnesses co-sign, and `sesam` refuses keys without a valid proof. What the
+proof cannot show is that the key is alice's *current* one, or that alice and
+not someone with access to her mailbox registered it. Alice can watch the log
+for keys she did not register with `age-keylookup -all alice@example.com`.
+
+As with forge ids, `sesam verify --forge-check` re-fetches the key and
+reports changes.
 
 ## Applying a changed config
 
@@ -173,6 +241,12 @@ sesam user remove-recipient alice --all-except --recipient "..."
 ```bash
 # Regenerate the signing key of a user (seldomly useful)
 sesam user regen-sign-key alice
+
+# Give everyone still on an Ed25519 signing key a post-quantum (hybrid) one
+sesam user regen-sign-key --non-pq
+
+# Regenerate the signing keys of all users
+sesam user regen-sign-key --all
 ```
 
 ```bash

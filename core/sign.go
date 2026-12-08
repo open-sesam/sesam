@@ -3,7 +3,10 @@ package core
 import (
 	"bytes"
 	"crypto/ed25519"
+	"crypto/mldsa"
 	"crypto/rand"
+	"crypto/sha512"
+	"errors"
 	"fmt"
 	"io"
 	"io/fs"
@@ -14,6 +17,7 @@ import (
 	"sync"
 
 	"filippo.io/age"
+	"github.com/hdevalence/ed25519consensus"
 	"github.com/sahib/renameio/v2"
 )
 
@@ -22,8 +26,24 @@ type SignDomain []byte
 // Signer is similar to Identity (private part) but is used for signing only.
 type Signer interface {
 	Sign(domain SignDomain, data []byte) (string, error)
-	PublicKey() []byte
+	PublicKey() SignPublicKey
 	UserName() string
+}
+
+// SignPublicKey is a signing public key tagged with its multicodec code,
+// which specifies the algorithm.
+type SignPublicKey struct {
+	Code uint64
+	Raw  []byte
+}
+
+// signAlgorithm describes a signing algorithm, keyed by its public key code
+// in signAlgorithms.
+type signAlgorithm struct {
+	sigCode uint64
+	pubSize int
+	sigSize int
+	verify  func(pub, msg, sig []byte) bool
 }
 
 var (
@@ -32,9 +52,95 @@ var (
 	SesamDomainSignAuditTag  = SignDomain("sesam.audit.v1:")
 )
 
+var signAlgorithms = map[uint64]signAlgorithm{
+	MhEd25519Pub: {
+		sigCode: MhEdDSA,
+		pubSize: ed25519.PublicKeySize,
+		sigSize: ed25519.SignatureSize,
+		// ZIP-215 rules, same as verifyBatch, so batch and serial always agree.
+		verify: func(pub, msg, sig []byte) bool { return ed25519consensus.Verify(pub, msg, sig) },
+	},
+	MhMLDSA65Ed25519Pub: {
+		sigCode: MhMLDSA65Ed25519Sig,
+		pubSize: mldsa.MLDSA65PublicKeySize + ed25519.PublicKeySize,
+		sigSize: mldsa.MLDSA65SignatureSize + ed25519.SignatureSize,
+		verify:  verifyHybrid,
+	},
+}
+
+// Hybrid ML-DSA-65 + Ed25519 signatures follow the construction of
+// draft-ietf-lamps-pq-composite-sigs: both halves sign the same message
+// representative, and both must verify. Keys, seeds and signatures are the
+// ML-DSA part followed by the Ed25519 part.
+const (
+	compositePrefix = "CompositeAlgorithmSignatures2025"
+	compositeLabel  = "COMPSIG-MLDSA65-Ed25519-SHA512"
+)
+
+func compositeMessage(msg []byte) []byte {
+	digest := sha512.Sum512(msg)
+	return slices.Concat([]byte(compositePrefix), []byte(compositeLabel), []byte{0}, digest[:])
+}
+
+// verifyHybrid expects lengths already checked by checkSignatureShape.
+func verifyHybrid(pub, msg, sig []byte) bool {
+	m := compositeMessage(msg)
+	return verifyHybridMLDSA(pub, m, sig) &&
+		ed25519consensus.Verify(pub[mldsa.MLDSA65PublicKeySize:], m, sig[mldsa.MLDSA65SignatureSize:])
+}
+
+// verifyHybridMLDSA checks only the ML-DSA half against the composite message m.
+func verifyHybridMLDSA(pub, m, sig []byte) bool {
+	pk, err := mldsa.NewPublicKey(mldsa.MLDSA65(), pub[:mldsa.MLDSA65PublicKeySize])
+	if err != nil {
+		return false
+	}
+
+	opts := &mldsa.Options{Context: compositeLabel}
+	return mldsa.Verify(pk, m, sig[:mldsa.MLDSA65SignatureSize], opts) == nil
+}
+
+// checkSignature looks up key's algorithm and checks that sigCode and
+// all lengths fit it, so the verify functions never see malformed input.
+func checkSignature(key SignPublicKey, sigCode uint64, sig []byte) (signAlgorithm, error) {
+	alg, ok := signAlgorithms[key.Code]
+	if !ok {
+		return alg, fmt.Errorf("unsupported signing key code 0x%x", key.Code)
+	}
+	if sigCode != alg.sigCode {
+		return alg, fmt.Errorf("signature code 0x%x does not fit signing key code 0x%x", sigCode, key.Code)
+	}
+	if len(key.Raw) != alg.pubSize || len(sig) != alg.sigSize {
+		return alg, fmt.Errorf("signing key (%d) or signature (%d) has unexpected length", len(key.Raw), len(sig))
+	}
+
+	return alg, nil
+}
+
+// verifySignature checks sig over msg (domain already prepended) with key.
+func verifySignature(key SignPublicKey, sigCode uint64, msg, sig []byte) error {
+	alg, err := checkSignature(key, sigCode, sig)
+	if err != nil {
+		return err
+	}
+	if !alg.verify(key.Raw, msg, sig) {
+		return errors.New("signature mismatch")
+	}
+
+	return nil
+}
+
 type ed25519Signer struct {
 	pub  ed25519.PublicKey
 	priv ed25519.PrivateKey
+	user string
+}
+
+// hybridSigner signs with ML-DSA-65 and Ed25519 at once (see compositeMessage).
+type hybridSigner struct {
+	ml   *mldsa.PrivateKey
+	ed   ed25519.PrivateKey
+	pub  SignPublicKey
 	user string
 }
 
@@ -50,12 +156,74 @@ func (es *ed25519Signer) Sign(domain SignDomain, data []byte) (string, error) {
 	return MulticodeEncode(sig, MhEdDSA), nil
 }
 
-func (es *ed25519Signer) PublicKey() []byte {
-	return es.pub
+func (es *ed25519Signer) PublicKey() SignPublicKey {
+	return SignPublicKey{Code: MhEd25519Pub, Raw: es.pub}
 }
 
 func (es *ed25519Signer) UserName() string {
 	return es.user
+}
+
+// newHybridSigner builds a signer from the 64 byte seed (ML-DSA seed followed
+// by the Ed25519 seed); a nil seed generates a fresh key.
+func newHybridSigner(seed []byte, user string) (*hybridSigner, error) {
+	if seed == nil {
+		seed = make([]byte, mldsa.PrivateKeySize+ed25519.SeedSize)
+		_, _ = rand.Read(seed)
+	}
+	if len(seed) != mldsa.PrivateKeySize+ed25519.SeedSize {
+		return nil, fmt.Errorf("hybrid signing key has unexpected length %d", len(seed))
+	}
+
+	ml, err := mldsa.NewPrivateKey(mldsa.MLDSA65(), seed[:mldsa.PrivateKeySize])
+	if err != nil {
+		return nil, err
+	}
+
+	ed := ed25519.NewKeyFromSeed(seed[mldsa.PrivateKeySize:])
+	return &hybridSigner{
+		ml: ml,
+		ed: ed,
+		pub: SignPublicKey{
+			Code: MhMLDSA65Ed25519Pub,
+			Raw:  slices.Concat(ml.PublicKey().Bytes(), ed.Public().(ed25519.PublicKey)),
+		},
+		user: user,
+	}, nil
+}
+
+func (hs *hybridSigner) Sign(domain SignDomain, data []byte) (string, error) {
+	// Concat, not append - see ed25519Signer.Sign.
+	m := compositeMessage(slices.Concat([]byte(domain), data))
+	mlSig, err := hs.ml.Sign(rand.Reader, m, &mldsa.Options{Context: compositeLabel})
+	if err != nil {
+		return "", err
+	}
+
+	return MulticodeEncode(slices.Concat(mlSig, ed25519.Sign(hs.ed, m)), MhMLDSA65Ed25519Sig), nil
+}
+
+func (hs *hybridSigner) PublicKey() SignPublicKey {
+	return hs.pub
+}
+
+func (hs *hybridSigner) UserName() string {
+	return hs.user
+}
+
+// seed is the private key form written to the signkey file.
+func (hs *hybridSigner) seed() []byte {
+	return slices.Concat(hs.ml.Bytes(), hs.ed.Seed())
+}
+
+// String returns the multicode form stored in the audit log.
+func (k SignPublicKey) String() string {
+	return MulticodeEncode(k.Raw, k.Code)
+}
+
+// Equal reports whether both keys are the same key of the same algorithm.
+func (k SignPublicKey) Equal(other SignPublicKey) bool {
+	return k.Code == other.Code && bytes.Equal(k.Raw, other.Raw)
 }
 
 // renamedSigner signs with the same key under a user's new name.
@@ -68,7 +236,7 @@ type renamedSigner struct {
 // commands never unlock it (Matters most for plugin identities, where every call costs a touch or a request)
 type lazySigner struct {
 	user string
-	pub  []byte
+	pub  SignPublicKey
 	load func() (Signer, error)
 }
 
@@ -86,7 +254,7 @@ func (ls *lazySigner) Sign(domain SignDomain, data []byte) (string, error) {
 
 // PublicKey is the key registered in the audit log; Sign fails if the key
 // file holds a different one.
-func (ls *lazySigner) PublicKey() []byte {
+func (ls *lazySigner) PublicKey() SignPublicKey {
 	return ls.pub
 }
 
@@ -136,7 +304,7 @@ func LoadUserSignKey(root *os.Root, user string, userIdentity age.Identity, kr K
 		return nil, err
 	}
 
-	if want, ok := kr.SignPubKey(user); !ok || !bytes.Equal(want, signer.PublicKey()) {
+	if want, ok := kr.SignPubKey(user); !ok || !want.Equal(signer.PublicKey()) {
 		return nil, fmt.Errorf(
 			"%s does not hold the sign key the audit log registered for %s (restore it from git history)",
 			signKeyPath("", user), user,
@@ -175,8 +343,12 @@ func LoadSignKey(root *os.Root, user string, userIdentity age.Identity) (Signer,
 	if err != nil {
 		return nil, fmt.Errorf("failed to decode sign key %s: %w", signKeyPath, err)
 	}
-	if code != MhEd25519Priv {
-		return nil, fmt.Errorf("unexpected multihash code %d for signing key, expected ed25519-priv", code)
+	switch code {
+	case MhMLDSA65Ed25519Priv:
+		return newHybridSigner(signPrivKeyRaw, user)
+	case MhEd25519Priv:
+	default:
+		return nil, fmt.Errorf("unsupported multihash code 0x%x for signing key (upgrade sesam?)", code)
 	}
 
 	// ed25519 priv keys should always be 64 bytes.
@@ -199,30 +371,27 @@ func signKeyPath(base, user string) string {
 	return filepath.Join(sesamBase(base), "signkeys", user+".age")
 }
 
-// GenerateSignKeyAt will generate a new ed25519 signing key only accessible to
+// GenerateSignKeyAt will generate a new hybrid signing key only accessible to
 // `userRecipient`, written to signKeyPath(base, user)
 func GenerateSignKeyAt(root *os.Root, base, user string, userRecipient []age.Recipient) (Signer, error) {
 	if err := ValidUserName(user); err != nil {
 		return nil, fmt.Errorf("invalid user name: %w", err)
 	}
 
-	pub, priv, err := ed25519.GenerateKey(rand.Reader)
+	signer, err := newHybridSigner(nil, user)
 	if err != nil {
 		return nil, fmt.Errorf("failed to generate signing key %s: %w", user, err)
 	}
 
-	if err := writeSignKeyAt(root, base, user, userRecipient, priv); err != nil {
+	privMh := MulticodeEncode(signer.seed(), MhMLDSA65Ed25519Priv)
+	if err := writeSignKeyAt(root, base, user, userRecipient, privMh); err != nil {
 		return nil, fmt.Errorf("failed to write signkey for %s: %w", user, err)
 	}
 
-	return &ed25519Signer{
-		pub:  pub,
-		priv: priv,
-		user: user,
-	}, nil
+	return signer, nil
 }
 
-func writeSignKeyAt(root *os.Root, base, user string, userRecipient []age.Recipient, priv ed25519.PrivateKey) error {
+func writeSignKeyAt(root *os.Root, base, user string, userRecipient []age.Recipient, privMh string) error {
 	signKeyPath := signKeyPath(base, user)
 	if err := root.MkdirAll(filepath.Dir(signKeyPath), 0o700); err != nil {
 		return fmt.Errorf("failed to mkdir signing key dir: %w", err)
@@ -234,7 +403,6 @@ func writeSignKeyAt(root *os.Root, base, user string, userRecipient []age.Recipi
 		return fmt.Errorf("failed to encrypt signing key: %w", err)
 	}
 
-	privMh := MulticodeEncode(priv[:], MhEd25519Priv)
 	if _, err := wc.Write([]byte(privMh)); err != nil {
 		return fmt.Errorf("failed to encrypt signing key: %w", err)
 	}

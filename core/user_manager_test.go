@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"filippo.io/age"
 	"github.com/stretchr/testify/require"
 )
 
@@ -479,6 +480,7 @@ func TestUserAddRecipientSuccess(t *testing.T) {
 // Re-adding a key bob already holds must not diverge the keyring from the
 // verified state: both must keep exactly one entry (regression - the state
 // used to gain a phantom second entry that broke a later rm_recipients).
+// Nothing changed, so neither the log nor bob's sign key may change either.
 func TestUserAddRecipientReAddIsConsistent(t *testing.T) {
 	um, _ := buildTestUserManager(t)
 	bob := newTestUser(t, "bob")
@@ -486,6 +488,8 @@ func TestUserAddRecipientReAddIsConsistent(t *testing.T) {
 		context.Background(), "bob", []string{bob.Recipient.String()}, []string{"dev"},
 	))
 
+	entriesBefore := len(um.state.auditLog.Entries)
+	signKeyBefore, _ := um.state.keyring.SignPubKey("bob")
 	require.NoError(t, um.UserAddRecipient(
 		context.Background(), "bob", []string{bob.Recipient.String()},
 	))
@@ -495,6 +499,31 @@ func TestUserAddRecipientReAddIsConsistent(t *testing.T) {
 	require.Len(t, vu.Recps, 1, "state must not gain a phantom duplicate")
 	require.Len(t, um.state.keyring.Recipients([]string{"bob"}), 1,
 		"keyring and state must agree on the recipient count")
+	require.Len(t, um.state.auditLog.Entries, entriesBefore)
+	signKeyAfter, _ := um.state.keyring.SignPubKey("bob")
+	require.True(t, signKeyBefore.Equal(signKeyAfter))
+}
+
+// Re-adding a known key under a new source records the source, but keeps
+// bob's sign key.
+func TestUserAddRecipientNewSourceKeepsSignKey(t *testing.T) {
+	um, _ := buildTestUserManager(t)
+	bob := newTestUser(t, "bob")
+	require.NoError(t, um.UserTell(
+		context.Background(), "bob", []string{bob.Recipient.String()}, []string{"dev"},
+	))
+	require.NoError(t, um.root.WriteFile("bob.pub", []byte(bob.Recipient.String()+"\n"), 0o600))
+
+	entriesBefore := len(um.state.auditLog.Entries)
+	signKeyBefore, _ := um.state.keyring.SignPubKey("bob")
+	require.NoError(t, um.UserAddRecipient(context.Background(), "bob", []string{"file://bob.pub"}))
+
+	vu, _ := um.state.UserExists("bob")
+	require.Len(t, vu.Recps, 1)
+	require.Equal(t, KeySource("file://bob.pub"), vu.Recps[0].Source)
+	require.Len(t, um.state.auditLog.Entries, entriesBefore+1, "only the add entry, no sign key rotation")
+	signKeyAfter, _ := um.state.keyring.SignPubKey("bob")
+	require.True(t, signKeyBefore.Equal(signKeyAfter))
 }
 
 func TestUserAddRecipientNonAdmin(t *testing.T) {
@@ -621,7 +650,7 @@ func TestUserRegenerateSignKeySuccess(t *testing.T) {
 	// bob - this catches both the encode/decode bug and a log/disk mismatch.
 	newSigner, err := LoadSignKey(um.root, "bob", bob.Identity)
 	require.NoError(t, err)
-	require.Equal(t, after.SignPubKey, MulticodeEncode(newSigner.PublicKey(), MhEd25519Pub),
+	require.Equal(t, after.SignPubKey, newSigner.PublicKey().String(),
 		"on-disk signing key must match the pubkey recorded in the audit log")
 
 	data := []byte("regen check")
@@ -640,6 +669,32 @@ func TestUserRegenerateSignKeySuccess(t *testing.T) {
 	// Footers signed with the old key are orphaned until the next seal.
 	require.Equal(t, um.state.VerifiedUntil, um.state.SealRequiredSeqID,
 		"regen must mark a seal as pending")
+}
+
+// Users from before hybrid keys migrate via regen: the old Ed25519 key must
+// stop verifying and the mixed log must still replay.
+func TestUserRegenerateSignKeyMigratesEd25519(t *testing.T) {
+	um, admin := buildTestUserManager(t)
+
+	before, _ := um.state.keyring.SignPubKey("admin")
+	require.Equal(t, MhEd25519Pub, before.Code)
+	require.Equal(t, []string{"admin"}, um.state.ClassicSignKeyUsers())
+
+	require.NoError(t, um.UserRegenerateSignKey("admin"))
+
+	after, _ := um.state.keyring.SignPubKey("admin")
+	require.Equal(t, MhMLDSA65Ed25519Pub, after.Code)
+	require.Empty(t, um.state.ClassicSignKeyUsers())
+
+	data := []byte("migration check")
+	oldSig, err := admin.Signer.Sign(SesamDomainSignSecretTag, data)
+	require.NoError(t, err)
+	_, err = um.state.keyring.Verify(SesamDomainSignSecretTag, data, oldSig, "admin")
+	require.Error(t, err, "the old ed25519 key must no longer verify")
+
+	al := loadAuditLog(t, um.root.Name(), admin)
+	_, err = VerifyChain(al, EmptyKeyring(), nil)
+	require.NoError(t, err)
 }
 
 func TestUserRegenerateSignKeyReloads(t *testing.T) {
@@ -676,4 +731,87 @@ func TestUserRegenerateSignKeyUnknownUser(t *testing.T) {
 	err := um.UserRegenerateSignKey("ghost")
 	require.Error(t, err)
 	require.Contains(t, err.Error(), "does not exist")
+}
+
+func TestCheckRecipientKind(t *testing.T) {
+	classic := newTestUser(t, "classic").Recipient
+	pqID, err := age.GenerateHybridIdentity()
+	require.NoError(t, err)
+	pq, err := ParseRecipient(pqID.Recipient().String(), nil)
+	require.NoError(t, err)
+	fromGitHub := &Recipient{Recipient: classic.Recipient, comparablePublicKey: classic.comparablePublicKey, Source: "github:alice"}
+	fromKeyserver := &Recipient{Recipient: classic.Recipient, comparablePublicKey: classic.comparablePublicKey, Source: "keyserver:alice@example.com"}
+
+	tests := []struct {
+		name     string
+		existing Recipients
+		added    Recipients
+		wantErr  string
+	}{
+		{"empty repo, pq", nil, Recipients{pq}, ""},
+		{"empty repo, classic", nil, Recipients{classic}, ""},
+		{"classic repo, classic", Recipients{classic}, Recipients{classic}, ""},
+		{"pq repo, pq", Recipients{pq}, Recipients{pq}, ""},
+		{"pq repo, classic", Recipients{pq}, Recipients{classic}, "age-keygen -pq"},
+		{"pq repo, classic from github", Recipients{pq}, Recipients{fromGitHub}, "publish it as age.pub in github.com/alice/alice"},
+		{"pq repo, classic from keyserver", Recipients{pq}, Recipients{fromKeyserver}, "register it at https://keyserver.geomys.org"},
+		{"classic repo, pq", Recipients{classic}, Recipients{pq}, ""},
+		{"mixed repo, classic", Recipients{pq, classic}, Recipients{classic}, ""},
+		{"pq repo, nothing added", Recipients{pq}, nil, ""},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			err := checkRecipientKind(tt.existing, tt.added)
+			if tt.wantErr == "" {
+				require.NoError(t, err)
+				return
+			}
+			require.ErrorContains(t, err, tt.wantErr)
+		})
+	}
+}
+
+// While migrating, a repository mixes both kinds: everyone keeps access.
+func TestUserTellMixesKinds(t *testing.T) {
+	um, admin := buildTestUserManager(t)
+	pqID, err := age.GenerateHybridIdentity()
+	require.NoError(t, err)
+
+	require.NoError(t, um.UserTell(context.Background(), "bob", []string{pqID.Recipient().String()}, []string{"dev"}))
+	require.Equal(t, []string{"admin"}, um.state.ClassicRecipientUsers())
+
+	pqIdentity := &Identity{Identity: pqID, pub: newStringPubKey(pqID.Recipient().String())}
+	for _, ids := range []Identities{{admin.Identity}, {pqIdentity}} {
+		_, err := LoadAuditLog(um.root, ids)
+		require.NoError(t, err)
+	}
+}
+
+// Swapping the last non-pq key switches the repository; it cannot fall back.
+func TestUserSwitchesToPostQuantum(t *testing.T) {
+	um, admin := buildTestUserManager(t)
+	pqID, err := age.GenerateHybridIdentity()
+	require.NoError(t, err)
+
+	require.NoError(t, um.UserAddRecipient(context.Background(), "admin", []string{pqID.Recipient().String()}))
+	require.NoError(t, um.UserRmRecipient(context.Background(), "admin", []string{admin.Recipient.String()}))
+
+	require.True(t, um.state.keyring.Recipients([]string{"admin"}).AllPostQuantum())
+	require.Empty(t, um.state.ClassicRecipientUsers())
+	signKey, _ := um.state.keyring.SignPubKey("admin")
+	require.Equal(t, MhMLDSA65Ed25519Pub, signKey.Code)
+
+	// Only the post-quantum identity can open the audit log now.
+	pqIdentity := &Identity{Identity: pqID, pub: newStringPubKey(pqID.Recipient().String())}
+	al, err := LoadAuditLog(um.root, Identities{pqIdentity})
+	require.NoError(t, err)
+	_, err = VerifyChain(al, EmptyKeyring(), nil)
+	require.NoError(t, err)
+
+	_, err = LoadAuditLog(um.root, Identities{admin.Identity})
+	require.Error(t, err)
+
+	err = um.UserAddRecipient(context.Background(), "admin", []string{admin.Recipient.String()})
+	require.ErrorContains(t, err, "age-keygen -pq")
 }
