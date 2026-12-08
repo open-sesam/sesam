@@ -62,6 +62,10 @@ func verifyOpts(cmd *cli.Command) repo.VerifyOptions {
 	}
 
 	opts.HistoryWorktree = opts.History
+
+	// we disable sign key loading for hooks like pre-commit, otherwise
+	// it would require a yubikey touch or other plugin calls, which is surprising to users.
+	opts.SignKey = opts.Integrity
 	return opts
 }
 
@@ -126,6 +130,14 @@ func printReport(opts repo.VerifyOptions, report *repo.VerifyReport) {
 			}
 		} else {
 			slog.Info(fmt.Sprintf("Integrity: %s", green("ok")))
+		}
+	}
+
+	if opts.SignKey {
+		if report.SignKeyError != nil {
+			slog.Error(fmt.Sprintf("Sign key: %s - %s", red("error"), red(report.SignKeyError.Error())))
+		} else {
+			slog.Info(fmt.Sprintf("Sign key: %s", green("ok")))
 		}
 	}
 
@@ -240,6 +252,20 @@ func printReport(opts repo.VerifyOptions, report *repo.VerifyReport) {
 // HandleVerify verifies repository audit and crypt state.
 func HandleVerify(ctx context.Context, cmd *cli.Command, r *repo.Repo) error {
 	opts := verifyOpts(cmd)
+	if !r.HasGit() {
+		if cmd.Bool("history") {
+			return fmt.Errorf("--history: %w", repo.ErrNoGit)
+		} else if opts.History {
+			opts.History, opts.HistoryWorktree = false, false
+			slog.Info("History: skipped (no git)")
+		}
+
+		// --all includes Config, which compares against HEAD.
+		if opts.Config && !cmd.Bool("config") {
+			opts.Config = false
+			slog.Info("Config: skipped (no git)")
+		}
+	}
 	report, err := r.Verify(ctx, opts)
 	if err != nil {
 		return err
