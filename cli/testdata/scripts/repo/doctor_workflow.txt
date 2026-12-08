@@ -53,7 +53,7 @@ stdout 'recipient-plugins: no recipient needs an age plugin to encrypt'
 
 # A user with a plugin recipient: sealing for them runs the plugin, so doctor
 # names it (the mock plugin is on $PATH here).
-exec sesam tell --user yubi --recipient $PLUGIN_PUBKEY --group dev
+exec sesam tell yubi --recipient $PLUGIN_PUBKEY --group dev
 exec sesam doctor
 stdout 'recipient-plugins: plugin\(s\) installed: age-plugin-sesamtest'
 
