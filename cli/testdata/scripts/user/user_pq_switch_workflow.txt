@@ -6,7 +6,7 @@ exec git config user.email test@sesam.dev
 exec git config user.name 'Sesam Test'
 
 exec sesam init --user admin
-exec sesam tell --user bob --recipient $BOB_PUBKEY --group dev
+exec sesam tell bob --recipient $BOB_PUBKEY --group dev
 exec git add -A
 exec git commit -m 'init sesam'
 
@@ -49,7 +49,7 @@ env SESAM_ID=$BOB_KEY
 
 # From now on classic keys are refused.
 env SESAM_ID=$ADMIN_PQ_KEY
-! exec sesam tell --user carol --recipient $CAROL_PUBKEY --group dev
+! exec sesam tell carol --recipient $CAROL_PUBKEY --group dev
 stderr 'age-keygen -pq'
 
 # Bob decrypts with his post-quantum key.

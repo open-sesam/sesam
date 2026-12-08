@@ -741,8 +741,12 @@ func TestRecipientsAllPostQuantum(t *testing.T) {
 	require.NoError(t, err)
 	pq, err := ParseRecipient(pqID.Recipient().String(), nil)
 	require.NoError(t, err)
-	// Hardware-key hybrids; only the encoding matters here.
-	tagPQ, err := ParseRecipient(plugin.EncodeRecipient("tagpq", []byte("hybrid-p256-mlkem")), NewNonInteractivePluginUI())
+	// Hardware-key hybrids, parsed natively.
+	hybrid, err := hpke.MLKEM768P256().GenerateKey()
+	require.NoError(t, err)
+	tagRec, err := tag.NewHybridRecipient(hybrid.PublicKey().Bytes())
+	require.NoError(t, err)
+	tagPQ, err := ParseRecipient(tagRec.String(), nil)
 	require.NoError(t, err)
 
 	tests := []struct {

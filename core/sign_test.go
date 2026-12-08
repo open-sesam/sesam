@@ -89,23 +89,24 @@ func TestSignDomainWithSpareCapacityIsNotShared(t *testing.T) {
 
 func TestLazyUserSignKey(t *testing.T) {
 	data := []byte("test data")
+	otherKey := SignPublicKey{Code: MhEd25519Pub, Raw: make([]byte, 32)}
 
 	for _, tc := range []struct {
 		name       string
 		generate   bool
-		registered func(real []byte) []byte
+		registered func(real SignPublicKey) SignPublicKey
 		wantErr    string
 	}{
-		{"loads on first sign", true, func(real []byte) []byte { return real }, ""},
-		{"key file missing", false, func(_ []byte) []byte { return make([]byte, 32) }, "failed to load sign key"},
-		{"key file replaced", true, func(_ []byte) []byte { return make([]byte, 32) }, "does not hold the sign key"},
+		{"loads on first sign", true, func(real SignPublicKey) SignPublicKey { return real }, ""},
+		{"key file missing", false, func(_ SignPublicKey) SignPublicKey { return otherKey }, "failed to load sign key"},
+		{"key file replaced", true, func(_ SignPublicKey) SignPublicKey { return otherKey }, "does not hold the sign key"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			sesamDir := testRepo(t)
 			root := testRoot(t, sesamDir)
 			user := newTestUser(t, "alice")
 
-			var real []byte
+			var real SignPublicKey
 			if tc.generate {
 				signer, err := GenerateSignKeyAt(root, "", "alice", []age.Recipient{user.Recipient.Recipient})
 				require.NoError(t, err)

@@ -236,7 +236,7 @@ type renamedSigner struct {
 // commands never unlock it (Matters most for plugin identities, where every call costs a touch or a request)
 type lazySigner struct {
 	user string
-	pub  []byte
+	pub  SignPublicKey
 	load func() (Signer, error)
 }
 
@@ -254,7 +254,7 @@ func (ls *lazySigner) Sign(domain SignDomain, data []byte) (string, error) {
 
 // PublicKey is the key registered in the audit log; Sign fails if the key
 // file holds a different one.
-func (ls *lazySigner) PublicKey() []byte {
+func (ls *lazySigner) PublicKey() SignPublicKey {
 	return ls.pub
 }
 
