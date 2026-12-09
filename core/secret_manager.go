@@ -1,8 +1,8 @@
 package core
 
 import (
-	"bytes"
 	"context"
+	"crypto/rand"
 	"errors"
 	"fmt"
 	"io"
@@ -375,10 +375,19 @@ func (sm *SecretManager) sealOrPreserve(revealedPath string, all bool, advice Se
 // for its current recipients. The object is verified first, so a reseal never
 // signs content its sealer was not allowed to write.
 func (sm *SecretManager) resealObject(revealedPath, dest string, footer *secretFooter) (*secretFooter, error) {
-	// Buffered, not streamed: nothing may be sealed before the signature at
-	// the end of the object checked out.
-	var plain bytes.Buffer
-	err := sm.Reveal(revealedPath, &plain)
+	// Buffered in .sesam/tmp, not streamed: nothing may be sealed before the
+	// signature at the end of the object checked out.
+	tmpPath := filepath.Join(sesamTmpDir(sm.base), "reseal-"+rand.Text())
+	plain, err := sm.root.OpenFile(tmpPath, os.O_RDWR|os.O_CREATE|os.O_EXCL, 0o600)
+	if err != nil {
+		return nil, fmt.Errorf("create reseal buffer: %w", err)
+	}
+	defer func() {
+		_ = plain.Close()
+		_ = sm.root.Remove(tmpPath)
+	}()
+
+	err = sm.Reveal(revealedPath, plain)
 
 	var noIdentity *age.NoIdentityMatchError
 	if errors.As(err, &noIdentity) {
@@ -390,7 +399,11 @@ func (sm *SecretManager) resealObject(revealedPath, dest string, footer *secretF
 		return nil, fmt.Errorf("verify object before reseal: %w", err)
 	}
 
-	return sealReaderTo(sm, &plain, revealedPath, sm.recipientsFor(revealedPath), dest, sm.Signer.UserName())
+	if _, err := plain.Seek(0, io.SeekStart); err != nil {
+		return nil, fmt.Errorf("rewind reseal buffer: %w", err)
+	}
+
+	return sealReaderTo(sm, plain, revealedPath, sm.recipientsFor(revealedPath), dest, sm.Signer.UserName())
 }
 
 // decideSeal says whether the plaintext at revealedPath has to be sealed. When

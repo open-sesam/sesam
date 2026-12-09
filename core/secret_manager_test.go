@@ -554,10 +554,18 @@ func TestSealResealsObjectWithoutPlaintext(t *testing.T) {
 		return bobMgr
 	}
 
+	requireTmpEmpty := func(t *testing.T, mgr *SecretManager) {
+		t.Helper()
+		entries, err := os.ReadDir(filepath.Join(mgr.SesamDir, sesamTmpDir(mgr.base)))
+		require.NoError(t, err)
+		require.Empty(t, entries, "reseal buffer must be removed")
+	}
+
 	t.Run("recipient change reseals", func(t *testing.T) {
 		mgr, bob, _ := setup(t)
 		require.NoError(t, mgr.Seal(t.Context(), false, nil))
 		require.NoFileExists(t, filepath.Join(mgr.SesamDir, "secrets/dev"), "reseal must not write plaintext")
+		requireTmpEmpty(t, mgr)
 
 		var got bytes.Buffer
 		require.NoError(t, bobManager(t, mgr, bob).Reveal("secrets/dev", &got))
@@ -588,6 +596,7 @@ func TestSealResealsObjectWithoutPlaintext(t *testing.T) {
 		require.NoError(t, os.WriteFile(obj, other, 0o600))
 
 		require.ErrorContains(t, mgr.Seal(t.Context(), false, nil), "verify object before reseal")
+		requireTmpEmpty(t, mgr)
 	})
 }
 
