@@ -124,7 +124,7 @@ func TestSecretChangeMode(t *testing.T) {
 	tcs := []struct {
 		name string
 		body string
-		mode core.SecretMode
+		mode core.SecretFileMode
 		want string
 	}{
 		{
@@ -165,7 +165,7 @@ func TestSecretChangeMode(t *testing.T) {
 
 			cr, err := loadConfig(t, main)
 			require.NoError(t, err)
-			require.NoError(t, cr.SecretChangeMode("token.txt", tc.mode))
+			require.NoError(t, cr.SecretChangeFileMode("token.txt", tc.mode))
 			require.NoError(t, cr.Save())
 
 			out, err := os.ReadFile(main)
@@ -174,7 +174,7 @@ func TestSecretChangeMode(t *testing.T) {
 
 			cr, err = loadConfig(t, main)
 			require.NoError(t, err)
-			got, err := cr.SecretMode("token.txt")
+			got, err := cr.SecretFileMode("token.txt")
 			require.NoError(t, err)
 			require.Equal(t, tc.mode.Canonical(), got)
 		})
@@ -183,6 +183,6 @@ func TestSecretChangeMode(t *testing.T) {
 	t.Run("unknown secret", func(t *testing.T) {
 		cr, err := loadConfig(t, writeConfig(t, "secrets: []\n"))
 		require.NoError(t, err)
-		require.ErrorIs(t, cr.SecretChangeMode("nope.txt", 0o644), ErrNoSuchSecret)
+		require.ErrorIs(t, cr.SecretChangeFileMode("nope.txt", 0o644), ErrNoSuchSecret)
 	})
 }

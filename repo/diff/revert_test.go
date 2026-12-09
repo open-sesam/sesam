@@ -49,7 +49,7 @@ func TestRevertDescribesVerifiedState(t *testing.T) {
 		},
 		[]core.SecretAccess{
 			{RevealedPath: "README.md", AccessGroups: []string{"admin"}},
-			{RevealedPath: "db.env", AccessGroups: []string{"admin", "dev"}, Mode: 0o640},
+			{RevealedPath: "db.env", AccessGroups: []string{"admin", "dev"}, FileMode: 0o640},
 		},
 	)
 
@@ -83,15 +83,15 @@ func TestRevertDescribesVerifiedState(t *testing.T) {
 
 	changes := Delta(vstate, declared)
 	require.Equal(t, []core.Operation{
-		core.OpUserTell,           // dave
-		core.OpUserAddRecipients,  // admin's new key
-		core.OpUserChangeGroups,   // carol: dev, ops -> ops
-		core.OpSecretAdd,          // new.env
-		core.OpSecretChangeAccess, // db.env: dev -> ops
-		core.OpSecretChangeMode,   // db.env: 0640 -> 0644
-		core.OpSecretRemove,       // README.md
-		core.OpUserRmRecipients,   // admin's recorded key
-		core.OpUserKill,           // bob
+		core.OpUserTell,             // dave
+		core.OpUserAddRecipients,    // admin's new key
+		core.OpUserChangeGroups,     // carol: dev, ops -> ops
+		core.OpSecretAdd,            // new.env
+		core.OpSecretChangeAccess,   // db.env: dev -> ops
+		core.OpSecretChangeFileMode, // db.env: 0640 -> 0644
+		core.OpSecretRemove,         // README.md
+		core.OpUserRmRecipients,     // admin's recorded key
+		core.OpUserKill,             // bob
 	}, ops(changes), changes.String())
 
 	require.NoError(t, Revert(cfg, vstate, changes))
@@ -172,12 +172,12 @@ func TestRevertChange(t *testing.T) {
 		},
 		{
 			name:     "mode change is undone by restoring the old mode",
-			change:   Change{Op: core.OpSecretChangeMode, Path: "db.env", Mode: 0, OldMode: 0o644},
+			change:   Change{Op: core.OpSecretChangeFileMode, Path: "db.env", FileMode: 0, OldFileMode: 0o644},
 			contains: []string{"mode: 0644"},
 		},
 		{
 			name:        "mode change back to the default drops the key",
-			change:      Change{Op: core.OpSecretChangeMode, Path: "db.env", Mode: 0o644, OldMode: 0},
+			change:      Change{Op: core.OpSecretChangeFileMode, Path: "db.env", FileMode: 0o644, OldFileMode: 0},
 			notContains: []string{"mode"},
 		},
 	}

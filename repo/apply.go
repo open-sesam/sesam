@@ -236,7 +236,7 @@ func (s *Stage) applyChange(ctx context.Context, change diff.Change) error {
 		if err := s.touchIfMissing(change.Path); err != nil {
 			return err
 		}
-		_, err := s.secret.SecretAdd(change.Path, change.Groups, change.Mode, false)
+		_, err := s.secret.SecretAdd(change.Path, change.Groups, change.FileMode, false)
 		return err
 
 	case core.OpSecretRemove:
@@ -245,8 +245,8 @@ func (s *Stage) applyChange(ctx context.Context, change diff.Change) error {
 	case core.OpSecretChangeAccess:
 		return s.secret.SecretChangeGroups(change.Path, change.Groups)
 
-	case core.OpSecretChangeMode:
-		return s.secret.SecretChangeMode(change.Path, change.Mode)
+	case core.OpSecretChangeFileMode:
+		return s.secret.SecretChangeFileMode(change.Path, change.FileMode)
 
 	default:
 		return fmt.Errorf("unexpected core.Operation: %#v", change.Op)

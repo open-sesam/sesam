@@ -121,8 +121,8 @@ secrets:
 `,
 			users: []StateUser{},
 			secrets: []core.SecretAccess{
-				{RevealedPath: "default.txt", AccessGroups: []string{"admin"}, Mode: 0o640},
-				{RevealedPath: "own.txt", AccessGroups: []string{"admin"}, Mode: 0o644},
+				{RevealedPath: "default.txt", AccessGroups: []string{"admin"}, FileMode: 0o640},
+				{RevealedPath: "own.txt", AccessGroups: []string{"admin"}, FileMode: 0o644},
 				// The default mode is canonically zero, whoever declared it.
 				{RevealedPath: "private.txt", AccessGroups: []string{"admin"}},
 			},

@@ -1257,36 +1257,36 @@ func TestSecretAddMode(t *testing.T) {
 
 	vs, err := mgr.SecretAdd("secrets/new", []string{"admin"}, 0o644, false)
 	require.NoError(t, err)
-	require.Equal(t, SecretMode(0o644), vs.Mode)
+	require.Equal(t, SecretFileMode(0o644), vs.FileMode)
 
-	// An existing secret keeps its mode: that is SecretChangeMode's job.
+	// An existing secret keeps its mode: that is SecretChangeFileMode's job.
 	vs, err = mgr.SecretAdd("secrets/new", []string{"admin"}, 0o640, false)
 	require.NoError(t, err)
-	require.Equal(t, SecretMode(0o644), vs.Mode)
+	require.Equal(t, SecretFileMode(0o644), vs.FileMode)
 
 	// The default is recorded canonically, as zero.
 	writeSecret(t, mgr.SesamDir, "secrets/other", "other-content")
 	vs, err = mgr.SecretAdd("secrets/other", []string{"admin"}, 0o600, false)
 	require.NoError(t, err)
-	require.Equal(t, SecretMode(0), vs.Mode)
+	require.Equal(t, SecretFileMode(0), vs.FileMode)
 }
 
-func TestSecretChangeMode(t *testing.T) {
+func TestSecretChangeFileMode(t *testing.T) {
 	mgr := sealedSecretManager(t)
 
-	require.NoError(t, mgr.SecretChangeMode("secrets/test", 0o640))
+	require.NoError(t, mgr.SecretChangeFileMode("secrets/test", 0o640))
 	vs, ok := mgr.State.SecretExists("secrets/test")
 	require.True(t, ok)
-	require.Equal(t, SecretMode(0o640), vs.Mode)
+	require.Equal(t, SecretFileMode(0o640), vs.FileMode)
 
-	require.Error(t, mgr.SecretChangeMode("secrets/nope", 0o640))
-	require.Error(t, mgr.SecretChangeMode("secrets/test", 0o4755))
+	require.Error(t, mgr.SecretChangeFileMode("secrets/nope", 0o640))
+	require.Error(t, mgr.SecretChangeFileMode("secrets/test", 0o4755))
 }
 
 func TestRevealUsesMode(t *testing.T) {
 	tcs := []struct {
 		name string
-		mode SecretMode
+		mode SecretFileMode
 		want os.FileMode
 	}{
 		{name: "default", mode: 0, want: 0o600},
@@ -1299,7 +1299,7 @@ func TestRevealUsesMode(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			mgr := sealedSecretManager(t)
 			if tc.mode != 0 {
-				require.NoError(t, mgr.SecretChangeMode("secrets/test", tc.mode))
+				require.NoError(t, mgr.SecretChangeFileMode("secrets/test", tc.mode))
 			}
 
 			revealed := filepath.Join(mgr.SesamDir, "secrets/test")
@@ -1324,7 +1324,7 @@ func TestSyncModes(t *testing.T) {
 	mgr := sealedSecretManager(t)
 	revealed := filepath.Join(mgr.SesamDir, "secrets/test")
 
-	require.NoError(t, mgr.SecretChangeMode("secrets/test", 0o644))
+	require.NoError(t, mgr.SecretChangeFileMode("secrets/test", 0o644))
 	info, err := os.Stat(revealed)
 	require.NoError(t, err)
 	require.Equal(t, os.FileMode(0o600), info.Mode().Perm(), "changing the mode alone does not touch the plaintext")

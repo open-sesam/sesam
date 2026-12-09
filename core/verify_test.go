@@ -642,7 +642,7 @@ func TestVerifySecretChangeMode(t *testing.T) {
 			PubKeys: []UserPubKey{{Key: bob.Recipient.String(), Source: KeySourceManual}}, SignPubKey: bob.SignPubKey,
 		}), nil)
 		al.AddEntry(admin.Signer, newAuditEntry("admin", &DetailSecretAdd{
-			RevealedPath: "secrets/db", AccessGroups: []string{"ops"}, Mode: 0o640,
+			RevealedPath: "secrets/db", AccessGroups: []string{"ops"}, FileMode: 0o640,
 		}), nil)
 
 		return al, admin, bob
@@ -652,15 +652,15 @@ func TestVerifySecretChangeMode(t *testing.T) {
 		al, _, _ := setup(t)
 		s, ok := verifyState(t, al, EmptyKeyring()).SecretExists("secrets/db")
 		require.True(t, ok)
-		require.Equal(t, SecretMode(0o640), s.Mode)
+		require.Equal(t, SecretFileMode(0o640), s.FileMode)
 	})
 
 	tcs := []struct {
 		name    string
 		user    string
 		path    string
-		mode    SecretMode
-		want    SecretMode
+		mode    SecretFileMode
+		want    SecretFileMode
 		wantErr bool
 	}{
 		{name: "change applies", user: "admin", path: "secrets/db", mode: 0o644, want: 0o644},
@@ -681,8 +681,8 @@ func TestVerifySecretChangeMode(t *testing.T) {
 				signer = bob.Signer
 			}
 
-			al.AddEntry(signer, newAuditEntry(tc.user, &DetailSecretChangeMode{
-				RevealedPath: tc.path, Mode: tc.mode,
+			al.AddEntry(signer, newAuditEntry(tc.user, &DetailSecretChangeFileMode{
+				RevealedPath: tc.path, FileMode: tc.mode,
 			}), nil)
 
 			if tc.wantErr {
@@ -693,7 +693,7 @@ func TestVerifySecretChangeMode(t *testing.T) {
 			state := verifyState(t, al, EmptyKeyring())
 			s, ok := state.SecretExists(tc.path)
 			require.True(t, ok)
-			require.Equal(t, tc.want, s.Mode)
+			require.Equal(t, tc.want, s.FileMode)
 			require.Equal(t, sealRequired, state.SealRequiredSeqID, "a mode change does not need a seal")
 		})
 	}
@@ -703,7 +703,7 @@ func TestVerifySecretChangeMode(t *testing.T) {
 		admin := newTestUser(t, "admin")
 		al := initAuditLog(t, sesamDir, admin)
 		al.AddEntry(admin.Signer, newAuditEntry("admin", &DetailSecretAdd{
-			RevealedPath: "secrets/db", AccessGroups: []string{"admin"}, Mode: 0o1777,
+			RevealedPath: "secrets/db", AccessGroups: []string{"admin"}, FileMode: 0o1777,
 		}), nil)
 
 		require.Error(t, verifyStateFail(t, al, EmptyKeyring()))

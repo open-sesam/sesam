@@ -101,7 +101,7 @@ func (s *mergeStates) oursChangedMode(path string) bool {
 	}
 
 	b, inBase := s.base.SecretExists(path)
-	return !inBase || b.Mode.Perm() != o.Mode.Perm()
+	return !inBase || b.FileMode.Perm() != o.FileMode.Perm()
 }
 
 // resolution is resolveTheirs' decision for one incoming entry. The embedded
@@ -665,10 +665,10 @@ var mergeOpTable = map[Operation]opInfo{
 		secretTarget: detailField(func(d *DetailSecretChangeAccess) string { return d.RevealedPath }),
 		resolve:      resolveSecretChangeAccess,
 	},
-	OpSecretChangeMode: {
+	OpSecretChangeFileMode: {
 		replayed:     true,
-		secretTarget: detailField(func(d *DetailSecretChangeMode) string { return d.RevealedPath }),
-		resolve:      resolveSecretChangeMode,
+		secretTarget: detailField(func(d *DetailSecretChangeFileMode) string { return d.RevealedPath }),
+		resolve:      resolveSecretChangeFileMode,
 	},
 	OpSecretMove: {
 		replayed:     true,
@@ -990,7 +990,7 @@ func resolveSecretAdd(their *AuditEntrySigned, s *mergeStates) (r resolution) {
 		return dropWith("secret "+d.RevealedPath+" added on both sides with different access; kept ours", true)
 	}
 
-	if existing.Mode.Perm() != d.Mode.Perm() {
+	if existing.FileMode.Perm() != d.FileMode.Perm() {
 		return dropWith("secret "+d.RevealedPath+" added on both sides with different mode; kept ours", true)
 	}
 
@@ -1064,10 +1064,10 @@ func resolveSecretChangeAccess(their *AuditEntrySigned, s *mergeStates) (r resol
 	)
 }
 
-// resolveSecretChangeMode: the mode is single-valued, so ours wins (and warns)
+// resolveSecretChangeFileMode: the mode is single-valued, so ours wins (and warns)
 // when our side changed it since the base as well.
-func resolveSecretChangeMode(their *AuditEntrySigned, s *mergeStates) (r resolution) {
-	d, err := parseDetail[DetailSecretChangeMode](their)
+func resolveSecretChangeFileMode(their *AuditEntrySigned, s *mergeStates) (r resolution) {
+	d, err := parseDetail[DetailSecretChangeFileMode](their)
 	if err != nil {
 		return dropWith(err.Error(), true)
 	}
@@ -1078,12 +1078,12 @@ func resolveSecretChangeMode(their *AuditEntrySigned, s *mergeStates) (r resolut
 		return dropWith("secret "+d.RevealedPath+" removed; dropped mode change", true)
 	}
 
-	if cur.Mode.Perm() == d.Mode.Perm() {
-		return dropWith("mode of "+d.RevealedPath+" already "+d.Mode.String(), false)
+	if cur.FileMode.Perm() == d.FileMode.Perm() {
+		return dropWith("mode of "+d.RevealedPath+" already "+d.FileMode.String(), false)
 	}
 
 	if s.oursChangedMode(d.RevealedPath) {
-		return dropWith("mode of "+d.RevealedPath+" changed on both sides; kept ours ("+cur.Mode.String()+")", true)
+		return dropWith("mode of "+d.RevealedPath+" changed on both sides; kept ours ("+cur.FileMode.String()+")", true)
 	}
 
 	return applyAs(their)

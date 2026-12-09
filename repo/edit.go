@@ -98,7 +98,7 @@ func (r *Repo) copyEditedSecret(tmpPath, revealedPath string) error {
 
 	perm := core.DefaultSecretMode.Perm()
 	if vs, ok := r.vstate.SecretExists(revealedPath); ok {
-		perm = vs.Mode.Perm()
+		perm = vs.FileMode.Perm()
 	}
 
 	src, err := r.root.Open(tmpPath)

@@ -230,7 +230,7 @@ func (v *View) RevealAll(ctx context.Context) error {
 		return fmt.Errorf("failed to reveal secrets: %w", err)
 	}
 
-	return v.syncModes()
+	return v.syncFileModes()
 }
 
 // RevealPaths writes out the named secrets from their objects, whatever their
@@ -248,12 +248,12 @@ func (v *View) RevealPaths(ctx context.Context, paths []string) error {
 	}
 
 	// The plaintext left alone may still carry a mode changed since its reveal.
-	return v.syncModes()
+	return v.syncFileModes()
 }
 
-// SyncModes chmods the plaintext on disk to the mode each secret declares. The
+// SyncFileModes chmods the plaintext on disk to the mode each secret declares. The
 // reveals do this already; it is for callers that change modes without one.
-func (v *View) SyncModes() error {
+func (v *View) SyncFileModes() error {
 	v.mu.Lock()
 	defer v.mu.Unlock()
 
@@ -261,11 +261,11 @@ func (v *View) SyncModes() error {
 		return ErrClosed
 	}
 
-	return v.syncModes()
+	return v.syncFileModes()
 }
 
-// syncModes is SyncModes without the lock.
-func (v *View) syncModes() error {
+// syncFileModes is SyncModes without the lock.
+func (v *View) syncFileModes() error {
 	if err := v.secret.SyncModes(); err != nil {
 		return fmt.Errorf("failed to apply secret modes: %w", err)
 	}

@@ -12,7 +12,7 @@ func TestParseSecretMode(t *testing.T) {
 	tcs := []struct {
 		name    string
 		in      string
-		want    SecretMode
+		want    SecretFileMode
 		wantErr bool
 	}{
 		{name: "leading zero", in: "0644", want: 0o644},
@@ -47,9 +47,9 @@ func TestParseSecretMode(t *testing.T) {
 func TestSecretModeDefaults(t *testing.T) {
 	tcs := []struct {
 		name      string
-		mode      SecretMode
+		mode      SecretFileMode
 		perm      fs.FileMode
-		canonical SecretMode
+		canonical SecretFileMode
 		str       string
 	}{
 		{name: "zero is the default", mode: 0, perm: 0o600, canonical: 0, str: "0600"},
@@ -67,13 +67,13 @@ func TestSecretModeDefaults(t *testing.T) {
 }
 
 func TestSecretModeJSON(t *testing.T) {
-	data, err := json.Marshal(DetailSecretChangeMode{RevealedPath: "a", Mode: 0o640})
+	data, err := json.Marshal(DetailSecretChangeFileMode{RevealedPath: "a", FileMode: 0o640})
 	require.NoError(t, err)
 	require.JSONEq(t, `{"revealed_path":"a","mode":"0640"}`, string(data))
 
-	var d DetailSecretChangeMode
+	var d DetailSecretChangeFileMode
 	require.NoError(t, json.Unmarshal(data, &d))
-	require.Equal(t, SecretMode(0o640), d.Mode)
+	require.Equal(t, SecretFileMode(0o640), d.FileMode)
 
 	// The default is left out of secret.add, so entries keep their old shape.
 	data, err = json.Marshal(DetailSecretAdd{RevealedPath: "a", AccessGroups: []string{"admin"}})

@@ -184,7 +184,7 @@ func (r *Repo) rebuildConfig(root *os.Root, paths []string) (*sesamConf.Config, 
 		if err := cfg.SecretAdd(secret.RevealedPath, false, secret.DeclaredGroups()); err != nil {
 			return nil, fmt.Errorf("declare secret %q: %w", secret.RevealedPath, err)
 		}
-		if err := cfg.SecretChangeMode(secret.RevealedPath, secret.Mode); err != nil {
+		if err := cfg.SecretChangeFileMode(secret.RevealedPath, secret.FileMode); err != nil {
 			return nil, fmt.Errorf("declare mode of secret %q: %w", secret.RevealedPath, err)
 		}
 	}

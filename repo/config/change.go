@@ -18,8 +18,8 @@ func (c *Config) SecretChangeGroups(path string, access []string) error {
 // SecretChangeMode makes the secret at path declare the effective mode. A mode
 // equal to the default drops the secret's own mode: key instead of repeating it.
 // It errors if no secret for path is declared in any loaded file.
-func (c *Config) SecretChangeMode(path string, mode core.SecretMode) error {
-	def, err := c.DefaultMode()
+func (c *Config) SecretChangeFileMode(path string, mode core.SecretFileMode) error {
+	def, err := c.DefaultFileMode()
 	if err != nil {
 		return err
 	}

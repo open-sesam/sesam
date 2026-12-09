@@ -75,7 +75,7 @@ func (c *Config) State() (*State, error) {
 		return nil, err
 	}
 
-	defaultMode, err := c.DefaultMode()
+	defaultMode, err := c.DefaultFileMode()
 	if err != nil {
 		return nil, err
 	}
@@ -151,7 +151,7 @@ func (c *Config) State() (*State, error) {
 
 		mode := defaultMode
 		if e.secret.Mode != 0 {
-			mode = core.SecretMode(e.secret.Mode).Canonical()
+			mode = core.SecretFileMode(e.secret.Mode).Canonical()
 		}
 
 		state.Secrets = append(state.Secrets, core.SecretAccess{
@@ -160,7 +160,7 @@ func (c *Config) State() (*State, error) {
 			// implicit in the file and explicit here, so the declared and
 			// the verified access list compare as they are.
 			AccessGroups: util.WithAdmin(e.secret.Access),
-			Mode:         mode,
+			FileMode:     mode,
 		})
 	}
 

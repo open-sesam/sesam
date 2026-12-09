@@ -50,7 +50,7 @@ const (
 	OpUserChangeGroups      = Operation("user.change_groups")
 	OpSecretMove            = Operation("secret.move")
 	OpSecretChangeAccess    = Operation("secret.change_access")
-	OpSecretChangeMode      = Operation("secret.change_mode")
+	OpSecretChangeFileMode  = Operation("secret.change_file_mode")
 	OpUserAddRecipients     = Operation("user.add_recipients")
 	OpUserRmRecipients      = Operation("user.rm_recipients")
 	OpUserRegenerateSignKey = Operation("user.regenerate_sign_key")
@@ -66,7 +66,7 @@ type AuditDetail interface {
 		DetailSeal |
 		DetailSecretMove |
 		DetailSecretChangeAccess |
-		DetailSecretChangeMode |
+		DetailSecretChangeFileMode |
 		DetailUserRename |
 		DetailUserChangeGroups |
 		DetailUserAddRecipients |
@@ -318,9 +318,9 @@ type DetailSecretChangeAccess struct {
 // - The secret must exist and the author must have access to it.
 // - Mode must be a valid SecretMode.
 // - No seal is required: the mode does not affect the encrypted object.
-type DetailSecretChangeMode struct {
-	RevealedPath string     `json:"revealed_path"`
-	Mode         SecretMode `json:"mode"`
+type DetailSecretChangeFileMode struct {
+	RevealedPath string         `json:"revealed_path"`
+	FileMode     SecretFileMode `json:"mode"`
 }
 
 type DetailUserAddRecipients struct {
@@ -353,9 +353,9 @@ type DetailSecretAdd struct {
 	RevealedPath string   `json:"revealed_path"`
 	AccessGroups []string `json:"access_groups"`
 
-	// Mode is omitted for DefaultSecretMode, as in entries written before
+	// FileMode is omitted for DefaultSecretMode, as in entries written before
 	// modes existed.
-	Mode SecretMode `json:"mode,omitempty"`
+	FileMode SecretFileMode `json:"mode,omitempty"`
 }
 
 // DetailSecretRemove is the act of removing a secret.
@@ -529,8 +529,8 @@ func operationFor(detail any) Operation {
 		return OpSecretMove
 	case *DetailSecretChangeAccess:
 		return OpSecretChangeAccess
-	case *DetailSecretChangeMode:
-		return OpSecretChangeMode
+	case *DetailSecretChangeFileMode:
+		return OpSecretChangeFileMode
 	case *DetailUserRename:
 		return OpUserRename
 	case *DetailUserChangeGroups:

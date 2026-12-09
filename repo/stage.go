@@ -495,7 +495,7 @@ func forcedPaths(states SyncStates, opts SealOpts) (map[string]bool, error) {
 // list instead of replacing it. A non-nil mode is recorded for new and existing
 // secrets alike and written to the config; nil leaves an existing secret's mode
 // alone and gives a new one the mode the config resolves for it.
-func (s *Stage) SecretAdd(ctx context.Context, revealedPaths, groups []string, mode *core.SecretMode, additive, nested bool) error {
+func (s *Stage) SecretAdd(ctx context.Context, revealedPaths, groups []string, mode *core.SecretFileMode, additive, nested bool) error {
 	if len(revealedPaths) == 0 {
 		return fmt.Errorf("missing secret path: pass at least one path")
 	}
@@ -543,15 +543,15 @@ func (s *Stage) SecretAdd(ctx context.Context, revealedPaths, groups []string, m
 }
 
 // addSecret is SecretAdd for a single, already expanded path.
-func (s *Stage) addSecret(cfg *sesamConf.Config, rel string, groups []string, mode *core.SecretMode, additive, nested bool) error {
+func (s *Stage) addSecret(cfg *sesamConf.Config, rel string, groups []string, fileMode *core.SecretFileMode, additive, nested bool) error {
 	// A new secret takes the mode the config would declare for it, so the
 	// two do not start out diverged.
-	newMode, err := cfg.SecretMode(rel)
+	newFileMode, err := cfg.SecretFileMode(rel)
 	if err != nil {
 		return err
 	}
-	if mode != nil {
-		newMode = *mode
+	if fileMode != nil {
+		newFileMode = *fileMode
 	}
 
 	inConfig, err := cfg.DeclaresSecret(rel)
@@ -560,13 +560,13 @@ func (s *Stage) addSecret(cfg *sesamConf.Config, rel string, groups []string, mo
 	}
 
 	_, existed := s.vstate.SecretExists(rel)
-	vs, err := s.secret.SecretAdd(rel, groups, newMode, additive)
+	vs, err := s.secret.SecretAdd(rel, groups, newFileMode, additive)
 	if err != nil {
 		return fmt.Errorf("failed to add secret %q: %w", rel, err)
 	}
 
-	if existed && mode != nil && vs.Mode.Perm() != mode.Perm() {
-		if err := s.secret.SecretChangeMode(rel, *mode); err != nil {
+	if existed && fileMode != nil && vs.FileMode.Perm() != fileMode.Perm() {
+		if err := s.secret.SecretChangeFileMode(rel, *fileMode); err != nil {
 			return fmt.Errorf("failed to change mode of %q: %w", rel, err)
 		}
 		vs, _ = s.vstate.SecretExists(rel)
@@ -588,19 +588,19 @@ func (s *Stage) addSecret(cfg *sesamConf.Config, rel string, groups []string, mo
 
 	// Without --mode an entry already in the config keeps whatever mode it
 	// declares, so an edit not yet applied is not overwritten.
-	if mode == nil && inConfig {
+	if fileMode == nil && inConfig {
 		return nil
 	}
 
-	declared, err := cfg.SecretMode(rel)
+	declared, err := cfg.SecretFileMode(rel)
 	if err != nil {
 		return err
 	}
-	if declared.Perm() == vs.Mode.Perm() {
+	if declared.Perm() == vs.FileMode.Perm() {
 		return nil
 	}
 
-	if err := cfg.SecretChangeMode(rel, vs.Mode); err != nil {
+	if err := cfg.SecretChangeFileMode(rel, vs.FileMode); err != nil {
 		return fmt.Errorf("failed to set mode of %q in config: %w", rel, err)
 	}
 

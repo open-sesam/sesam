@@ -492,20 +492,20 @@ func (c *Config) Defaults() (Defaults, error) {
 
 // DefaultMode returns the mode a secret without its own mode: gets, in
 // canonical form (see core.SecretMode.Canonical).
-func (c *Config) DefaultMode() (core.SecretMode, error) {
+func (c *Config) DefaultFileMode() (core.SecretFileMode, error) {
 	d, err := c.Defaults()
 	if err != nil {
 		return 0, err
 	}
 
-	return core.SecretMode(d.Mode).Canonical(), nil
+	return core.SecretFileMode(d.Mode).Canonical(), nil
 }
 
 // SecretMode returns the effective mode of the secret at the sesam-relative
 // rel: its own mode: when declared, the default otherwise - also for a secret
 // the config does not declare (yet).
-func (c *Config) SecretMode(rel string) (core.SecretMode, error) {
-	def, err := c.DefaultMode()
+func (c *Config) SecretFileMode(rel string) (core.SecretFileMode, error) {
+	def, err := c.DefaultFileMode()
 	if err != nil {
 		return 0, err
 	}
@@ -518,7 +518,7 @@ func (c *Config) SecretMode(rel string) (core.SecretMode, error) {
 	rel = filepath.Clean(rel)
 	for _, e := range entries {
 		if filepath.Clean(revealedPath(e)) == rel && e.secret.Mode != 0 {
-			return core.SecretMode(e.secret.Mode).Canonical(), nil
+			return core.SecretFileMode(e.secret.Mode).Canonical(), nil
 		}
 	}
 

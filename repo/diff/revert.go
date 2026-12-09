@@ -76,13 +76,13 @@ func revert(cfg *config.Config, vstate *core.VerifiedState, c Change) error {
 		if err := cfg.SecretAdd(c.Path, false, secret.DeclaredGroups()); err != nil {
 			return err
 		}
-		return cfg.SecretChangeMode(c.Path, secret.Mode)
+		return cfg.SecretChangeFileMode(c.Path, secret.FileMode)
 
 	case core.OpSecretChangeAccess:
 		return cfg.SecretChangeGroups(c.Path, c.Old)
 
-	case core.OpSecretChangeMode:
-		return cfg.SecretChangeMode(c.Path, c.OldMode)
+	case core.OpSecretChangeFileMode:
+		return cfg.SecretChangeFileMode(c.Path, c.OldFileMode)
 
 	default:
 		return fmt.Errorf("unexpected core.Operation: %#v", c.Op)

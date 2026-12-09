@@ -13,7 +13,7 @@ import (
 // It is decoded from the raw token rather than the parsed number: YAML 1.1
 // reads 0755 as octal but 755 as decimal 755, which would be a nonsense mode
 // accepted without a word.
-type Mode core.SecretMode
+type Mode core.SecretFileMode
 
 // UnmarshalYAML implements yaml.NodeUnmarshaler.
 func (m *Mode) UnmarshalYAML(node ast.Node) error {
@@ -39,15 +39,15 @@ func (m *Mode) UnmarshalYAML(node ast.Node) error {
 // MarshalYAML implements yaml.BytesMarshaler, writing the mode as an
 // unquoted octal literal (0644).
 func (m Mode) MarshalYAML() ([]byte, error) {
-	return []byte(core.SecretMode(m).String()), nil
+	return []byte(core.SecretFileMode(m).String()), nil
 }
 
 // MarshalJSON writes the mode as an octal string, as the audit log does.
 func (m Mode) MarshalJSON() ([]byte, error) {
-	return core.SecretMode(m).MarshalJSON()
+	return core.SecretFileMode(m).MarshalJSON()
 }
 
 // UnmarshalJSON reads an octal string as written by MarshalJSON.
 func (m *Mode) UnmarshalJSON(data []byte) error {
-	return (*core.SecretMode)(m).UnmarshalJSON(data)
+	return (*core.SecretFileMode)(m).UnmarshalJSON(data)
 }

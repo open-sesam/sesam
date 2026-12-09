@@ -407,8 +407,8 @@ func TestResolveSecretChangeMode(t *testing.T) {
 		state.rebuildSecretIndex()
 		return state
 	}
-	db := func(mode SecretMode) SecretAccess {
-		return SecretAccess{RevealedPath: "s/db", AccessGroups: []string{"admin"}, Mode: mode}
+	db := func(mode SecretFileMode) SecretAccess {
+		return SecretAccess{RevealedPath: "s/db", AccessGroups: []string{"admin"}, FileMode: mode}
 	}
 
 	tests := []struct {
@@ -421,21 +421,21 @@ func TestResolveSecretChangeMode(t *testing.T) {
 	}{
 		{
 			name:       "change only on theirs applies",
-			their:      signed("admin", &DetailSecretChangeMode{RevealedPath: "s/db", Mode: 0o644}),
+			their:      signed("admin", &DetailSecretChangeFileMode{RevealedPath: "s/db", FileMode: 0o644}),
 			merged:     secretState(db(0)),
 			base:       secretState(db(0)),
 			wantAction: MergeApplied,
 		},
 		{
 			name:       "same mode on both sides is a dedupe",
-			their:      signed("admin", &DetailSecretChangeMode{RevealedPath: "s/db", Mode: 0o644}),
+			their:      signed("admin", &DetailSecretChangeFileMode{RevealedPath: "s/db", FileMode: 0o644}),
 			merged:     secretState(db(0o644)),
 			base:       secretState(db(0)),
 			wantAction: MergeDropped,
 		},
 		{
 			name:         "different modes on both sides keep ours",
-			their:        signed("admin", &DetailSecretChangeMode{RevealedPath: "s/db", Mode: 0o644}),
+			their:        signed("admin", &DetailSecretChangeFileMode{RevealedPath: "s/db", FileMode: 0o644}),
 			merged:       secretState(db(0o640)),
 			base:         secretState(db(0)),
 			wantAction:   MergeDropped,
@@ -443,7 +443,7 @@ func TestResolveSecretChangeMode(t *testing.T) {
 		},
 		{
 			name:         "secret added on our side with another mode keeps ours",
-			their:        signed("admin", &DetailSecretChangeMode{RevealedPath: "s/db", Mode: 0o644}),
+			their:        signed("admin", &DetailSecretChangeFileMode{RevealedPath: "s/db", FileMode: 0o644}),
 			merged:       secretState(db(0o640)),
 			base:         secretState(),
 			wantAction:   MergeDropped,
@@ -451,7 +451,7 @@ func TestResolveSecretChangeMode(t *testing.T) {
 		},
 		{
 			name:         "removed secret drops the change",
-			their:        signed("admin", &DetailSecretChangeMode{RevealedPath: "s/db", Mode: 0o644}),
+			their:        signed("admin", &DetailSecretChangeFileMode{RevealedPath: "s/db", FileMode: 0o644}),
 			merged:       secretState(),
 			base:         secretState(db(0)),
 			wantAction:   MergeDropped,
@@ -459,7 +459,7 @@ func TestResolveSecretChangeMode(t *testing.T) {
 		},
 		{
 			name:         "add of same path with different mode keeps ours",
-			their:        signed("admin", &DetailSecretAdd{RevealedPath: "s/db", AccessGroups: []string{"admin"}, Mode: 0o644}),
+			their:        signed("admin", &DetailSecretAdd{RevealedPath: "s/db", AccessGroups: []string{"admin"}, FileMode: 0o644}),
 			merged:       secretState(db(0)),
 			base:         secretState(),
 			wantAction:   MergeDropped,
@@ -467,7 +467,7 @@ func TestResolveSecretChangeMode(t *testing.T) {
 		},
 		{
 			name:       "add of same path and mode is a dedupe",
-			their:      signed("admin", &DetailSecretAdd{RevealedPath: "s/db", AccessGroups: []string{"admin"}, Mode: 0o644}),
+			their:      signed("admin", &DetailSecretAdd{RevealedPath: "s/db", AccessGroups: []string{"admin"}, FileMode: 0o644}),
 			merged:     secretState(db(0o644)),
 			base:       secretState(),
 			wantAction: MergeDropped,
@@ -491,23 +491,23 @@ func TestAuditMergeChangeModeKeepsOurs(t *testing.T) {
 	feed(t, base, admin.Signer, "admin", &DetailSecretAdd{RevealedPath: "s/api", AccessGroups: []string{"admin"}})
 
 	ours := cloneLog(base)
-	feed(t, ours, admin.Signer, "admin", &DetailSecretChangeMode{RevealedPath: "s/db", Mode: 0o640})
+	feed(t, ours, admin.Signer, "admin", &DetailSecretChangeFileMode{RevealedPath: "s/db", FileMode: 0o640})
 
 	theirs := cloneLog(base)
-	feed(t, theirs, admin.Signer, "admin", &DetailSecretChangeMode{RevealedPath: "s/db", Mode: 0o644})
-	feed(t, theirs, admin.Signer, "admin", &DetailSecretChangeMode{RevealedPath: "s/api", Mode: 0o644})
+	feed(t, theirs, admin.Signer, "admin", &DetailSecretChangeFileMode{RevealedPath: "s/db", FileMode: 0o644})
+	feed(t, theirs, admin.Signer, "admin", &DetailSecretChangeFileMode{RevealedPath: "s/api", FileMode: 0o644})
 
 	state, cr := mergeToState(t, ours, theirs, base, admin.Signer)
 
 	db, ok := state.SecretExists("s/db")
 	require.True(t, ok)
-	require.Equal(t, SecretMode(0o640), db.Mode)
+	require.Equal(t, SecretFileMode(0o640), db.FileMode)
 
 	api, ok := state.SecretExists("s/api")
 	require.True(t, ok)
-	require.Equal(t, SecretMode(0o644), api.Mode)
+	require.Equal(t, SecretFileMode(0o644), api.FileMode)
 
-	res, ok := findResolution(cr, OpSecretChangeMode)
+	res, ok := findResolution(cr, OpSecretChangeFileMode)
 	require.True(t, ok)
 	require.Equal(t, "s/db", res.Target)
 }
@@ -1099,7 +1099,7 @@ func TestAuditMergeRotatesKey(t *testing.T) {
 func TestOpTableCoversEveryOperation(t *testing.T) {
 	all := []Operation{
 		OpInit, OpUserTell, OpUserKill, OpSecretAdd, OpSecretRemove, OpSeal, OpMerge,
-		OpUserRename, OpUserChangeGroups, OpSecretMove, OpSecretChangeAccess, OpSecretChangeMode,
+		OpUserRename, OpUserChangeGroups, OpSecretMove, OpSecretChangeAccess, OpSecretChangeFileMode,
 		OpUserAddRecipients, OpUserRmRecipients, OpUserRegenerateSignKey,
 	}
 

@@ -226,7 +226,7 @@ func (ls *localState) Close() { _ = ls.log.Close() }
 // mode is the mode ours reveals revealedPath with.
 func (ls *localState) mode(revealedPath string) fs.FileMode {
 	if vs, ok := ls.state.SecretExists(revealedPath); ok {
-		return vs.Mode.Perm()
+		return vs.FileMode.Perm()
 	}
 
 	return core.DefaultSecretMode.Perm()

@@ -377,7 +377,7 @@ func TestStageCommitWithoutSealNagsOnce(t *testing.T) {
 }
 
 func TestStageSecretAddMode(t *testing.T) {
-	modePtr := func(m core.SecretMode) *core.SecretMode { return &m }
+	modePtr := func(m core.SecretFileMode) *core.SecretFileMode { return &m }
 
 	tcs := []struct {
 		name string
@@ -386,8 +386,8 @@ func TestStageSecretAddMode(t *testing.T) {
 		// pending rewrites sesam.yml after that, as a hand edit not yet applied.
 		pending  func(cfg string) string
 		groups   []string
-		mode     *core.SecretMode
-		wantMode core.SecretMode
+		mode     *core.SecretFileMode
+		wantMode core.SecretFileMode
 		// wantConfig is a line sesam.yml has to (or, with !, must not) contain.
 		wantConfig string
 		wantErr    string
@@ -460,7 +460,7 @@ func TestStageSecretAddMode(t *testing.T) {
 			require.NoError(t, err)
 			vs, ok := vstate.SecretExists("api.token")
 			require.True(t, ok)
-			require.Equal(t, tc.wantMode, vs.Mode)
+			require.Equal(t, tc.wantMode, vs.FileMode)
 
 			cfg, err := os.ReadFile(cfgPath)
 			require.NoError(t, err)

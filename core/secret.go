@@ -305,7 +305,7 @@ func readFooter(fd io.ReadSeeker) (io.ReadSeeker, *secretFooter, error) {
 func revealSecret(sm *SecretManager, revealedPath string) error {
 	perm := DefaultSecretMode.Perm()
 	if vs, ok := sm.State.SecretExists(revealedPath); ok {
-		perm = vs.Mode.Perm()
+		perm = vs.FileMode.Perm()
 	}
 
 	return revealSecretToPath(sm, revealedPath, revealedPath, perm)
