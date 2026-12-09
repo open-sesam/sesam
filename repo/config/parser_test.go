@@ -390,7 +390,7 @@ func TestDiscover(t *testing.T) {
 	}
 }
 
-func TestSecretRevealMode(t *testing.T) {
+func TestSecretRevealModes(t *testing.T) {
 	tcs := []struct {
 		name    string
 		body    string
@@ -411,14 +411,14 @@ func TestSecretRevealMode(t *testing.T) {
 			cr, err := loadConfig(t, writeConfig(t, tc.body))
 			if tc.wantErr {
 				// The schema refuses it on load.
-				require.Error(t, err)
+				require.ErrorContains(t, err, "/reveal")
 				return
 			}
 
 			require.NoError(t, err)
-			got, err := cr.SecretRevealMode(tc.path)
+			got, err := cr.SecretRevealModes([]string{tc.path})
 			require.NoError(t, err)
-			require.Equal(t, tc.want, got)
+			require.Equal(t, map[string]RevealMode{tc.path: tc.want}, got)
 		})
 	}
 
@@ -431,12 +431,8 @@ func TestSecretRevealMode(t *testing.T) {
 		cr, err := loadConfig(t, main)
 		require.NoError(t, err)
 
-		got, err := cr.SecretRevealMode("sub/k")
+		got, err := cr.SecretRevealModes([]string{"sub/k", "sub/j"})
 		require.NoError(t, err)
-		require.Equal(t, RevealModeAuto, got)
-
-		got, err = cr.SecretRevealMode("sub/j")
-		require.NoError(t, err)
-		require.Equal(t, RevealModeManual, got)
+		require.Equal(t, map[string]RevealMode{"sub/k": RevealModeAuto, "sub/j": RevealModeManual}, got)
 	})
 }

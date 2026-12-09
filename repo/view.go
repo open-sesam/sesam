@@ -332,13 +332,14 @@ func (v *View) revealModes() (map[string]sesamConf.RevealMode, error) {
 		return modes, nil
 	}
 
-	// A missing or broken config (see `sesam config reset`, or conflict
-	// markers after a merge): manual creates nothing, so status still works
-	// and other checks get to report the damage.
-	if !errors.Is(err, fs.ErrNotExist) {
-		slog.Warn("cannot read reveal modes, treating every secret as manual", slog.Any("err", err))
+	// A missing config declares nothing, so the default applies.
+	if errors.Is(err, fs.ErrNotExist) {
+		return allRevealModes(paths, sesamConf.RevealModeAuto), nil
 	}
 
+	// A broken config (e.g. conflict markers after a merge): manual creates
+	// nothing, so status still works and other checks report the damage.
+	slog.Warn("cannot read reveal modes, treating every secret as manual", slog.Any("err", err))
 	return allRevealModes(paths, sesamConf.RevealModeManual), nil
 }
 

@@ -122,9 +122,13 @@ func TestView_RevealModes(t *testing.T) {
 			},
 		},
 		{
-			name:    "missing config falls back to manual",
+			name:    "missing config falls back to auto",
 			corrupt: func(t *testing.T, cfgPath string) { require.NoError(t, os.Remove(cfgPath)) },
-			want:    allManual,
+			want: map[string]sesamConf.RevealMode{
+				"README.md": sesamConf.RevealModeAuto,
+				"auto":      sesamConf.RevealModeAuto,
+				"manual":    sesamConf.RevealModeAuto,
+			},
 		},
 		{
 			name: "broken config falls back to manual",
