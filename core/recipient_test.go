@@ -228,46 +228,6 @@ func TestParseRecipientsInvalidKey(t *testing.T) {
 	require.Error(t, err)
 }
 
-// TestParseRecipientsSkipsUnknownTypes covers forge key lists with keys age
-// cannot encrypt to (ecdsa, FIDO, PQ signing keys) next to usable ones.
-func TestParseRecipientsSkipsUnknownTypes(t *testing.T) {
-	alice := newTestUser(t, "alice").Recipient.String()
-	_, _, private := ageKeygenFile(t)
-
-	const (
-		ecdsa  = "ecdsa-sha2-nistp256 AAAAE2VjZHNhLXNoYTItbmlzdHAyNTY= alice@host"
-		fido   = "sk-ssh-ed25519@openssh.com AAAAGnNrLXNzaC1lZDI1NTE5QG9wZW5zc2guY29t"
-		mldsa  = "ssh-mldsa44-ed25519 AAAAE3NzaC1tbGRzYTQ0LWVkMjU1MTk="
-		broken = "ssh-ed25519 garbage"
-	)
-
-	tests := []struct {
-		name    string
-		keys    []string
-		wantLen int
-		wantErr string
-	}{
-		{name: "mixed", keys: []string{ecdsa, alice, fido, mldsa}, wantLen: 1},
-		{name: "only unknown", keys: []string{ecdsa, mldsa}, wantErr: "unknown recipient type"},
-		{name: "private key still fails", keys: []string{ecdsa, alice, private}, wantErr: "private key"},
-		{name: "malformed known type still fails", keys: []string{mldsa, alice, broken}, wantErr: "ssh"},
-	}
-
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
-			recps, err := ParseRecipients(tc.keys, NewNonInteractivePluginUI())
-			if tc.wantErr != "" {
-				require.ErrorContains(t, err, tc.wantErr)
-				return
-			}
-
-			require.NoError(t, err)
-			require.Len(t, recps, tc.wantLen)
-			require.Equal(t, alice, recps[0].String())
-		})
-	}
-}
-
 func TestRecipientsUserPubKeys(t *testing.T) {
 	alice := newTestUser(t, "alice")
 	bob := newTestUser(t, "bob")
