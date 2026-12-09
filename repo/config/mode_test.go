@@ -11,7 +11,7 @@ func TestMode_UnmarshalYAML(t *testing.T) {
 	tcs := []struct {
 		name    string
 		value   string
-		want    Mode
+		want    FileMode
 		wantErr bool
 	}{
 		{name: "octal literal", value: "0644", want: 0o644},
@@ -38,19 +38,19 @@ func TestMode_UnmarshalYAML(t *testing.T) {
 			}
 
 			require.NoError(t, err)
-			require.Equal(t, tc.want, s.Mode)
+			require.Equal(t, tc.want, s.FileMode)
 		})
 	}
 }
 
 func TestMode_MarshalYAML(t *testing.T) {
-	out, err := yaml.Marshal([]Secret{{Path: "a", Mode: 0o644}, {Path: "b"}})
+	out, err := yaml.Marshal([]Secret{{Path: "a", FileMode: 0o644}, {Path: "b"}})
 	require.NoError(t, err)
 	require.Equal(t, "- path: a\n  mode: 0644\n- path: b\n", string(out))
 
 	// What is written reads back as the same mode.
 	var back []Secret
 	require.NoError(t, yaml.Unmarshal(out, &back))
-	require.Equal(t, Mode(0o644), back[0].Mode)
-	require.Equal(t, Mode(0), back[1].Mode)
+	require.Equal(t, FileMode(0o644), back[0].FileMode)
+	require.Equal(t, FileMode(0), back[1].FileMode)
 }

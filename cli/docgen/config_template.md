@@ -64,8 +64,9 @@ of the configured mode.
 
 ## Reveal modes
 
-`reveal` decides when a secret's plaintext is written to disk. `defaults.reveal`
-sets it for every secret, and a secret's own `reveal` takes priority over it:
+`reveal` decides when a secret's plaintext is written to disk.
+`defaults.reveal` sets it for every secret. If a has its own `reveal`, then it
+takes priority over it:
 
 ```yaml
 defaults:
@@ -77,20 +78,19 @@ secrets:
     reveal: auto
 ```
 
+
 | Mode     | `sesam reveal`, `--all`, hooks | `sesam reveal <path>` |
 |----------|--------------------------------|-----------------------|
 | `auto`   | reveals                        | reveals               |
 | `manual` | refreshes only if on disk      | reveals               |
+
 
 `auto` is the default. A manual secret is written to disk only when you name
 it; after that the hooks keep it fresh like any other, until you delete it or
 run `sesam clean`. `sesam show`, `sesam run` and `sesam edit` work in either
 mode; `edit` on a manual secret leaves no plaintext behind it did not find.
 
-Unlike the file mode, the reveal mode is not signed. It is hygiene, not access
-control: anyone who can decrypt a secret can always write it to disk, and a
-changed `reveal` only takes effect for them. It applies on the next reveal,
-without `sesam apply`.
+It applies on the next reveal, without `sesam apply`.
 
 `SESAM_REVEAL` (or `--reveal-override`) replaces the reveal mode of every
 secret on one machine, whatever `sesam.yml` says. On a CI runner,
