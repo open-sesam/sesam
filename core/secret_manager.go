@@ -143,12 +143,12 @@ func (sm *SecretManager) SealedPath(path string) string {
 
 // SecretAdd adds a new secret to be managed by sesam. It returns the resulting
 // verified secret, or nil when nothing changed. mode is only recorded for a new
-// secret; an existing one keeps its mode (see SecretChangeMode).
+// secret; an existing one keeps its mode (see SecretChangeFileMode).
 func (sm *SecretManager) SecretAdd(revealedPath string, groups []string, mode SecretFileMode, additive bool) (*SecretAccess, error) {
 	return sm.addOrChangeSecret(revealedPath, groups, mode, additive)
 }
 
-// SecretChangeMode changes the mode the secret at `revealedPath` is revealed
+// SecretChangeFileMode changes the mode the secret at `revealedPath` is revealed
 // with. Like SecretChangeGroups, it does not need the plaintext on disk.
 func (sm *SecretManager) SecretChangeFileMode(revealedPath string, mode SecretFileMode) error {
 	if err := validSecretPathFormat(revealedPath); err != nil {
@@ -518,13 +518,13 @@ func (sm *SecretManager) reveal(ctx context.Context, want map[string]bool) error
 // RevealTo reveals one known secret to dstPath. The copy is private (0600)
 // whatever the secret's mode: it is a scratch copy, e.g. for an editor.
 func (sm *SecretManager) RevealTo(revealedPath, dstPath string) error {
-	return revealSecretToPath(sm, revealedPath, dstPath, DefaultSecretMode.Perm())
+	return revealSecretToPath(sm, revealedPath, dstPath, DefaultSecretFileMode.Perm())
 }
 
-// SyncModes chmods the revealed plaintext of every secret the user can read
+// SyncFileModes chmods the revealed plaintext of every secret the user can read
 // to the secret's mode. A mode change alone leaves the plaintext in sync, so
 // no reveal would ever rewrite it. Missing plaintext and symlinks are skipped.
-func (sm *SecretManager) SyncModes() error {
+func (sm *SecretManager) SyncFileModes() error {
 	var errs []error
 	for _, vsecret := range sm.State.Secrets {
 		if !sm.State.UserHasAccess(sm.Signer.UserName(), vsecret.AccessGroups) {

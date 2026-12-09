@@ -303,12 +303,7 @@ func readFooter(fd io.ReadSeeker) (io.ReadSeeker, *secretFooter, error) {
 // detached signature. No error is only returned if the reveal has been
 // fully successful. The plaintext gets the secret's mode.
 func revealSecret(sm *SecretManager, revealedPath string) error {
-	perm := DefaultSecretMode.Perm()
-	if vs, ok := sm.State.SecretExists(revealedPath); ok {
-		perm = vs.FileMode.Perm()
-	}
-
-	return revealSecretToPath(sm, revealedPath, revealedPath, perm)
+	return revealSecretToPath(sm, revealedPath, revealedPath, sm.State.SecretPerm(revealedPath))
 }
 
 func revealSecretToPath(sm *SecretManager, revealedPath, dstPath string, perm fs.FileMode) error {

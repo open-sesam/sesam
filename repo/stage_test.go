@@ -230,7 +230,7 @@ func TestStageSecretAddRejectsForbiddenPath(t *testing.T) {
 	for _, path := range cases {
 		t.Run(path, func(t *testing.T) {
 			err := r.Update(func(s *Stage) error {
-				return s.SecretAdd(t.Context(), []string{path}, []string{"admin"}, nil, false, false)
+				return s.SecretAdd(t.Context(), []string{path}, []string{"admin"}, 0, false, false)
 			})
 			require.Error(t, err, "add %q must fail", path)
 		})
@@ -256,7 +256,7 @@ func TestStageSecretMoveRejectsForbiddenDestination(t *testing.T) {
 			require.NoError(t, os.MkdirAll(filepath.Dir(src), 0o700))
 			require.NoError(t, os.WriteFile(src, []byte("hunter2\n"), 0o600))
 			require.NoError(t, r.Update(func(s *Stage) error {
-				if err := s.SecretAdd(t.Context(), []string{"secrets/api.token"}, []string{"admin"}, nil, false, false); err != nil {
+				if err := s.SecretAdd(t.Context(), []string{"secrets/api.token"}, []string{"admin"}, 0, false, false); err != nil {
 					return err
 				}
 				_, err := s.Seal(t.Context(), SealOpts{})
@@ -290,7 +290,7 @@ func TestStageSecretMoveKeepsDestinationAndRollsBack(t *testing.T) {
 	require.NoError(t, os.WriteFile(src, []byte("hunter2\n"), 0o600))
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "notes.txt"), []byte("mine\n"), 0o600))
 	require.NoError(t, r.Update(func(s *Stage) error {
-		return s.SecretAdd(t.Context(), []string{"api.token"}, []string{"admin"}, nil, false, false)
+		return s.SecretAdd(t.Context(), []string{"api.token"}, []string{"admin"}, 0, false, false)
 	}))
 
 	err := r.Update(func(s *Stage) error {
@@ -377,7 +377,6 @@ func TestStageCommitWithoutSealNagsOnce(t *testing.T) {
 }
 
 func TestStageSecretAddMode(t *testing.T) {
-	modePtr := func(m core.SecretFileMode) *core.SecretFileMode { return &m }
 
 	tcs := []struct {
 		name string
@@ -386,7 +385,7 @@ func TestStageSecretAddMode(t *testing.T) {
 		// pending rewrites sesam.yml after that, as a hand edit not yet applied.
 		pending  func(cfg string) string
 		groups   []string
-		mode     *core.SecretFileMode
+		mode     core.SecretFileMode
 		wantMode core.SecretFileMode
 		// wantConfig is a line sesam.yml has to (or, with !, must not) contain.
 		wantConfig string
@@ -394,20 +393,20 @@ func TestStageSecretAddMode(t *testing.T) {
 	}{
 		{
 			name:       "new secret records the mode",
-			mode:       modePtr(0o644),
+			mode:       0o644,
 			wantMode:   0o644,
 			wantConfig: "mode: 0644",
 		},
 		{
 			name:       "new secret with the default mode does not spell it out",
-			mode:       modePtr(0o600),
+			mode:       0o600,
 			wantMode:   0,
 			wantConfig: "!mode:",
 		},
 		{
 			name:       "existing secret changes its mode",
 			existing:   true,
-			mode:       modePtr(0o640),
+			mode:       0o640,
 			wantMode:   0o640,
 			wantConfig: "mode: 0640",
 		},
@@ -423,7 +422,7 @@ func TestStageSecretAddMode(t *testing.T) {
 		},
 		{
 			name:    "invalid mode is refused",
-			mode:    modePtr(0o4755),
+			mode:    0o4755,
 			wantErr: "only permission bits",
 		},
 	}
@@ -437,7 +436,7 @@ func TestStageSecretAddMode(t *testing.T) {
 
 			if tc.existing {
 				require.NoError(t, r.Update(func(s *Stage) error {
-					return s.SecretAdd(t.Context(), []string{"api.token"}, nil, nil, false, false)
+					return s.SecretAdd(t.Context(), []string{"api.token"}, nil, 0, false, false)
 				}))
 			}
 

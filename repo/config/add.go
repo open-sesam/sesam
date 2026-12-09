@@ -23,24 +23,26 @@ import (
 // Directory expansion is the caller's job (repo): SecretAdd only ever touches a
 // single file. Per-file metadata other than access is left empty for the user
 // to fill in.
-func (c *Config) SecretAdd(path string, nested bool, access []string) error {
+//
+// placed reports whether a new entry was inserted.
+func (c *Config) SecretAdd(path string, nested bool, access []string) (placed bool, err error) {
 	rel := filepath.Clean(path)
 	tracked, err := c.trackedRevealedPaths()
 	if err != nil {
-		return err
+		return false, err
 	}
 
 	if tracked[rel] {
 		if len(access) == 0 {
 			// if no groups change and secret exists, we assume no change requested.
 			// If [admin] is given explicitly we would set it explicitly.
-			return nil
+			return false, nil
 		}
 
-		return c.changeSecretGroups(rel, access)
+		return false, c.changeSecretGroups(rel, access)
 	}
 
-	return c.placeSecret(rel, nested, Secret{Access: access})
+	return true, c.placeSecret(rel, nested, Secret{Access: access})
 }
 
 // placeSecret inserts a brand-new secret for the on-disk file at abs into the

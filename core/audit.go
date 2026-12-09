@@ -311,12 +311,12 @@ type DetailSecretChangeAccess struct {
 	AccessGroups []string `json:"access_groups"`
 }
 
-// DetailSecretChangeMode changes the mode a secret is revealed with.
+// DetailSecretChangeFileMode changes the mode a secret is revealed with.
 //
 // Verification:
 //
 // - The secret must exist and the author must have access to it.
-// - Mode must be a valid SecretMode.
+// - FileMode must be a valid SecretFileMode.
 // - No seal is required: the mode does not affect the encrypted object.
 type DetailSecretChangeFileMode struct {
 	RevealedPath string         `json:"revealed_path"`
@@ -353,7 +353,7 @@ type DetailSecretAdd struct {
 	RevealedPath string   `json:"revealed_path"`
 	AccessGroups []string `json:"access_groups"`
 
-	// FileMode is omitted for DefaultSecretMode, as in entries written before
+	// FileMode is omitted for DefaultSecretFileMode, as in entries written before
 	// modes existed.
 	FileMode SecretFileMode `json:"mode,omitempty"`
 }

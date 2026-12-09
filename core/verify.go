@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"slices"
 	"strings"
 
@@ -57,6 +58,16 @@ func (s *BaseState[U]) User(name string) (*U, bool) {
 	return &s.Users[idx], true
 }
 
+// SecretPerm returns the permission bits revealedPath is revealed with:
+// DefaultSecretFileMode for an unknown secret.
+func (s *BaseState[U]) SecretPerm(revealedPath string) fs.FileMode {
+	if sec, ok := s.Secret(revealedPath); ok {
+		return sec.FileMode.Perm()
+	}
+
+	return DefaultSecretFileMode.Perm()
+}
+
 // Secret returns the entry in Secrets at revealedPath.
 func (s *BaseState[U]) Secret(revealedPath string) (*SecretAccess, bool) {
 	if s.secretIdx == nil {
@@ -103,7 +114,7 @@ type SecretAccess struct {
 	AccessGroups []string `json:"access_groups"`
 
 	// FileMode is the mode the plaintext is revealed with, in canonical form (zero
-	// for DefaultSecretMode, see SecretMode.Canonical).
+	// for DefaultSecretFileMode, see SecretFileMode.Canonical).
 	FileMode SecretFileMode `json:"mode,omitempty"`
 }
 
@@ -888,7 +899,7 @@ func verifySecretChangeFileMode(log *AuditLog, state *VerifiedState, entry *Audi
 		return err
 	}
 
-	// SecretMode's UnmarshalJSON validates already, but a detail fed directly
+	// SecretFileMode's UnmarshalJSON validates already, but a detail fed directly
 	// (not parsed from JSON) skips that.
 	if err := scm.FileMode.Validate(); err != nil {
 		return fmt.Errorf("secret %s: %w", scm.RevealedPath, err)

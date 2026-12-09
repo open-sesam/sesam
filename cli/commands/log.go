@@ -197,7 +197,7 @@ func describeLogEntry(out *termenv.Output, e *core.AuditEntrySigned, full bool) 
 			return unknown
 		}
 		desc := "added " + c(d.RevealedPath, secretColor) + " (" + c(accessGroupsOrAdmin(d.AccessGroups), groupColor) + ")"
-		if d.FileMode.Perm() != core.DefaultSecretMode.Perm() {
+		if d.FileMode.Perm() != core.DefaultSecretFileMode.Perm() {
 			desc += " with mode " + d.FileMode.String()
 		}
 		return logLine{"+", secretColor, desc}

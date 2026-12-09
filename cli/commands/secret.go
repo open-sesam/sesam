@@ -26,13 +26,12 @@ func HandleAdd(ctx context.Context, cmd *cli.Command, r *repo.Repo) error {
 		printInfo("no groups specified, assuming `--group admin` - only admins can decrypt!")
 	}
 
-	var mode *core.SecretFileMode
+	var mode core.SecretFileMode
 	if cmd.IsSet("mode") {
-		parsed, err := core.ParseSecretMode(cmd.String("mode"))
+		mode, err = core.ParseSecretFileMode(cmd.String("mode"))
 		if err != nil {
 			return err
 		}
-		mode = &parsed
 	}
 
 	paths, err := toRepoPaths(r.SesamDir(), cmd.Args().Slice())
@@ -53,10 +52,6 @@ func HandleAdd(ctx context.Context, cmd *cli.Command, r *repo.Repo) error {
 		return sealStage(ctx, cmd, r, s)
 	}); err != nil {
 		return err
-	}
-
-	if mode == nil {
-		return nil
 	}
 
 	// The plaintext is already on disk, so no reveal would apply the mode.

@@ -96,11 +96,7 @@ func (r *Repo) copyEditedSecret(tmpPath, revealedPath string) error {
 		return fmt.Errorf("create revealed dir: %w", err)
 	}
 
-	perm := core.DefaultSecretMode.Perm()
-	if vs, ok := r.vstate.SecretExists(revealedPath); ok {
-		perm = vs.FileMode.Perm()
-	}
-
+	perm := r.vstate.SecretPerm(revealedPath)
 	src, err := r.root.Open(tmpPath)
 	if err != nil {
 		return fmt.Errorf("open edited secret: %w", err)

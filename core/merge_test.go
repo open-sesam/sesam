@@ -401,7 +401,7 @@ func TestResolveTheirs(t *testing.T) {
 	})
 }
 
-func TestResolveSecretChangeMode(t *testing.T) {
+func TestResolveSecretChangeFileMode(t *testing.T) {
 	secretState := func(secrets ...SecretAccess) *VerifiedState {
 		state := &VerifiedState{Secrets: secrets}
 		state.rebuildSecretIndex()

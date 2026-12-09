@@ -27,7 +27,7 @@ func (m *Mode) UnmarshalYAML(node ast.Node) error {
 		return fmt.Errorf("mode must be an octal number like 0644, got %s", node.Type())
 	}
 
-	parsed, err := core.ParseSecretMode(raw)
+	parsed, err := core.ParseSecretFileMode(raw)
 	if err != nil {
 		return err
 	}

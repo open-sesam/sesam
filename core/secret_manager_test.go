@@ -1320,7 +1320,7 @@ func TestRevealUsesMode(t *testing.T) {
 	}
 }
 
-func TestSyncModes(t *testing.T) {
+func TestSyncFileModes(t *testing.T) {
 	mgr := sealedSecretManager(t)
 	revealed := filepath.Join(mgr.SesamDir, "secrets/test")
 
@@ -1329,13 +1329,13 @@ func TestSyncModes(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, os.FileMode(0o600), info.Mode().Perm(), "changing the mode alone does not touch the plaintext")
 
-	require.NoError(t, mgr.SyncModes())
+	require.NoError(t, mgr.SyncFileModes())
 	info, err = os.Stat(revealed)
 	require.NoError(t, err)
 	require.Equal(t, os.FileMode(0o644), info.Mode().Perm())
 
 	// Missing plaintext is not an error.
 	require.NoError(t, os.Remove(revealed))
-	require.NoError(t, mgr.SyncModes())
+	require.NoError(t, mgr.SyncFileModes())
 	require.NoFileExists(t, revealed)
 }

@@ -223,15 +223,6 @@ func loadLocalState(root *os.Root, ids core.Identities) (*localState, error) {
 
 func (ls *localState) Close() { _ = ls.log.Close() }
 
-// mode is the mode ours reveals revealedPath with.
-func (ls *localState) mode(revealedPath string) fs.FileMode {
-	if vs, ok := ls.state.SecretExists(revealedPath); ok {
-		return vs.FileMode.Perm()
-	}
-
-	return core.DefaultSecretMode.Perm()
-}
-
 func writeSecretTmpBuf(root *os.Root, buf *bytes.Buffer, revealedPath, tag string) (string, error) {
 	tmpPath := fmt.Sprintf(
 		core.SesamTmpDir()+"/%s.%s",
@@ -404,13 +395,13 @@ func MergeSecret(ctx context.Context, root *os.Root, ids core.Identities, reveal
 	if errors.Is(err, errBinaryMerge) {
 		// git itself refuses to line-merge binary content. Keep ours as the revealed
 		// value and write both decrypted sides beside it for manual resolution.
-		if err := writeRevealedFile(root, revealedPath+".ours", ourBytes, core.DefaultSecretMode.Perm()); err != nil {
+		if err := writeRevealedFile(root, revealedPath+".ours", ourBytes, core.DefaultSecretFileMode.Perm()); err != nil {
 			return res, err
 		}
-		if err := writeRevealedFile(root, revealedPath+".theirs", theirBytes, core.DefaultSecretMode.Perm()); err != nil {
+		if err := writeRevealedFile(root, revealedPath+".theirs", theirBytes, core.DefaultSecretFileMode.Perm()); err != nil {
 			return res, err
 		}
-		if err := writeRevealedFile(root, revealedPath, ourBytes, ours.mode(revealedPath)); err != nil {
+		if err := writeRevealedFile(root, revealedPath, ourBytes, ours.state.SecretPerm(revealedPath)); err != nil {
 			return res, err
 		}
 
@@ -425,7 +416,7 @@ func MergeSecret(ctx context.Context, root *os.Root, ids core.Identities, reveal
 	if _, err := io.Copy(buf, mergedReader); err != nil {
 		return res, fmt.Errorf("read merged %s: %w", revealedPath, err)
 	}
-	if err := writeRevealedFile(root, revealedPath, buf.Bytes(), ours.mode(revealedPath)); err != nil {
+	if err := writeRevealedFile(root, revealedPath, buf.Bytes(), ours.state.SecretPerm(revealedPath)); err != nil {
 		return res, err
 	}
 

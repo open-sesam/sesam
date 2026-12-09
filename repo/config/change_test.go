@@ -120,7 +120,7 @@ func TestSecretChangeGroups_NotFound(t *testing.T) {
 	require.Error(t, cr.SecretChangeGroups("nope.txt", []string{"dev"}))
 }
 
-func TestSecretChangeMode(t *testing.T) {
+func TestSecretChangeFileMode(t *testing.T) {
 	tcs := []struct {
 		name string
 		body string

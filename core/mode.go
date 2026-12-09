@@ -9,18 +9,18 @@ import (
 	"strings"
 )
 
-// DefaultSecretMode is the mode a revealed secret gets when none was declared.
-const DefaultSecretMode = SecretFileMode(0o600)
+// DefaultSecretFileMode is the mode a revealed secret gets when none was declared.
+const DefaultSecretFileMode = SecretFileMode(0o600)
 
 // SecretFileMode holds the permission bits a revealed secret is written with. The
-// zero value means DefaultSecretMode
+// zero value means DefaultSecretFileMode
 //
 // It is encoded as an octal string ("0644") in the audit log.
 type SecretFileMode uint32
 
-// ParseSecretMode parses an octal mode in the form "0644" or "0o644". The
+// ParseSecretFileMode parses an octal mode in the form "0644" or "0o644". The
 // leading zero is required
-func ParseSecretMode(s string) (SecretFileMode, error) {
+func ParseSecretFileMode(s string) (SecretFileMode, error) {
 	digits, ok := strings.CutPrefix(strings.ToLower(s), "0o")
 	if !ok {
 		if len(s) < 2 || s[0] != '0' {
@@ -64,19 +64,19 @@ func (m SecretFileMode) Validate() error {
 	return nil
 }
 
-// Perm returns the effective permission bits, resolving zero to DefaultSecretMode.
+// Perm returns the effective permission bits, resolving zero to DefaultSecretFileMode.
 func (m SecretFileMode) Perm() fs.FileMode {
 	if m == 0 {
-		return fs.FileMode(DefaultSecretMode)
+		return fs.FileMode(DefaultSecretFileMode)
 	}
 
 	return fs.FileMode(m)
 }
 
 // Canonical returns the mode as stored in states and entries: zero for
-// DefaultSecretMode, the permission bits otherwise.
+// DefaultSecretFileMode, the permission bits otherwise.
 func (m SecretFileMode) Canonical() SecretFileMode {
-	if m.Perm() == DefaultSecretMode.Perm() {
+	if m.Perm() == DefaultSecretFileMode.Perm() {
 		return 0
 	}
 
@@ -100,7 +100,7 @@ func (m *SecretFileMode) UnmarshalJSON(data []byte) error {
 		return errors.New("mode must be an octal string like \"0644\"")
 	}
 
-	parsed, err := ParseSecretMode(s)
+	parsed, err := ParseSecretFileMode(s)
 	if err != nil {
 		return err
 	}

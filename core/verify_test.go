@@ -629,7 +629,7 @@ func TestVerifySecretChangeNewSecretRequiresAccess(t *testing.T) {
 
 // --- verifySecretRemove tests ---
 
-func TestVerifySecretChangeMode(t *testing.T) {
+func TestVerifySecretChangeFileMode(t *testing.T) {
 	setup := func(t *testing.T) (*AuditLog, *testUser, *testUser) {
 		t.Helper()
 		sesamDir := testRepo(t)

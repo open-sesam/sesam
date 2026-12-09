@@ -73,7 +73,7 @@ func revert(cfg *config.Config, vstate *core.VerifiedState, c Change) error {
 		if !exists {
 			return fmt.Errorf("secret %q is not in the verified state", c.Path)
 		}
-		if err := cfg.SecretAdd(c.Path, false, secret.DeclaredGroups()); err != nil {
+		if _, err := cfg.SecretAdd(c.Path, false, secret.DeclaredGroups()); err != nil {
 			return err
 		}
 		return cfg.SecretChangeFileMode(c.Path, secret.FileMode)

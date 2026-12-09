@@ -8,7 +8,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestParseSecretMode(t *testing.T) {
+func TestParseSecretFileMode(t *testing.T) {
 	tcs := []struct {
 		name    string
 		in      string
@@ -32,7 +32,7 @@ func TestParseSecretMode(t *testing.T) {
 
 	for _, tc := range tcs {
 		t.Run(tc.name, func(t *testing.T) {
-			got, err := ParseSecretMode(tc.in)
+			got, err := ParseSecretFileMode(tc.in)
 			if tc.wantErr {
 				require.Error(t, err)
 				return
@@ -44,7 +44,7 @@ func TestParseSecretMode(t *testing.T) {
 	}
 }
 
-func TestSecretModeDefaults(t *testing.T) {
+func TestSecretFileModeDefaults(t *testing.T) {
 	tcs := []struct {
 		name      string
 		mode      SecretFileMode
@@ -66,7 +66,7 @@ func TestSecretModeDefaults(t *testing.T) {
 	}
 }
 
-func TestSecretModeJSON(t *testing.T) {
+func TestSecretFileModeJSON(t *testing.T) {
 	data, err := json.Marshal(DetailSecretChangeFileMode{RevealedPath: "a", FileMode: 0o640})
 	require.NoError(t, err)
 	require.JSONEq(t, `{"revealed_path":"a","mode":"0640"}`, string(data))

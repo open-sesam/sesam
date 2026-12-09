@@ -58,7 +58,7 @@ func TestSecretAdd_RelativeConfigPathSameDir(t *testing.T) {
 	cr, err := loadConfig(t, filepath.Join(dir, "sesam.yml"))
 	require.NoError(t, err)
 
-	require.NoError(t, cr.SecretAdd("somefile.txt", false, []string{"group1"}))
+	require.NoError(t, onlyErr(cr.SecretAdd("somefile.txt", false, []string{"group1"})))
 	require.NoError(t, cr.Save())
 	require.Equal(t, []string{"existing.txt", "somefile.txt"}, resolvedPaths(t, filepath.Join(dir, "sesam.yml")))
 }
@@ -309,7 +309,7 @@ func TestCreate_PrunesUnusedSubs(t *testing.T) {
 
 	cr, err := Create(root, "sesam.yml", []string{filepath.Join("keep", "sesam.yml"), filepath.Join("drop", "sesam.yml")})
 	require.NoError(t, err)
-	require.NoError(t, cr.SecretAdd(filepath.Join("keep", "x.txt"), false, nil))
+	require.NoError(t, onlyErr(cr.SecretAdd(filepath.Join("keep", "x.txt"), false, nil)))
 	require.NoError(t, cr.EnsureSecretsKey())
 	require.NoError(t, cr.Prune())
 	require.NoError(t, cr.Save())

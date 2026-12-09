@@ -74,7 +74,7 @@ func (c Change) String() string {
 	case core.OpUserRmRecipients:
 		return fmt.Sprintf("- keys of user %s: %s", c.User, list(c.Keys))
 	case core.OpSecretAdd:
-		if c.FileMode.Perm() != core.DefaultSecretMode.Perm() {
+		if c.FileMode.Perm() != core.DefaultSecretFileMode.Perm() {
 			return fmt.Sprintf("+ secret %s (access: %s, mode: %s)", c.Path, list(c.Groups), c.FileMode)
 		}
 		return fmt.Sprintf("+ secret %s (access: %s)", c.Path, list(c.Groups))

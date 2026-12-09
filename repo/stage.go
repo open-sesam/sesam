@@ -492,18 +492,16 @@ func forcedPaths(states SyncStates, opts SealOpts) (map[string]bool, error) {
 
 // SecretAdd starts tracking the secret(s) at each path. Paths are sesam-relative.
 // When additive, the groups are merged into an already-tracked secret's access
-// list instead of replacing it. A non-nil mode is recorded for new and existing
-// secrets alike and written to the config; nil leaves an existing secret's mode
-// alone and gives a new one the mode the config resolves for it.
-func (s *Stage) SecretAdd(ctx context.Context, revealedPaths, groups []string, mode *core.SecretFileMode, additive, nested bool) error {
+// list instead of replacing it. A non-zero mode is recorded for new and existing
+// secrets alike and written to the config; zero means none was given: an
+// existing secret keeps its mode and a new one gets the mode the config resolves for it.
+func (s *Stage) SecretAdd(ctx context.Context, revealedPaths, groups []string, mode core.SecretFileMode, additive, nested bool) error {
 	if len(revealedPaths) == 0 {
 		return fmt.Errorf("missing secret path: pass at least one path")
 	}
 
-	if mode != nil {
-		if err := mode.Validate(); err != nil {
-			return err
-		}
+	if err := mode.Validate(); err != nil {
+		return err
 	}
 
 	s.mu.Lock()
@@ -543,20 +541,15 @@ func (s *Stage) SecretAdd(ctx context.Context, revealedPaths, groups []string, m
 }
 
 // addSecret is SecretAdd for a single, already expanded path.
-func (s *Stage) addSecret(cfg *sesamConf.Config, rel string, groups []string, fileMode *core.SecretFileMode, additive, nested bool) error {
+func (s *Stage) addSecret(cfg *sesamConf.Config, rel string, groups []string, fileMode core.SecretFileMode, additive, nested bool) error {
 	// A new secret takes the mode the config would declare for it, so the
 	// two do not start out diverged.
 	newFileMode, err := cfg.SecretFileMode(rel)
 	if err != nil {
 		return err
 	}
-	if fileMode != nil {
-		newFileMode = *fileMode
-	}
-
-	inConfig, err := cfg.DeclaresSecret(rel)
-	if err != nil {
-		return err
+	if fileMode != 0 {
+		newFileMode = fileMode
 	}
 
 	_, existed := s.vstate.SecretExists(rel)
@@ -565,8 +558,8 @@ func (s *Stage) addSecret(cfg *sesamConf.Config, rel string, groups []string, fi
 		return fmt.Errorf("failed to add secret %q: %w", rel, err)
 	}
 
-	if existed && fileMode != nil && vs.FileMode.Perm() != fileMode.Perm() {
-		if err := s.secret.SecretChangeFileMode(rel, *fileMode); err != nil {
+	if existed && fileMode != 0 && vs.FileMode.Perm() != fileMode.Perm() {
+		if err := s.secret.SecretChangeFileMode(rel, fileMode); err != nil {
 			return fmt.Errorf("failed to change mode of %q: %w", rel, err)
 		}
 		vs, _ = s.vstate.SecretExists(rel)
@@ -574,13 +567,14 @@ func (s *Stage) addSecret(cfg *sesamConf.Config, rel string, groups []string, fi
 
 	// cfg.SecretAdd reads empty groups as "no change", but for an existing
 	// secret `--group admin` declares exactly that.
+	var placed bool
 	err = sesamConf.ErrNoSuchSecret
 	if existed && len(groups) > 0 {
 		err = cfg.SecretChangeGroups(rel, vs.DeclaredGroups())
 	}
 	if errors.Is(err, sesamConf.ErrNoSuchSecret) {
 		// New, or missing from the config (e.g. removed by hand): add it.
-		err = cfg.SecretAdd(rel, nested, vs.DeclaredGroups())
+		placed, err = cfg.SecretAdd(rel, nested, vs.DeclaredGroups())
 	}
 	if err != nil {
 		return fmt.Errorf("failed to add secret %q to config: %w", rel, err)
@@ -588,7 +582,7 @@ func (s *Stage) addSecret(cfg *sesamConf.Config, rel string, groups []string, fi
 
 	// Without --mode an entry already in the config keeps whatever mode it
 	// declares, so an edit not yet applied is not overwritten.
-	if fileMode == nil && inConfig {
+	if fileMode == 0 && !placed {
 		return nil
 	}
 

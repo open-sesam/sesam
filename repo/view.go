@@ -264,9 +264,9 @@ func (v *View) SyncFileModes() error {
 	return v.syncFileModes()
 }
 
-// syncFileModes is SyncModes without the lock.
+// syncFileModes is SyncFileModes without the lock.
 func (v *View) syncFileModes() error {
-	if err := v.secret.SyncModes(); err != nil {
+	if err := v.secret.SyncFileModes(); err != nil {
 		return fmt.Errorf("failed to apply secret modes: %w", err)
 	}
 

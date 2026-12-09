@@ -15,7 +15,7 @@ func (c *Config) SecretChangeGroups(path string, access []string) error {
 	return c.changeSecretGroups(filepath.Clean(path), access)
 }
 
-// SecretChangeMode makes the secret at path declare the effective mode. A mode
+// SecretChangeFileMode makes the secret at path declare the effective mode. A mode
 // equal to the default drops the secret's own mode: key instead of repeating it.
 // It errors if no secret for path is declared in any loaded file.
 func (c *Config) SecretChangeFileMode(path string, mode core.SecretFileMode) error {
@@ -31,7 +31,7 @@ func (c *Config) SecretChangeFileMode(path string, mode core.SecretFileMode) err
 
 	rel := filepath.Clean(path)
 	return c.editSecretNode(rel, func(node *ast.MappingNode) error {
-		return setSecretMode(node, own)
+		return setSecretFileMode(node, own)
 	})
 }
 
@@ -101,9 +101,9 @@ func setSecretAccess(node *ast.MappingNode, access []string) error {
 	return nil
 }
 
-// setSecretMode replaces (or adds, when absent) the mode: of a single secret
+// setSecretFileMode replaces (or adds, when absent) the mode: of a single secret
 // mapping node. The zero mode drops the key.
-func setSecretMode(node *ast.MappingNode, mode Mode) error {
+func setSecretFileMode(node *ast.MappingNode, mode Mode) error {
 	if mode == 0 {
 		removeMappingValue(node, "mode")
 		return nil
