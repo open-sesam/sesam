@@ -216,7 +216,7 @@ for the entry schema.
 - This first line will change when adding new users or removing existing ones.
 - Every other line is a base64 encoded audit entry.
 - Each entry is encoded as JSON and then encrypted with the symmetric key from line1 with `XChaCha20Poly1305`.
-- Each entry carries its own random nonce as a prefix. 
+- Each entry carries its own random nonce as a prefix.
 - The `seq_id` is the entry's associated data, so a line moved within the log fails to decrypt.
 - Anyone who can decrypt line 1 can decrypt the entire log. In practice
   this means every currently-active user. After a `kick`, the
@@ -512,12 +512,6 @@ Operation types:
 Initial group membership is part of the `user.tell` detail; later changes go
 through `user.change_groups`. Admin status is determined by membership in the
 "admin" group.
-
-A secret's mode is signed like its access list, so a pushed `sesam.yml` alone
-cannot make plaintext readable to other local users: it takes effect only once
-someone with access to the secret applies it. `secret.add` omits the default
-mode (`0600`); older entries without a mode replay to it. Mode changes need no
-seal, since the encrypted object does not change.
 
 ### Merge specifics
 
