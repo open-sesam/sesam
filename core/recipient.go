@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"log/slog"
 	"net/http"
 	"net/url"
 	"os"
@@ -352,10 +351,6 @@ func resolveLink(ctx context.Context, url string, client ...*http.Client) ([]str
 	return splitByLine(buf.String()), err
 }
 
-// errUnknownRecipientType marks key types age cannot encrypt to. Forges list
-// all of a user's keys, so ParseRecipients skips these instead of failing.
-var errUnknownRecipientType = errors.New("unknown recipient type")
-
 // PrivateKeyError reports that a recipient spec resolved to private key
 // material rather than a public one.
 type PrivateKeyError struct {
@@ -415,11 +410,6 @@ func ParseRecipient(arg string, pluginUI *PluginUI) (*Recipient, error) {
 		}
 		r, s = pr.Recipient, pr.String()
 	case strings.HasPrefix(arg, "ssh-"):
-		// e.g. ssh-mldsa44-ed25519 is sign-only; age cannot encrypt to it.
-		if typ := strings.Fields(arg)[0]; typ != "ssh-rsa" && typ != "ssh-ed25519" {
-			return nil, fmt.Errorf("%w: %s", errUnknownRecipientType, typ)
-		}
-
 		// ssh keys have no stringer sadly. Incoming ssh keys might contain comments (like user@host) or options.
 		// which can making comparison hard. Parse it therefore and re-marshal to strip that kind of stops.
 		canonical, err := canonicalSSHKey(arg)
@@ -441,7 +431,7 @@ func ParseRecipient(arg string, pluginUI *PluginUI) (*Recipient, error) {
 		case "empty":
 			return nil, errors.New("empty recipient")
 		case "unknown":
-			return nil, errUnknownRecipientType
+			return nil, errors.New("unknown recipient type")
 		default:
 			return nil, &PrivateKeyError{Kind: kind}
 		}
@@ -481,28 +471,16 @@ func parsePluginRecipient(arg string, pluginUI *PluginUI) (*Recipient, error) {
 }
 
 // ParseRecipients parses one or more newline-separated recipient keys.
-// Key types age cannot encrypt to are skipped with a warning, unless no usable
-// key remains.
 func ParseRecipients(recps []string, pluginUI *PluginUI) (Recipients, error) {
 	var recipients Recipients
-	var skipped error
 
 	for _, recp := range recps {
 		recp, err := ParseRecipient(recp, pluginUI)
-		if errors.Is(err, errUnknownRecipientType) {
-			slog.Warn("skipping unsupported recipient key", slog.Any("err", err))
-			skipped = err
-			continue
-		}
 		if err != nil {
 			return nil, err
 		}
 
 		recipients = append(recipients, recp)
-	}
-
-	if len(recipients) == 0 && skipped != nil {
-		return nil, skipped
 	}
 
 	return recipients, nil
