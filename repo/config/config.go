@@ -32,7 +32,7 @@ type FileSource struct {
 // Defaults are the main file's defaults: settings that apply to every secret
 // not declaring its own.
 type Defaults struct {
-	Mode       Mode       `yaml:"mode,omitempty" json:"mode,omitempty"`
+	FileMode   FileMode   `yaml:"mode,omitempty" json:"mode,omitempty"`
 	RevealMode RevealMode `yaml:"reveal,omitempty" json:"reveal,omitempty"`
 }
 
@@ -61,7 +61,7 @@ type Secret struct {
 	Path        string     `yaml:"path,omitempty" json:"path,omitempty"`
 	Access      []string   `yaml:"access,omitempty" json:"access,omitempty"`
 	Description string     `yaml:"desc,omitempty" json:"desc,omitempty"`
-	Mode        Mode       `yaml:"mode,omitempty" json:"mode,omitempty"`
+	FileMode    FileMode   `yaml:"mode,omitempty" json:"mode,omitempty"`
 	RevealMode  RevealMode `yaml:"reveal,omitempty" json:"reveal,omitempty"`
 	Rotate      []any      `yaml:"rotate,omitempty" json:"rotate,omitempty"`
 	Swap        []Swap     `yaml:"swap,omitempty" json:"swap,omitempty"`

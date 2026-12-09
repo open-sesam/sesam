@@ -375,8 +375,7 @@ func (sm *SecretManager) sealOrPreserve(revealedPath string, all bool, advice Se
 // for its current recipients. The object is verified first, so a reseal never
 // signs content its sealer was not allowed to write.
 func (sm *SecretManager) resealObject(revealedPath, dest string, footer *secretFooter) (*secretFooter, error) {
-	// Buffered in .sesam/tmp, not streamed: nothing may be sealed before the
-	// signature at the end of the object checked out.
+	// Buffered in .sesam/tmp, not streamed, otherwise big secrets could knock us out.
 	tmpPath := filepath.Join(sesamTmpDir(sm.base), "reseal-"+rand.Text())
 	plain, err := sm.root.OpenFile(tmpPath, os.O_RDWR|os.O_CREATE|os.O_EXCL, 0o600)
 	if err != nil {

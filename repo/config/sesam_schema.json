@@ -57,7 +57,7 @@
         "reveal": {
           "x-order": 1,
           "$ref": "#/$defs/reveal",
-          "description": "When secrets are revealed to disk. Defaults to always."
+          "description": "When secrets are revealed to disk. Defaults to auto."
         }
       }
     },

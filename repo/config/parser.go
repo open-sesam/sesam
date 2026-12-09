@@ -498,7 +498,7 @@ func (c *Config) DefaultFileMode() (core.SecretFileMode, error) {
 		return 0, err
 	}
 
-	return core.SecretFileMode(d.Mode).Canonical(), nil
+	return core.SecretFileMode(d.FileMode).Canonical(), nil
 }
 
 // SecretFileMode returns the effective mode of the secret at the sesam-relative
@@ -517,8 +517,8 @@ func (c *Config) SecretFileMode(rel string) (core.SecretFileMode, error) {
 
 	rel = filepath.Clean(rel)
 	for _, e := range entries {
-		if filepath.Clean(revealedPath(e)) == rel && e.secret.Mode != 0 {
-			return core.SecretFileMode(e.secret.Mode).Canonical(), nil
+		if filepath.Clean(revealedPath(e)) == rel && e.secret.FileMode != 0 {
+			return core.SecretFileMode(e.secret.FileMode).Canonical(), nil
 		}
 	}
 
@@ -573,17 +573,6 @@ func (c *Config) SecretRevealModes(rels []string) (map[string]RevealMode, error)
 	}
 
 	return modes, nil
-}
-
-// DeclaresSecret reports whether any loaded file declares a secret at the
-// sesam-relative rel.
-func (c *Config) DeclaresSecret(rel string) (bool, error) {
-	tracked, err := c.trackedRevealedPaths()
-	if err != nil {
-		return false, err
-	}
-
-	return tracked[filepath.Clean(rel)], nil
 }
 
 // Merged returns the config as one document: sub-configs are flattened into

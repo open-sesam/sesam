@@ -24,9 +24,9 @@ func (c *Config) SecretChangeFileMode(path string, mode core.SecretFileMode) err
 		return err
 	}
 
-	var own Mode
+	var own FileMode
 	if mode.Perm() != def.Perm() {
-		own = Mode(mode.Perm())
+		own = FileMode(mode.Perm())
 	}
 
 	rel := filepath.Clean(path)
@@ -121,7 +121,7 @@ func setSecretAccess(node *ast.MappingNode, access []string) error {
 
 // setSecretFileMode replaces (or adds, when absent) the mode: of a single secret
 // mapping node. The zero mode drops the key.
-func setSecretFileMode(node *ast.MappingNode, mode Mode) error {
+func setSecretFileMode(node *ast.MappingNode, mode FileMode) error {
 	if mode == 0 {
 		removeMappingValue(node, "mode")
 		return nil
