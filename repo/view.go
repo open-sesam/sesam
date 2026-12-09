@@ -857,6 +857,14 @@ func (v *View) Status(ctx context.Context, opts StatusOpts) (*Status, error) {
 			state = SecretStateConflicted
 		}
 
+		// Only reported when nothing else is pending: a reveal fixes the mode anyway.
+		if state == SecretStateInSync {
+			info, err := v.root.Lstat(revealedPath)
+			if err == nil && info.Mode().Perm() != secret.FileMode.Perm() {
+				state = SecretStateFileModeChanged
+			}
+		}
+
 		sff := StatusForFile{
 			RevealedPath: revealedPath,
 			State:        state,
@@ -988,7 +996,7 @@ func (v *View) statusToDiffDir(status *Status) (diffDir string, err error) {
 			if err := renameio.WriteFile(sealTmpPath, desc, 0o600); err != nil {
 				return "", fmt.Errorf("failed write sealed state file: %w", err)
 			}
-		case SecretStateInSync:
+		case SecretStateInSync, SecretStateFileModeChanged:
 			// no need to write same files.
 		default:
 			//nolint:gosec
@@ -1018,7 +1026,7 @@ func (v *View) statusToDiffDir(status *Status) (diffDir string, err error) {
 			if err := renameio.WriteFile(plainTmpPath, []byte(desc), 0o600); err != nil {
 				return "", fmt.Errorf("failed write revealed state file: %w", err)
 			}
-		case SecretStateInSync:
+		case SecretStateInSync, SecretStateFileModeChanged:
 			// no need to write same files.
 		default:
 			if err := os.Link(filepath.Join(v.sesamDir, file.RevealedPath), plainTmpPath); err != nil {

@@ -752,6 +752,7 @@ func TestRepoStatusStates(t *testing.T) {
 	add("secrets/diff", "original")
 	add("secrets/unrevealed", "gone-soon")
 	add("secrets/unsealed", "seal-removed")
+	add("secrets/mode", "chmodded")
 
 	// Add only records the audit entry; seal writes the ciphertext objects.
 	require.NoError(t, r.Update(func(s *Stage) error { _, err := s.Seal(t.Context(), SealOpts{All: true}); return err }))
@@ -769,6 +770,8 @@ func TestRepoStatusStates(t *testing.T) {
 	require.NoError(t, os.Remove(filepath.Join(dir, r.secret.SealedPath("secrets/unsealed"))))
 	// unmanaged: an untracked file sesam does not know about.
 	writeRepoFile(t, dir, "loose.txt", "junk")
+	// mode: same content, permissions other than the recorded 0600.
+	require.NoError(t, os.Chmod(filepath.Join(dir, "secrets/mode"), 0o644))
 
 	t.Run("each state is classified", func(t *testing.T) {
 		m := statusStates(t, r, StatusOpts{})
@@ -777,6 +780,7 @@ func TestRepoStatusStates(t *testing.T) {
 		require.Equal(t, SecretStateNoRevealedPath, m["secrets/unrevealed"])
 		require.Equal(t, SecretStateNoSealedPath, m["secrets/unsealed"])
 		require.Equal(t, SecretStateUnmanaged, m["loose.txt"])
+		require.Equal(t, SecretStateFileModeChanged, m["secrets/mode"])
 
 		// The repo lock is a sibling of .sesam at the worktree root but is
 		// sesam-internal infra, not an unmanaged worktree file.

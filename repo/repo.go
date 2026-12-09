@@ -812,6 +812,10 @@ const (
 	// recipients changed since it was sealed (a user told into its group). A
 	// seal re-encrypts it.
 	SecretStateRecipientsChanged
+
+	// SecretStateFileModeChanged: plaintext and object agree, but the plaintext
+	// has other permissions than the secret's mode. A reveal applies the mode.
+	SecretStateFileModeChanged
 )
 
 func (s SecretState) String() string {
@@ -837,6 +841,8 @@ func (s SecretState) String() string {
 		desc = "diverged"
 	case SecretStateRecipientsChanged:
 		desc = "recipients_changed"
+	case SecretStateFileModeChanged:
+		desc = "mode_changed"
 	default:
 		desc = "undefined"
 	}
