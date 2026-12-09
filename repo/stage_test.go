@@ -378,6 +378,7 @@ func TestStageCommitWithoutSealNagsOnce(t *testing.T) {
 }
 
 func TestStageSecretAddMode(t *testing.T) {
+	revealPtr := func(m sesamConf.RevealMode) *sesamConf.RevealMode { return &m }
 
 	tcs := []struct {
 		name string
@@ -388,6 +389,9 @@ func TestStageSecretAddMode(t *testing.T) {
 		groups   []string
 		mode     core.SecretFileMode
 		wantMode core.SecretFileMode
+		reveal   *sesamConf.RevealMode
+		// wantReveal is the effective reveal mode, if set.
+		wantReveal sesamConf.RevealMode
 		// wantConfig is a line sesam.yml has to (or, with !, must not) contain.
 		wantConfig string
 		wantErr    string
@@ -415,11 +419,34 @@ func TestStageSecretAddMode(t *testing.T) {
 			name:     "without a mode a pending edit in sesam.yml is kept",
 			existing: true,
 			pending: func(cfg string) string {
-				return strings.Replace(cfg, "- path: api.token", "- path: api.token\n    mode: 0644", 1)
+				return strings.Replace(cfg, "- path: api.token", "- path: api.token\n    mode: 0644\n    reveal: manual", 1)
 			},
 			groups:     []string{"admin"},
 			wantMode:   0,
+			wantReveal: sesamConf.RevealModeManual,
 			wantConfig: "mode: 0644",
+		},
+		{
+			name:       "new secret records the reveal mode",
+			reveal:     revealPtr(sesamConf.RevealModeManual),
+			wantReveal: sesamConf.RevealModeManual,
+			wantConfig: "reveal: manual",
+		},
+		{
+			name:       "new secret with the default reveal mode does not spell it out",
+			reveal:     revealPtr(sesamConf.RevealModeAuto),
+			wantReveal: sesamConf.RevealModeAuto,
+			wantConfig: "!reveal:",
+		},
+		{
+			name:     "a reveal mode replaces a pending edit",
+			existing: true,
+			pending: func(cfg string) string {
+				return strings.Replace(cfg, "- path: api.token", "- path: api.token\n    reveal: manual", 1)
+			},
+			reveal:     revealPtr(sesamConf.RevealModeAuto),
+			wantReveal: sesamConf.RevealModeAuto,
+			wantConfig: "!reveal: manual",
 		},
 		{
 			name:    "invalid mode is refused",
@@ -448,7 +475,7 @@ func TestStageSecretAddMode(t *testing.T) {
 			}
 
 			err := r.Update(func(s *Stage) error {
-				return s.SecretAdd(t.Context(), []string{"api.token"}, tc.groups, tc.mode, nil, false, false)
+				return s.SecretAdd(t.Context(), []string{"api.token"}, tc.groups, tc.mode, tc.reveal, false, false)
 			})
 			if tc.wantErr != "" {
 				require.ErrorContains(t, err, tc.wantErr)
@@ -469,89 +496,12 @@ func TestStageSecretAddMode(t *testing.T) {
 			} else {
 				require.Contains(t, string(cfg), line)
 			}
-		})
-	}
-}
 
-func TestStageSecretAddRevealMode(t *testing.T) {
-	modePtr := func(m sesamConf.RevealMode) *sesamConf.RevealMode { return &m }
-
-	tcs := []struct {
-		name     string
-		existing bool
-		// pending rewrites sesam.yml after that, as a hand edit.
-		pending    func(cfg string) string
-		mode       *sesamConf.RevealMode
-		wantConfig string // a line sesam.yml has to (or, with !, must not) contain
-		wantMode   sesamConf.RevealMode
-	}{
-		{
-			name:       "new secret records the reveal mode",
-			mode:       modePtr(sesamConf.RevealModeManual),
-			wantConfig: "reveal: manual",
-			wantMode:   sesamConf.RevealModeManual,
-		},
-		{
-			name:       "the default is not spelled out",
-			mode:       modePtr(sesamConf.RevealModeAuto),
-			wantConfig: "!reveal:",
-			wantMode:   sesamConf.RevealModeAuto,
-		},
-		{
-			name:     "without a reveal mode a hand edit is kept",
-			existing: true,
-			pending: func(cfg string) string {
-				return strings.Replace(cfg, "- path: api.token", "- path: api.token\n    reveal: manual", 1)
-			},
-			wantConfig: "reveal: manual",
-			wantMode:   sesamConf.RevealModeManual,
-		},
-		{
-			name:     "a reveal mode replaces a hand edit",
-			existing: true,
-			pending: func(cfg string) string {
-				return strings.Replace(cfg, "- path: api.token", "- path: api.token\n    reveal: manual", 1)
-			},
-			mode:       modePtr(sesamConf.RevealModeAuto),
-			wantConfig: "!reveal: manual",
-			wantMode:   sesamConf.RevealModeAuto,
-		},
-	}
-
-	for _, tc := range tcs {
-		t.Run(tc.name, func(t *testing.T) {
-			admin := writeTestIdentity(t, "admin")
-			dir, r := bootstrapRepo(t, admin)
-			require.NoError(t, os.WriteFile(filepath.Join(dir, "api.token"), []byte("hunter2\n"), 0o600))
-			cfgPath := filepath.Join(dir, "sesam.yml")
-
-			if tc.existing {
-				require.NoError(t, r.Update(func(s *Stage) error {
-					return s.SecretAdd(t.Context(), []string{"api.token"}, nil, 0, nil, false, false)
-				}))
-			}
-
-			if tc.pending != nil {
-				cfg, err := os.ReadFile(cfgPath)
+			if tc.wantReveal != "" {
+				modes, err := r.RevealModes()
 				require.NoError(t, err)
-				require.NoError(t, os.WriteFile(cfgPath, []byte(tc.pending(string(cfg))), 0o600))
+				require.Equal(t, tc.wantReveal, modes["api.token"])
 			}
-
-			require.NoError(t, r.Update(func(s *Stage) error {
-				return s.SecretAdd(t.Context(), []string{"api.token"}, nil, 0, tc.mode, false, false)
-			}))
-
-			cfg, err := os.ReadFile(cfgPath)
-			require.NoError(t, err)
-			if line, absent := strings.CutPrefix(tc.wantConfig, "!"); absent {
-				require.NotContains(t, string(cfg), line)
-			} else {
-				require.Contains(t, string(cfg), line)
-			}
-
-			modes, err := r.RevealModes()
-			require.NoError(t, err)
-			require.Equal(t, tc.wantMode, modes["api.token"])
 		})
 	}
 }

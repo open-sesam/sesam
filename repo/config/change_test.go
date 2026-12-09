@@ -241,9 +241,9 @@ func TestSecretChangeRevealMode(t *testing.T) {
 
 			cr, err = loadConfig(t, main)
 			require.NoError(t, err)
-			got, err := cr.SecretRevealMode("token.txt")
+			got, err := cr.SecretRevealModes([]string{"token.txt"})
 			require.NoError(t, err)
-			require.Equal(t, tc.mode, got)
+			require.Equal(t, tc.mode, got["token.txt"])
 		})
 	}
 

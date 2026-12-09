@@ -540,19 +540,9 @@ func (c *Config) DefaultRevealMode() (RevealMode, error) {
 	return d.RevealMode, nil
 }
 
-// SecretRevealMode returns the effective reveal mode of the secret at the
-// sesam-relative rel: its own reveal: when declared, the default otherwise.
-func (c *Config) SecretRevealMode(rel string) (RevealMode, error) {
-	modes, err := c.SecretRevealModes([]string{rel})
-	if err != nil {
-		return "", err
-	}
-
-	return modes[filepath.Clean(rel)], nil
-}
-
-// SecretRevealModes is SecretRevealMode for many paths, reading the config
-// once. The result is keyed by the cleaned paths.
+// SecretRevealModes returns the effective reveal mode of the secrets at the
+// sesam-relative rels: their own reveal: when declared, the default otherwise.
+// The result is keyed by the cleaned paths.
 func (c *Config) SecretRevealModes(rels []string) (map[string]RevealMode, error) {
 	def, err := c.DefaultRevealMode()
 	if err != nil {

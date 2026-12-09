@@ -3,13 +3,12 @@ package config
 import (
 	"fmt"
 	"slices"
-
-	"github.com/goccy/go-yaml/ast"
 )
 
 // RevealMode decides when a secret's plaintext is written to its revealed
 // path. It is config only, like desc: not signed, since it controls hygiene,
-// not access. The zero value means "not declared".
+// not access. The zero value means "not declared". sesam_schema.json
+// rejects any other value on load.
 type RevealMode string
 
 const (
@@ -30,20 +29,4 @@ func ParseRevealMode(s string) (RevealMode, error) {
 	}
 
 	return m, nil
-}
-
-// UnmarshalYAML implements yaml.NodeUnmarshaler.
-func (m *RevealMode) UnmarshalYAML(node ast.Node) error {
-	s, ok := node.(*ast.StringNode)
-	if !ok {
-		return fmt.Errorf("reveal must be auto or manual, got %s", node.Type())
-	}
-
-	parsed, err := ParseRevealMode(s.Value)
-	if err != nil {
-		return err
-	}
-
-	*m = parsed
-	return nil
 }
