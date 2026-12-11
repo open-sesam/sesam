@@ -47,8 +47,8 @@ func TestMergeDriverSummary(t *testing.T) {
 	require.Contains(t, out, "sesam: both sides changed the audit log.")
 	require.Contains(t, out, "sesam: a list of automated decisions you might want to review follows:")
 	require.Contains(t, out, "sesam: - user bob killed on theirs; kill wins")
-	require.Contains(t, out, "finish this merge with `git commit`")
-	require.Contains(t, out, "`git merge --abort`")
+	require.Contains(t, out, "finish this merge with »git commit«")
+	require.Contains(t, out, "»git merge --abort«")
 	// Every line carries the sesam: prefix so it is distinguishable from git's.
 	for _, line := range strings.Split(strings.TrimRight(out, "\n"), "\n") {
 		require.True(t, strings.HasPrefix(line, "sesam:"), "line without prefix: %q", line)
@@ -62,8 +62,8 @@ func TestMergeDriverSummaryPerKind(t *testing.T) {
 		kind mergeKind
 		want string
 	}{
-		{mergeKindRebase, "finish this rebase with `git rebase --continue`"},
-		{mergeKindCherryPick, "finish this cherry-pick with `git cherry-pick --continue`"},
+		{mergeKindRebase, "finish this rebase with »git rebase --continue«"},
+		{mergeKindCherryPick, "finish this cherry-pick with »git cherry-pick --continue«"},
 		{mergeKindNone, "finish the git operation you started"},
 		{mergeKindOther, "finish the git operation you started"},
 	}

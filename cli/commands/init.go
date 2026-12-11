@@ -60,6 +60,7 @@ func HandleInit(ctx context.Context, cmd *cli.Command) (err error) {
 			InstallAlias: boolWithDefault(cmd, "install-alias", true),
 		},
 		RecipientSpecs: cmd.StringSlice("recipient"),
+		NoReadme:       cmd.Bool("no-readme"),
 	}
 
 	ids := cmd.StringSlice("identity")
@@ -141,7 +142,7 @@ func HandleUninstall(ctx context.Context, cmd *cli.Command) error {
 	}
 
 	if all {
-		slog.Info("If you want to remove revealed files now: run `git clean -fdx`")
+		slog.Info("If you want to remove revealed files now: run »git clean -fdx«")
 	}
 
 	return nil

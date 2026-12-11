@@ -28,6 +28,7 @@ This command will do the following:
 - Create or append `.gitattributes` that tells `git` what to do with the encrypted files.
 - It will also setup hooks for you by default (see [here](./git_integration.md) for more info).
 - It will also create a first secret: `README.md`. Read it for a very condensed version of this tutorial.
+  If a `README.md` exists already it is left alone, and `--no-readme` skips it entirely.
 - We will guess the initial user's name from your `git config`. If you want a different name then use the `--user` parameter or rename later.
 - The initial user will automatically be an `admin` user. `sesam` has the concept of users with different access levels.
 - Every user needs an **identity** and a **recipient** - which are fancy names for a private and a public key. In the example above we used a ssh key.

@@ -185,7 +185,11 @@ var flagsInit = []cli.Flag{
 	},
 	&cli.BoolFlag{
 		Name:  "install-alias",
-		Usage: "Make it possible to call sesam as `git sesam`",
+		Usage: "Make it possible to call sesam as »git sesam«",
+	},
+	&cli.BoolFlag{
+		Name:  "no-readme",
+		Usage: "Do not create the example README.md secret",
 	},
 	userFlag(false, "Initial admin user name (if not given, git config is used to guess)"),
 	recipientsFlag(false),
@@ -222,7 +226,7 @@ var flagsSeal = []cli.Flag{
 var flagsClean = []cli.Flag{
 	&cli.BoolFlag{
 		Name:  "aggressive",
-		Usage: "Also delete other untracked files (similar to `git clean -fdx`)",
+		Usage: "Also delete other untracked files (similar to »git clean -fdx«)",
 	},
 	&cli.BoolFlag{
 		Name:  "unsealed",

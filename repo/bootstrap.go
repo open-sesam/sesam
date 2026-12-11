@@ -35,6 +35,9 @@ var configTemplate string
 // ErrNoGit is returned when an operation needs git but there is no repository.
 var ErrNoGit = errors.New("no git repository")
 
+// ErrNoSesamDir is returned when a repo is loaded from a directory without .sesam.
+var ErrNoSesamDir = errors.New("no sesam repository")
+
 // resolveSesamDirAndGit resolves the sesam repository root and opens the git
 // repository close to it.
 //
@@ -135,7 +138,7 @@ func ensureSesamDirs(sesamDir string) error {
 	return nil
 }
 
-func createInitialConfig(configPath, initialUser string, initialRecipients []string) error {
+func createInitialConfig(configPath, initialUser string, initialRecipients []string, withReadme bool) error {
 	if _, err := os.Stat(configPath); err == nil {
 		return fmt.Errorf("config already exists at %s", configPath)
 	} else if !os.IsNotExist(err) {
@@ -159,9 +162,11 @@ func createInitialConfig(configPath, initialUser string, initialRecipients []str
 	err = tmpl.Execute(&out, struct {
 		InitialUser       string
 		InitialRecipients []string
+		Readme            bool
 	}{
 		InitialUser:       initialUser,
 		InitialRecipients: initialRecipients,
+		Readme:            withReadme,
 	})
 	if err != nil {
 		return fmt.Errorf("failed to render config template: %w", err)
@@ -379,8 +384,8 @@ func ensureGitConfig(ctx context.Context, r *core.Git, sesamDir string, opts Rep
 		prefix  string
 	}{
 		{opts.GitConfigOpts.InstallMerge, "  • Installing merge driver…", "merge."},
-		{opts.GitConfigOpts.InstallDiff, "  • installing diff driver…", "diff."},
-		{opts.GitConfigOpts.InstallAlias, "  • Making sure sesam can be called as `git sesam`…", "alias.sesam"},
+		{opts.GitConfigOpts.InstallDiff, "  • Installing diff driver…", "diff."},
+		{opts.GitConfigOpts.InstallAlias, "  • Making sure sesam can be called as »git sesam«…", "alias.sesam"},
 		{opts.GitConfigOpts.InstallHooks, "  • Installing pre-commit+post-checkout hooks…", "hook."},
 	}
 	for _, step := range steps {

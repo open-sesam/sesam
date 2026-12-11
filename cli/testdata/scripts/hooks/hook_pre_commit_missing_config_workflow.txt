@@ -25,7 +25,7 @@ exec git log --oneline
 # init on the half repo re-runs setup and points at the way back.
 exec git checkout HEAD -- .sesam
 exec sesam init
-stdout 'sesam.yml is missing - run `sesam config reset --force`'
+stdout 'sesam.yml is missing - run »sesam config reset --force«'
 exec sesam config reset --force
 exists sesam.yml
 

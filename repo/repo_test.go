@@ -111,7 +111,7 @@ func TestLoad_Negative(t *testing.T) {
 			name:    "no .sesam dir",
 			dirFn:   freshGitRepo,
 			idPaths: []string{admin.Path},
-			wantErr: "sesam directory missing",
+			wantErr: "no sesam repository",
 		},
 		{
 			name: "no identity supplied",

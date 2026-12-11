@@ -91,7 +91,7 @@ func HandleHookPreCommit(ctx context.Context, cmd *cli.Command) error {
 			}
 			if len(conflicted) > 0 {
 				return fmt.Errorf(
-					"unresolved conflicts in this %s:\n%s\nfix them, then run `%s` again",
+					"unresolved conflicts in this %s:\n%s\nfix them, then run »%s« again",
 					kind,
 					strings.Join(conflictedSecretHints(conflicted), "\n"),
 					cmp.Or(kind.ContinueCmd(), "git commit"),
@@ -189,7 +189,7 @@ func divergedError(paths []string, kind mergeKind) error {
 
 	b.WriteString(waysOut)
 	if abort := kind.AbortCmd(); abort != "" {
-		b.WriteString(", `" + abort + "` starts over")
+		b.WriteString(", »" + abort + "« starts over")
 	}
 
 	return errors.New(b.String())
@@ -368,7 +368,7 @@ func HandleHookPreMergeCommit(ctx context.Context, cmd *cli.Command) error {
 		return nil
 	}
 
-	fmt.Fprintln(os.Stderr, "sesam: merge changed the vault - run `git commit` to finish the merge (it seals, cleans up and verifies).")
+	fmt.Fprintln(os.Stderr, "sesam: merge changed the vault - run »git commit« to finish the merge (it seals, cleans up and verifies).")
 	return &ExitCodeError{code: 1, print: false}
 }
 

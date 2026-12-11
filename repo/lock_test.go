@@ -51,8 +51,7 @@ func TestRepo_acquireLock_FailsWithoutSesamDir(t *testing.T) {
 	}
 
 	err := r.acquireLock(t.Context())
-	require.Error(t, err)
-	require.Contains(t, err.Error(), "sesam directory missing")
+	require.ErrorIs(t, err, ErrNoSesamDir)
 }
 
 func TestRepo_acquireLock_HappyPath(t *testing.T) {

@@ -419,7 +419,7 @@ func parsePluginIdentity(ageLine, recipientHint string, pluginUI *PluginUI) (*Id
 
 	if recipientHint == "" {
 		return nil, fmt.Errorf(
-			"plugin identity for %q is missing a `# public key: …` header; sesam needs the recipient to map identities to users",
+			"plugin identity for %q is missing a »# public key: …« header; sesam needs the recipient to map identities to users",
 			pluginIdentity.Name(),
 		)
 	}

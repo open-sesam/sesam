@@ -153,7 +153,7 @@ func sesamInPathCheck() DoctorCheck {
 				// NOTE: LookPath() does not like relative paths.
 				// git does not care however, so that's not a blocker for us.
 				return docIssue(
-					"not found in PATH - git filters and hooks call `sesam` by name",
+					"not found in PATH - git filters and hooks call »sesam« by name",
 					"install the sesam binary into a directory on your $PATH",
 				)
 			}
@@ -421,7 +421,7 @@ func identityUserCheck(ctx context.Context, env doctorEnv, facts *doctorRepoFact
 		if err != nil {
 			return docIssue(
 				fmt.Sprintf("identity does not map to a user (%v)", err),
-				"ask an admin to `sesam tell` your recipient, then `sesam open`",
+				"ask an admin to »sesam tell« your recipient, then »sesam open«",
 			)
 		}
 		defer func() { _ = r.Close() }()
@@ -527,7 +527,7 @@ func postQuantumChecks(ctx context.Context, env doctorEnv) []DoctorCheck {
 			if len(st.classicRecipients) > 0 {
 				return docWarn(
 					"quantum-risk: non-pq keys held by "+strings.Join(st.classicRecipients, ", "),
-					"have everyone generate a key with `age-keygen -pq`, declare the public part in sesam.yml and run `sesam config apply`",
+					"have everyone generate a key with »age-keygen -pq«, declare the public part in sesam.yml and run »sesam config apply«",
 				)
 			}
 			return docHealthy("pq-ready: every recipient is post-quantum")
@@ -540,7 +540,7 @@ func postQuantumChecks(ctx context.Context, env doctorEnv) []DoctorCheck {
 			if len(st.classicSignKeys) > 0 {
 				return docWarn(
 					"Ed25519-only signing keys: "+strings.Join(st.classicSignKeys, ", "),
-					"run `sesam user regen-sign-key --non-pq`",
+					"run »sesam user regen-sign-key --non-pq«",
 				)
 			}
 			return docHealthy("every signing key is hybrid (ML-DSA-65 + Ed25519)")
@@ -576,7 +576,7 @@ func editorCheck() DoctorCheck {
 		}
 		return docWarn(
 			"neither EDITOR nor VISUAL is set",
-			"export VISUAL=<your editor> or EDITOR=<your editor> so `sesam edit` knows what to launch",
+			"export VISUAL=<your editor> or EDITOR=<your editor> so »sesam edit« knows what to launch",
 		)
 	}}
 }
@@ -588,7 +588,7 @@ func clipboardCheck(ctx context.Context, env doctorEnv) DoctorCheck {
 		// the "what to install" text comes from the clipboard library itself.
 		cb, err := newClipboardBackend(ctx, env.clipboardCopyCmd, env.clipboardPasteCmd)
 		if err != nil {
-			return docWarn("`sesam show --clip` has no way to reach the clipboard", err.Error())
+			return docWarn("»sesam show --clip« has no way to reach the clipboard", err.Error())
 		}
 
 		if _, ok := cb.(commandClipboard); ok {
@@ -635,7 +635,7 @@ func gitRepoCheck(ctx context.Context, env doctorEnv) DoctorCheck {
 		}
 		root, err := repo.GitWorktreeRoot(ctx, dir)
 		if err != nil {
-			return docIssue("not inside a git repository", "run `git init` or cd into your repository")
+			return docIssue("not inside a git repository", "run »git init« or cd into your repository")
 		}
 
 		rel, err := filepath.Rel(resolveSymlinks(cwd), resolveSymlinks(root))
@@ -719,12 +719,12 @@ func gitConfigCheck(ctx context.Context, env doctorEnv) DoctorCheck {
 				case c.Actual == "":
 					return docWarn(
 						"not set - this optional part is not installed",
-						fmt.Sprintf("run `sesam init --%s` to enable it", initFlag),
+						fmt.Sprintf("run »sesam init --%s« to enable it", initFlag),
 					)
 				default:
 					return docWarn(
 						fmt.Sprintf("unexpected value %q (want %q)", c.Actual, c.Expected),
-						fmt.Sprintf("run `sesam init --%s` to reinstall it", initFlag),
+						fmt.Sprintf("run »sesam init --%s« to reinstall it", initFlag),
 					)
 				}
 			}
@@ -739,7 +739,7 @@ func gitConfigCheck(ctx context.Context, env doctorEnv) DoctorCheck {
 			if loadErr != nil {
 				return docIssue(
 					fmt.Sprintf("could not read git config: %v", loadErr),
-					"run `sesam init` inside the repository",
+					"run »sesam init« inside the repository",
 				)
 			}
 			return docHealthy("sesam git drivers (each checked below)")
@@ -791,11 +791,11 @@ func gitHooksCheck(ctx context.Context, env doctorEnv) DoctorCheck {
 				case c.OK:
 					return docHealthy("installed")
 				case c.Actual == "":
-					return docIssue("not installed", "run `sesam init` to (re)install sesam's git hooks")
+					return docIssue("not installed", "run »sesam init« to (re)install sesam's git hooks")
 				default:
 					return docIssue(
 						fmt.Sprintf("unexpected value %q (want %q)", c.Actual, c.Expected),
-						"run `sesam init` to (re)install sesam's git hooks",
+						"run »sesam init« to (re)install sesam's git hooks",
 					)
 				}
 			}
@@ -810,7 +810,7 @@ func gitHooksCheck(ctx context.Context, env doctorEnv) DoctorCheck {
 			if loadErr != nil {
 				return docIssue(
 					fmt.Sprintf("could not read git config: %v", loadErr),
-					"run `sesam init` inside the repository",
+					"run »sesam init« inside the repository",
 				)
 			}
 			if !supported() {
@@ -844,12 +844,12 @@ func sesamDirCheck(ctx context.Context, env doctorEnv) DoctorCheck {
 			fi, err := os.Stat(filepath.Join(resolved, ".sesam"))
 			if err != nil {
 				if os.IsNotExist(err) {
-					return docIssue("no .sesam directory found", "run `sesam init` to create a sesam repository")
+					return docIssue("no .sesam directory found", "run »sesam init« to create a sesam repository")
 				}
 				return docFailed(fmt.Sprintf("stat .sesam: %v", err))
 			}
 			if !fi.IsDir() {
-				return docIssue(".sesam exists but is not a directory", "remove it and run `sesam init`")
+				return docIssue(".sesam exists but is not a directory", "remove it and run »sesam init«")
 			}
 			return docHealthy(filepath.Join(resolved, ".sesam"))
 		},
@@ -900,13 +900,13 @@ func managedFileDiagnosis(res repo.ManagedFileCheck, err error, name string) Doc
 		return docFailed(fmt.Sprintf("could not check %s: %v", name, err))
 	}
 	if !res.Exists {
-		return docIssue(name+" is missing", "run `sesam init` to (re)create it")
+		return docIssue(name+" is missing", "run »sesam init« to (re)create it")
 	}
 	if len(res.Missing) > 0 {
 		return docIssue(
 			fmt.Sprintf("missing %d expected line%s: %s",
 				len(res.Missing), pluralize("", len(res.Missing)), strings.Join(res.Missing, " | ")),
-			"run `sesam init` to append the missing lines",
+			"run »sesam init« to append the missing lines",
 		)
 	}
 	return docHealthy("all expected patterns present")
@@ -1023,7 +1023,7 @@ func printSummary(out *termenv.Output, sum *doctorSummary) {
 	switch {
 	case sum.problems() > 0:
 		fmt.Println(color(
-			"Some checks failed. Fix the issues above and re-run `sesam doctor` - "+
+			"Some checks failed. Fix the issues above and re-run »sesam doctor« - "+
 				"a failing check can hide the ones nested under it.", colorIssue,
 		))
 	case sum.warning > 0:
@@ -1045,8 +1045,8 @@ func RunDoctor(ctx context.Context, env doctorEnv) error {
 	fmt.Printf("%s include this output when filing a bug report,\n", blueTip)
 	fmt.Println("     just double check that anything sensitive is redacted.")
 	fmt.Println()
-	fmt.Printf("%s `sesam doctor` finds only issues related to installation issues.\n", blueTip)
-	fmt.Println("     If you want integrity check then run `sesam verify`.")
+	fmt.Printf("%s »sesam doctor« finds only issues related to installation issues.\n", blueTip)
+	fmt.Println("     If you want integrity check then run »sesam verify«.")
 	fmt.Println()
 
 	var sum doctorSummary

@@ -115,8 +115,8 @@ func printSkippedStale(res *repo.SealResult) {
 		),
 		res.Stale,
 		fmt.Sprintf(
-			"This happens when git brought in a newer version but nothing revealed it, e.g. a `git pull` without sesam's hooks installed.\n"+
-				"sesam: Please decide: `sesam reveal` takes the newer %s, `sesam seal <path>` (or `--force-stale` for all) seals your %s anyway.",
+			"This happens when git brought in a newer version but nothing revealed it, e.g. a »git pull« without sesam's hooks installed.\n"+
+				"sesam: Please decide: »sesam reveal« takes the newer %s, »sesam seal <path>« (or »--force-stale« for all) seals your %s anyway.",
 			pluralizedSecret,
 			pluralizedSecret,
 		),
@@ -133,6 +133,6 @@ func printKeptClean(res *repo.CleanResult) {
 	printNote(
 		fmt.Sprintf("kept %d edited or unsealed %s:", len(res.Kept), pluralize("secret", len(res.Kept))),
 		res.Kept,
-		"`sesam seal` writes them into their objects, `sesam clean --unsealed` deletes them.",
+		"»sesam seal« writes them into their objects, »sesam clean --unsealed« deletes them.",
 	)
 }

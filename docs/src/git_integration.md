@@ -154,10 +154,10 @@ sesam:
 sesam: NOTE: git may tell you the operation failed below.
 sesam:       this is only to give you a chance to review the repo state before continuing.
 sesam:
-sesam: resolve any conflicts mentioned above (if any), then check with `sesam status`.
-sesam: finish this merge with `git commit`.
-sesam: in case you don't have the git integration installed run `sesam hook pre-commit` directly.
-sesam: if you're unsure what any of this means, you can also start over with `git merge --abort` and then `sesam reveal --all`
+sesam: resolve any conflicts mentioned above (if any), then check with »sesam status«.
+sesam: finish this merge with »git commit«.
+sesam: in case you don't have the git integration installed run »sesam hook pre-commit« directly.
+sesam: if you're unsure what any of this means, you can also start over with »git merge --abort« and then »sesam reveal --all«
 Auto-merging .sesam/audit/log.jsonl
 Auto-merging .sesam/objects/README.md.sesam
 Auto-merging .sesam/objects/secret.txt.sesam
@@ -183,8 +183,8 @@ $ sesam status
 
 a merge is in progress.
   resolve the conflicted (U) secrets above
-  and finish with `git commit`
-  or start over with `git merge --abort` followed by `sesam reveal --all`
+  and finish with »git commit«
+  or start over with »git merge --abort« followed by »sesam reveal --all«
 
 # Do a content merge:
 $ echo 'hello world' > secret.txt
@@ -197,8 +197,8 @@ $ sesam status
 
 a merge is in progress.
   nothing left to resolve - review the merged secrets
-  and finish with `git commit`
-  or start over with `git merge --abort` followed by `sesam reveal --all`
+  and finish with »git commit«
+  or start over with »git merge --abort« followed by »sesam reveal --all«
 
 # Audit log was automatically merged:
 $ sesam log
