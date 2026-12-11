@@ -40,11 +40,12 @@ func HandleListSecrets(ctx context.Context, cmd *cli.Command, r *repo.Repo) erro
 		return nil
 	}
 
-	t := newTable("Secrets", "Path", "Access Groups", "Reveal", "Description")
+	t := newTable("Secrets", "Path", "Access Groups", "File mode", "Reveal", "Description")
 	for _, secret := range secrets {
 		t.AppendRow([]any{
 			DisplayPath(r.SesamDir(), secret.RevealedPath),
 			strings.Join(secret.AccessGroups, ","),
+			secret.FileMode.String(),
 			secret.RevealMode,
 			dashify(secret.Config.Description),
 		})

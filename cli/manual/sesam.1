@@ -463,7 +463,7 @@ Show objects managed by sesam
 .PP
 \fB--wait, -w\fP: Wait for the password to be cleared instead of forking to the background
 
-.SS ls, list-secrets
+.SS ls
 List known secrets and metadata
 
 .PP
@@ -471,12 +471,6 @@ List known secrets and metadata
 
 .PP
 \fB--json\fP: Print output as JSON
-
-.SS rotate
-Plan and execute secret rotation
-
-.PP
-\fB--help, -h\fP: show help
 
 .SS tell
 Add or update a user and re-encrypt files
@@ -1146,7 +1140,7 @@ sesam status --all
 ╰─ services/
    ├─ ✓ gateway.env (admin)
    ╰─ ✓ registry.env (admin)
-  1 modified · 3 in sync
+  M 1 modified · ✓ 3 in sync
 
 .EE
 
@@ -1854,7 +1848,7 @@ $ sesam status
 \&.
 ├─ M README.md (admin)
 ╰─ U secret.txt (admin)
-  1 conflicted · 1 modified
+  U 1 conflicted · M 1 modified
 
 a merge is in progress.
   resolve the conflicted (U) secrets above
@@ -1868,7 +1862,7 @@ $ sesam status
 \&.
 ├─ M README.md (admin)
 ╰─ M secret.txt (admin)
-  2 modified
+  M 2 modified
 
 a merge is in progress.
   nothing left to resolve - review the merged secrets

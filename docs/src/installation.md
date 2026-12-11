@@ -109,20 +109,23 @@ This is also the best way to start working on `sesam` if you want to open a PR.
 If you use [mise](https://mise.jdx.dev/) for your project then just use this:
 
 ```bash
-mise use "github:open-sesam/sesam"
+mise use "github:open-sesam/sesam@vX.Y.Z"
 ```
 
 `sesam` is then available inside your `git` repo.
+Replace `vX.Y.Z` with the actual tag you want to install (see [Releases](https://github.com/open-sesam/sesam/releases) for the available tag names).
 
 ## `go install`
 
 Alternatively, if you already have `go` installed in your system:
 
 ```bash
-# Replace @latest with a git tag of your choice.
-# This will not contain the build version really though!
-go install opensesam.org/sesam@latest
+# This will not contain the build version though!
+go install opensesam.org/sesam@vX.Y.Z
 ```
+
+
+Replace `vX.Y.Z` with the actual tag you want to install (see [Releases](https://github.com/open-sesam/sesam/releases) for the available tag names).
 
 ## Docker
 
@@ -164,8 +167,10 @@ sesam --version
 We will only guarantee stable interfaces (i.e. stable storage layout, stable API and backwards-compatible CLI) once we reach `1.0.0`.
 ```
 
-Right now, we can't tell you yet when this `1.0.0` release will be. It might go fast, or it might take a long time.
-This mostly depends on how `sesam` is used in the field and how much we feel we need to change it to keep up with reality.
+Right now, we can't tell you yet when this `1.0.0` release will be. This mostly
+depends on how `sesam` is used in the field and how much we feel we need to
+change it to keep up with the ever changing reality.
 
-However, after announcing the first test version to the world, we will think twice to change things around. We try to keep
-the repository layout stable and also the CLI concepts should mostly stay the same.
+However, after announcing the first test version to the world, we will think
+twice to change things around. We try to keep the repository layout stable and
+also the CLI concepts should mostly stay the same.

@@ -366,19 +366,13 @@ Show objects managed by sesam
 
 **--wait, -w**: Wait for the password to be cleared instead of forking to the background
 
-### ls, list-secrets
+### ls
 
 List known secrets and metadata
 
 **--help, -h**: show help
 
 **--json**: Print output as JSON
-
-### rotate
-
-Plan and execute secret rotation
-
-**--help, -h**: show help
 
 ### tell
 
@@ -918,7 +912,7 @@ sesam status --all
 ╰─ services/
    ├─ ✓ gateway.env (admin)
    ╰─ ✓ registry.env (admin)
-  1 modified · 3 in sync
+  M 1 modified · ✓ 3 in sync
 
 ```
 
@@ -1514,7 +1508,7 @@ $ sesam status
 .
 ├─ M README.md (admin)
 ╰─ U secret.txt (admin)
-  1 conflicted · 1 modified
+  U 1 conflicted · M 1 modified
 
 a merge is in progress.
   resolve the conflicted (U) secrets above
@@ -1528,7 +1522,7 @@ $ sesam status
 .
 ├─ M README.md (admin)
 ╰─ M secret.txt (admin)
-  2 modified
+  M 2 modified
 
 a merge is in progress.
   nothing left to resolve - review the merged secrets
