@@ -15,7 +15,7 @@ func TestVerifyMalformedKeyNoPanic(t *testing.T) {
 	kr := EmptyKeyring()
 
 	// Store a bad-length "ed25519" pub key directly, then verify against it.
-	kr.signPubs["mallory"] = ed25519.PublicKey{1, 2, 3, 4, 5}
+	kr.signPubs["mallory"] = SignPublicKey{Code: MhEd25519Pub, Raw: []byte{1, 2, 3, 4, 5}}
 
 	require.NotPanics(t, func() {
 		_, err := kr.Verify(SesamDomainSignSecretTag, []byte("data"), "z"+MulticodeEncode([]byte("sig"), MhEdDSA)[1:], "mallory")
@@ -32,7 +32,7 @@ func TestVerifyMalformedKeyNoPanic(t *testing.T) {
 	pub, _, _ := ed25519.GenerateKey(rand.Reader)
 	got, err := decodeSignPubKey(MulticodeEncode(pub, MhEd25519Pub))
 	require.NoError(t, err)
-	require.Equal(t, pub, got)
+	require.Equal(t, SignPublicKey{Code: MhEd25519Pub, Raw: pub}, got)
 }
 
 func TestMemoryKeyringAddAndVerify(t *testing.T) {

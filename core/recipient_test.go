@@ -228,6 +228,46 @@ func TestParseRecipientsInvalidKey(t *testing.T) {
 	require.Error(t, err)
 }
 
+// TestParseRecipientsSkipsUnknownTypes covers forge key lists with keys age
+// cannot encrypt to (ecdsa, FIDO, PQ signing keys) next to usable ones.
+func TestParseRecipientsSkipsUnknownTypes(t *testing.T) {
+	alice := newTestUser(t, "alice").Recipient.String()
+	_, _, private := ageKeygenFile(t)
+
+	const (
+		ecdsa  = "ecdsa-sha2-nistp256 AAAAE2VjZHNhLXNoYTItbmlzdHAyNTY= alice@host"
+		fido   = "sk-ssh-ed25519@openssh.com AAAAGnNrLXNzaC1lZDI1NTE5QG9wZW5zc2guY29t"
+		mldsa  = "ssh-mldsa44-ed25519 AAAAE3NzaC1tbGRzYTQ0LWVkMjU1MTk="
+		broken = "ssh-ed25519 garbage"
+	)
+
+	tests := []struct {
+		name    string
+		keys    []string
+		wantLen int
+		wantErr string
+	}{
+		{name: "mixed", keys: []string{ecdsa, alice, fido, mldsa}, wantLen: 1},
+		{name: "only unknown", keys: []string{ecdsa, mldsa}, wantErr: "unknown recipient type"},
+		{name: "private key still fails", keys: []string{ecdsa, alice, private}, wantErr: "private key"},
+		{name: "malformed known type still fails", keys: []string{mldsa, alice, broken}, wantErr: "ssh"},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			recps, err := ParseRecipients(tc.keys, NewNonInteractivePluginUI())
+			if tc.wantErr != "" {
+				require.ErrorContains(t, err, tc.wantErr)
+				return
+			}
+
+			require.NoError(t, err)
+			require.Len(t, recps, tc.wantLen)
+			require.Equal(t, alice, recps[0].String())
+		})
+	}
+}
+
 func TestRecipientsUserPubKeys(t *testing.T) {
 	alice := newTestUser(t, "alice")
 	bob := newTestUser(t, "bob")
@@ -485,8 +525,76 @@ func TestResolveLinkHTTP4xx(t *testing.T) {
 	defer srv.Close()
 
 	_, err := resolveLink(context.Background(), srv.URL+"/keys", srv.Client())
-	require.Error(t, err)
-	require.Contains(t, err.Error(), "404")
+	require.ErrorIs(t, err, errLinkNotFound)
+}
+
+// TestResolveGitHubAgePub covers the age.pub convention: a key published in
+// the profile repository wins, a missing one falls back to the SSH keys.
+func TestResolveForgeAgePub(t *testing.T) {
+	tests := []struct {
+		name       string
+		agePubCode int
+		want       []string
+		wantErr    string
+	}{
+		{name: "age.pub published", agePubCode: http.StatusOK, want: []string{"age1pq1published"}},
+		{name: "no age.pub", agePubCode: http.StatusNotFound, want: []string{"ssh-ed25519 AAAAfallback"}},
+		{name: "age.pub errors", agePubCode: http.StatusInternalServerError, wantErr: "failed with code 500"},
+	}
+
+	for _, forge := range SupportedForges {
+		for _, tt := range tests {
+			t.Run(forge+"/"+tt.name, func(t *testing.T) {
+				srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					switch r.URL.Path {
+					case "/agepub/alice":
+						if tt.agePubCode != http.StatusOK {
+							http.Error(w, "nope", tt.agePubCode)
+							return
+						}
+						_, _ = w.Write([]byte("# my age key\nage1pq1published\n"))
+					case "/keys/alice":
+						_, _ = w.Write([]byte("ssh-ed25519 AAAAfallback\n"))
+					default:
+						http.NotFound(w, r)
+					}
+				}))
+				defer srv.Close()
+
+				oldForges, oldClient := forges, forgeHTTPClient
+				forges = map[string]forgeURLs{forge: {agePub: srv.URL + "/agepub/%[1]s", keys: srv.URL + "/keys/%[1]s"}}
+				forgeHTTPClient = srv.Client()
+				t.Cleanup(func() { forges, forgeHTTPClient = oldForges, oldClient })
+
+				got, source, err := ResolveRecipient(t.Context(), nil, forge+":alice")
+				if tt.wantErr != "" {
+					require.ErrorContains(t, err, tt.wantErr)
+					return
+				}
+
+				require.NoError(t, err)
+				require.Equal(t, tt.want, got)
+				require.Equal(t, KeySource(forge+":alice"), source)
+			})
+		}
+	}
+}
+
+func TestForgeProfileRepo(t *testing.T) {
+	tests := []struct {
+		source KeySource
+		want   string
+	}{
+		{"github:alice", "github.com/alice/alice"},
+		{"gitlab:alice", "gitlab.com/alice/alice"},
+		{"codeberg:alice", "codeberg.org/alice/.profile"},
+		{KeySourceManual, ""},
+		{"https://example.com/alice.keys", ""},
+	}
+
+	for _, tt := range tests {
+		require.Equal(t, tt.want, forgeProfileRepo(tt.source), tt.source)
+	}
 }
 
 func TestIdentitiesRecipientStrings(t *testing.T) {
@@ -623,6 +731,39 @@ func TestParseRecipientPrivateKey(t *testing.T) {
 			_, err := ParseRecipient(tc.key, NewNonInteractivePluginUI())
 			require.ErrorContains(t, err, "private key")
 			require.NotContains(t, err.Error(), tc.key, "the key must not appear in the error")
+		})
+	}
+}
+
+func TestRecipientsAllPostQuantum(t *testing.T) {
+	classic := newTestUser(t, "classic").Recipient
+	pqID, err := age.GenerateHybridIdentity()
+	require.NoError(t, err)
+	pq, err := ParseRecipient(pqID.Recipient().String(), nil)
+	require.NoError(t, err)
+	// Hardware-key hybrids, parsed natively.
+	hybrid, err := hpke.MLKEM768P256().GenerateKey()
+	require.NoError(t, err)
+	tagRec, err := tag.NewHybridRecipient(hybrid.PublicKey().Bytes())
+	require.NoError(t, err)
+	tagPQ, err := ParseRecipient(tagRec.String(), nil)
+	require.NoError(t, err)
+
+	tests := []struct {
+		name  string
+		recps Recipients
+		want  bool
+	}{
+		{"empty", nil, false},
+		{"classic", Recipients{classic}, false},
+		{"pq", Recipients{pq}, true},
+		{"tagged pq", Recipients{tagPQ}, true},
+		{"mixed", Recipients{pq, classic}, false},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			require.Equal(t, tt.want, tt.recps.AllPostQuantum())
 		})
 	}
 }

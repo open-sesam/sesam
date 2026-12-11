@@ -2,15 +2,18 @@ package core
 
 import (
 	"context"
-	"crypto/ed25519"
+	"crypto/mldsa"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
+	"runtime"
 	"slices"
-	"strings"
+	"sync/atomic"
 
 	"github.com/hdevalence/ed25519consensus"
+	"golang.org/x/sync/errgroup"
+	"golang.org/x/text/cases"
 )
 
 // Membership is the part of a user that the audit log and the config describe
@@ -42,6 +45,9 @@ type BaseState[U Named] struct {
 	// hold at that point.
 	userIdx   map[string]int
 	secretIdx map[string]int
+
+	// secretFoldIdx maps foldKey(RevealedPath) to the path; built with secretIdx.
+	secretFoldIdx map[string]string
 }
 
 // User returns the entry in Users named name.
@@ -95,8 +101,10 @@ func (s *BaseState[U]) rebuildUserIndex() {
 // after a modification that shifts positions (a secret removal).
 func (s *BaseState[U]) rebuildSecretIndex() {
 	s.secretIdx = make(map[string]int, len(s.Secrets))
+	s.secretFoldIdx = make(map[string]string, len(s.Secrets))
 	for i := range s.Secrets {
 		s.secretIdx[s.Secrets[i].RevealedPath] = i
+		s.secretFoldIdx[foldKey(s.Secrets[i].RevealedPath)] = s.Secrets[i].RevealedPath
 	}
 }
 
@@ -210,6 +218,7 @@ func (s *VerifiedState) addUser(u VerifiedUser) {
 // already be built (verify builds it before any modification runs).
 func (s *VerifiedState) addSecret(sec SecretAccess) {
 	s.secretIdx[sec.RevealedPath] = len(s.Secrets)
+	s.secretFoldIdx[foldKey(sec.RevealedPath)] = sec.RevealedPath
 	s.Secrets = append(s.Secrets, sec)
 }
 
@@ -237,6 +246,10 @@ func (s *VerifiedState) renameSecret(oldPath, newPath string) {
 	s.Secrets[idx].RevealedPath = newPath
 	delete(s.secretIdx, oldPath)
 	s.secretIdx[newPath] = idx
+	if s.secretFoldIdx[foldKey(oldPath)] == oldPath {
+		delete(s.secretFoldIdx, foldKey(oldPath))
+	}
+	s.secretFoldIdx[foldKey(newPath)] = newPath
 }
 
 // UserExists is BaseState.User
@@ -252,13 +265,49 @@ func (s *VerifiedState) SecretExists(revealedPath string) (*SecretAccess, bool) 
 // secretCaseClash returns a secret other than except whose path equals p when
 // case is ignored. Case-insensitive filesystems store both as one file.
 func (s *VerifiedState) secretCaseClash(p, except string) (string, bool) {
-	for _, sec := range s.Secrets {
-		if sec.RevealedPath != except && strings.EqualFold(sec.RevealedPath, p) {
-			return sec.RevealedPath, true
+	if s.secretFoldIdx == nil {
+		s.rebuildSecretIndex()
+	}
+
+	other, ok := s.secretFoldIdx[foldKey(p)]
+	if !ok || other == except {
+		return "", false
+	}
+
+	return other, true
+}
+
+// foldKey returns the full Unicode case folding of s, so paths differing only
+// in case (including e.g. ß/SS) share a key.
+func foldKey(s string) string {
+	return cases.Fold().String(s)
+}
+
+// ClassicSignKeyUsers lists the users whose signing key is not hybrid yet.
+func (s *VerifiedState) ClassicSignKeyUsers() []string {
+	var users []string
+	for _, u := range s.Users {
+		if key, ok := s.keyring.SignPubKey(u.Name); ok && key.Code != MhMLDSA65Ed25519Pub {
+			users = append(users, u.Name)
 		}
 	}
 
-	return "", false
+	slices.Sort(users)
+	return users
+}
+
+// ClassicRecipientUsers lists the users holding at least one classic
+// (not post-quantum) recipient.
+func (s *VerifiedState) ClassicRecipientUsers() []string {
+	var users []string
+	for _, u := range s.Users {
+		if slices.ContainsFunc(s.keyring.Recipients([]string{u.Name}), func(r *Recipient) bool { return !r.IsPostQuantum() }) {
+			users = append(users, u.Name)
+		}
+	}
+
+	slices.Sort(users)
+	return users
 }
 
 // UserHasAccess checks if `user` is in one of `grous` and has therefore access.
@@ -333,6 +382,10 @@ outer:
 // both together; this is for the callers that have a state read back from disk.
 func KeyringFromState(state *VerifiedState) (Keyring, error) {
 	kr := EmptyKeyring()
+
+	// Hybrid keys go in last, as we would otherwise set the pq flag in keyring.
+	// Ordering is not guaranteed mid-migration from non-pq to pq.
+	var hybrid []*VerifiedUser
 	for idx := range state.Users {
 		user := &state.Users[idx]
 
@@ -341,10 +394,22 @@ func KeyringFromState(state *VerifiedState) (Keyring, error) {
 			return nil, fmt.Errorf("sign key of %s: %w", user.Name, err)
 		}
 
+		if signPubKey.Code == MhMLDSA65Ed25519Pub {
+			hybrid = append(hybrid, user)
+		} else if err := kr.SetSignPubKey(user.Name, signPubKey); err != nil {
+			return nil, fmt.Errorf("keyring entry for %s: %w", user.Name, err)
+		}
+	}
+
+	for _, user := range hybrid {
+		signPubKey, _ := decodeSignPubKey(user.SignPubKey) // decoded fine above
 		if err := kr.SetSignPubKey(user.Name, signPubKey); err != nil {
 			return nil, fmt.Errorf("keyring entry for %s: %w", user.Name, err)
 		}
+	}
 
+	for idx := range state.Users {
+		user := &state.Users[idx]
 		for _, recp := range user.Recps {
 			if _, err := kr.AddRecipient(user.Name, recp); err != nil {
 				return nil, fmt.Errorf("recipient of %s: %w", user.Name, err)
@@ -556,6 +621,11 @@ func registerUser(state *VerifiedState, tell *DetailUserTell, kr Keyring) error 
 		return err
 	}
 
+	// Checked on replay too, so a merge cannot bring non-pq keys back.
+	if err := checkRecipientKind(AllRecipients(kr), recps); err != nil {
+		return err
+	}
+
 	stored := make(Recipients, 0, len(recps))
 	for _, recp := range recps {
 		inserted, err := kr.AddRecipient(tell.User, recp)
@@ -735,6 +805,10 @@ func verifyUserAddRecipients(log *AuditLog, state *VerifiedState, entry *AuditEn
 
 	recps, err := resolveRecipients(duar.PubKeys, state.pluginUI)
 	if err != nil {
+		return err
+	}
+
+	if err := checkRecipientKind(AllRecipients(kr), recps); err != nil {
 		return err
 	}
 
@@ -1118,7 +1192,8 @@ func cloneVerifiedSecrets(secrets []SecretAccess) []SecretAccess {
 
 // SigCheck stores the required data for a batched signature check
 type SigCheck struct {
-	PubKey    ed25519.PublicKey
+	PubKey    SignPublicKey
+	SigCode   uint64
 	Message   []byte
 	Signature []byte
 }
@@ -1133,22 +1208,52 @@ var errBatchSignatureRejected = errors.New("batched signature verification rejec
 // one failed. Serial verification (verifySingle) uses the same ZIP-215 rules,
 // so a batch is valid exactly when every signature is valid serially.
 func verifyBatch(checks []SigCheck) bool {
-	// ed25519consensus reports an empty batch as invalid; treat it as vacuously
-	// valid to match the serial path.
-	if len(checks) == 0 {
-		return true
-	}
-
 	v := ed25519consensus.NewPreallocatedBatchVerifier(len(checks))
+	batched := 0
+	var mldsaChecks []func() bool
 	for _, c := range checks {
 		// Add slices the signature into R/s, so a malformed length would panic;
 		// reject such a batch instead (the caller falls back to serial).
-		if len(c.PubKey) != ed25519.PublicKeySize || len(c.Signature) != ed25519.SignatureSize {
+		if _, err := checkSignature(c.PubKey, c.SigCode, c.Signature); err != nil {
 			return false
 		}
-		v.Add(c.PubKey, c.Message, c.Signature)
+
+		switch c.PubKey.Code {
+		case MhEd25519Pub:
+			v.Add(c.PubKey.Raw, c.Message, c.Signature)
+		case MhMLDSA65Ed25519Pub:
+			// The Ed25519 half joins the batch; ML-DSA has no batch verification.
+			m := compositeMessage(c.Message)
+			v.Add(c.PubKey.Raw[mldsa.MLDSA65PublicKeySize:], m, c.Signature[mldsa.MLDSA65SignatureSize:])
+			mldsaChecks = append(mldsaChecks, func() bool {
+				return verifyHybridMLDSA(c.PubKey.Raw, m, c.Signature)
+			})
+		default:
+			return false
+		}
+		batched++
 	}
-	return v.Verify()
+
+	// ed25519consensus reports an empty batch as invalid; treat it as vacuously
+	// valid to match the serial path.
+	batchOK := make(chan bool, 1)
+	go func() { batchOK <- batched == 0 || v.Verify() }()
+
+	// ML-DSA checks are independent of each other and of the batch.
+	var failed atomic.Bool
+	var g errgroup.Group
+	g.SetLimit(runtime.GOMAXPROCS(0))
+	for _, check := range mldsaChecks {
+		g.Go(func() error {
+			if !failed.Load() && !check() {
+				failed.Store(true)
+			}
+			return nil
+		})
+	}
+
+	_ = g.Wait()
+	return <-batchOK && !failed.Load()
 }
 
 // entrySigCheck builds the batch-verification input for entry, resolving the
@@ -1164,12 +1269,13 @@ func entrySigCheck(entry *AuditEntrySigned, kr Keyring) SigCheck {
 	}
 
 	sigRaw, code, err := multicodeDecode(entry.Signature)
-	if err != nil || code != MhEdDSA {
+	if err != nil {
 		return SigCheck{PubKey: pub, Message: wholeEntryJSON}
 	}
 
 	return SigCheck{
 		PubKey:    pub,
+		SigCode:   code,
 		Message:   slices.Concat([]byte(SesamDomainSignAuditTag), wholeEntryJSON),
 		Signature: sigRaw,
 	}

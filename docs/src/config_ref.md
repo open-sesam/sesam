@@ -14,14 +14,15 @@ bring both in sync.
 **An absent or empty `access` list means admin-only.** If you do not specify
 `access:` on a secret, only members of the `admin` group can reveal it.
 
-**Public key formats.** A user's `key` field accepts four forms:
+**Public key formats.** A user's `key` field accepts five forms:
 
 - A literal SSH or age public key (e.g. `ssh-ed25519 AAAA…`)
 - A forge identity shorthand (e.g. `github:alice`)
+- An age keyserver lookup by email (e.g. `keyserver:alice@example.com`)
 - An HTTPS URL pointing to a public key (treated the same as a forge-id)
 - A local file path (useful for larger or machine-generated keys)
 
-Forge-ids and URLs are resolved by the admin on first use. Any subsequent
+Forge-ids, keyserver lookups and URLs are resolved by the admin on first use. Any subsequent
 change to the remote content is flagged as a warning when running `sesam
 verify`.
 

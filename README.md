@@ -38,6 +38,7 @@ number of convenience features.
 
 - Modern, multi-user cryptography with [age](https://github.com/FiloSottile/age).
 - Support for SSH keys, age keys and age plugin identities.
+- Post-quantum keys are fully supported.
 - Easy support for multiple users with different access levels.
 - Signed, hash chained, encrypted audit log for user, access and secret changes.
 - Well integrated with `git` (diffs, merge, checkout and hooks).

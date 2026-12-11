@@ -6,7 +6,7 @@
   "$defs": {
     "pubkey": {
       "type": "string",
-      "description": "Public key of this user, either as literal, forge-id, file path or link"
+      "description": "Public key of this user, either as literal, forge-id, keyserver:<email>, file path or link"
     },
     "non-empty-string": {
       "type": "string",

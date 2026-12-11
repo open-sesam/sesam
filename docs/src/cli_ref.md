@@ -127,6 +127,8 @@ Verify sesam signatures and encryption state
 
 **--key-sources**: Verify the keys at each user's key source (forge, https, file) did not change since adding users
 
+**--post-quantum**: Warn about users still holding non-post-quantum keys
+
 ## clean
 
 Remove revealed plaintext and other untracked files from the sesam directory
@@ -379,9 +381,13 @@ Remove a recipient from an existing user (may not be the last one)
 
 Regenerate the signing key of a specific user
 
+**--all**: Regenerate the signing keys of all users
+
 **--help, -h**: show help
 
 **--no-seal**: Do not run 'sesam seal' afterwards - useful when batching
+
+**--non-pq**: Regenerate the signing keys of all users that do not have a post-quantum one yet
 
 **--seal-all, --all**: Seal every secret from its plaintext as it is, stale and diverged ones included
 

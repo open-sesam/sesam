@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"filippo.io/age"
 	"github.com/stretchr/testify/require"
 )
 
@@ -450,6 +451,158 @@ func TestVerifyUserKillSecondAdmin(t *testing.T) {
 	require.False(t, exists)
 }
 
+// TestVerifyRefusesSignKeyDowngrade asserts that once no classic signing key
+// is left, replay refuses Ed25519 keys again, while a mixed repo still takes them.
+func TestVerifyRefusesSignKeyDowngrade(t *testing.T) {
+	hybridUser := func(name string) *testUser {
+		u := newTestUser(t, name)
+		signer, err := newHybridSigner(nil, name)
+		require.NoError(t, err)
+		u.Signer = signer
+		u.SignPubKey = signer.PublicKey().String()
+		return u
+	}
+
+	tell := func(u *testUser) *DetailUserTell {
+		return &DetailUserTell{
+			User: u.Name, Groups: []string{"admin"},
+			PubKeys:    []UserPubKey{{Key: u.Recipient.String(), Source: KeySourceManual}},
+			SignPubKey: u.SignPubKey,
+		}
+	}
+
+	tests := []struct {
+		name    string
+		migrate bool // kill the classic admin so only hybrid keys are left
+		last    func(bob *testUser) *AuditEntry
+		wantErr bool
+	}{
+		{
+			name: "mixed repo accepts classic tell",
+			last: func(*testUser) *AuditEntry { return newAuditEntry("bob", tell(newTestUser(t, "carol"))) },
+		},
+		{
+			name:    "migrated repo refuses classic tell",
+			migrate: true,
+			last:    func(*testUser) *AuditEntry { return newAuditEntry("bob", tell(newTestUser(t, "carol"))) },
+			wantErr: true,
+		},
+		{
+			name:    "migrated repo refuses regen to classic",
+			migrate: true,
+			last: func(bob *testUser) *AuditEntry {
+				return newAuditEntry("bob", &DetailUserRegenerateSignKey{User: bob.Name, NewSignPubKey: newTestUser(t, "x").SignPubKey})
+			},
+			wantErr: true,
+		},
+		{
+			name:    "migrated repo accepts hybrid tell",
+			migrate: true,
+			last:    func(*testUser) *AuditEntry { return newAuditEntry("bob", tell(hybridUser("carol"))) },
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			admin := newTestUser(t, "admin")
+			al := initAuditLog(t, testRepo(t), admin)
+
+			bob := hybridUser("bob")
+			al.AddEntry(admin.Signer, newAuditEntry("admin", tell(bob)), nil)
+			if tc.migrate {
+				al.AddEntry(bob.Signer, newAuditEntry("bob", &DetailUserKill{User: "admin"}), nil)
+			}
+
+			al.AddEntry(bob.Signer, tc.last(bob), nil)
+
+			err := verifyStateFail(t, al, EmptyKeyring())
+			if tc.wantErr {
+				require.ErrorContains(t, err, "refusing non-pq signing key")
+			} else {
+				require.NoError(t, err)
+			}
+		})
+	}
+}
+
+// TestVerifyRefusesRecipientDowngrade asserts that once every recipient is
+// post-quantum, replay refuses non-pq keys again (e.g. from a merged branch).
+func TestVerifyRefusesRecipientDowngrade(t *testing.T) {
+	pqKey := func() UserPubKey {
+		id, err := age.GenerateHybridIdentity()
+		require.NoError(t, err)
+		return UserPubKey{Key: id.Recipient().String(), Source: KeySourceManual}
+	}
+	classicKey := func() UserPubKey {
+		return UserPubKey{Key: newTestUser(t, "x").Recipient.String(), Source: KeySourceManual}
+	}
+	tell := func(name string, key UserPubKey) *DetailUserTell {
+		return &DetailUserTell{
+			User: name, Groups: []string{"admin"},
+			PubKeys: []UserPubKey{key}, SignPubKey: newTestUser(t, name).SignPubKey,
+		}
+	}
+
+	tests := []struct {
+		name    string
+		migrate bool // kill the classic admin so only pq recipients are left
+		last    func() *AuditEntry
+		wantErr bool
+	}{
+		{name: "mixed repo accepts classic tell", last: func() *AuditEntry { return newAuditEntry("bob", tell("carol", classicKey())) }},
+		{name: "migrated repo refuses classic tell", migrate: true, last: func() *AuditEntry { return newAuditEntry("bob", tell("carol", classicKey())) }, wantErr: true},
+		{
+			name: "migrated repo refuses classic add-recipient", migrate: true, wantErr: true,
+			last: func() *AuditEntry {
+				return newAuditEntry("bob", &DetailUserAddRecipients{User: "bob", PubKeys: []UserPubKey{classicKey()}})
+			},
+		},
+		{name: "migrated repo accepts pq tell", migrate: true, last: func() *AuditEntry { return newAuditEntry("bob", tell("carol", pqKey())) }},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			admin := newTestUser(t, "admin")
+			al := initAuditLog(t, testRepo(t), admin)
+
+			bob := newTestUser(t, "bob")
+			bobTell := tell("bob", pqKey())
+			bobTell.SignPubKey = bob.SignPubKey
+			al.AddEntry(admin.Signer, newAuditEntry("admin", bobTell), nil)
+			if tc.migrate {
+				al.AddEntry(bob.Signer, newAuditEntry("bob", &DetailUserKill{User: "admin"}), nil)
+			}
+
+			al.AddEntry(bob.Signer, tc.last(), nil)
+
+			err := verifyStateFail(t, al, EmptyKeyring())
+			if tc.wantErr {
+				require.ErrorContains(t, err, "is not post-quantum, but every key in this repository is already")
+			} else {
+				require.NoError(t, err)
+			}
+		})
+	}
+}
+
+// TestKeyringFromStateMixedOrder asserts a mid-migration state loads even when
+// a hybrid user is listed before a classic one.
+func TestKeyringFromStateMixedOrder(t *testing.T) {
+	hybrid, err := newHybridSigner(nil, "alice")
+	require.NoError(t, err)
+	alice := newTestUser(t, "alice")
+	bob := newTestUser(t, "bob")
+
+	state := &VerifiedState{Users: []VerifiedUser{
+		{Membership: Membership{Name: "alice"}, SignPubKey: hybrid.PublicKey().String(), Recps: Recipients{alice.Recipient}},
+		{Membership: Membership{Name: "bob"}, SignPubKey: bob.SignPubKey, Recps: Recipients{bob.Recipient}},
+	}}
+
+	kr, err := KeyringFromState(state)
+	require.NoError(t, err)
+	require.False(t, kr.(*MemoryKeyring).pqSigning)
+}
+
 // --- verifySecretChange tests ---
 
 func TestVerifySecretChangeBasic(t *testing.T) {
@@ -760,14 +913,28 @@ func TestVerifySecretRemoveNegative(t *testing.T) {
 // On a case-insensitive filesystem db.key and DB.key are one file, so a second
 // secret under the other spelling would share the first one's plaintext.
 func TestVerifySecretCaseClash(t *testing.T) {
+	add := func(p string) *AuditEntry {
+		return newAuditEntry("admin", &DetailSecretAdd{RevealedPath: p})
+	}
+	move := func(from, to string) *AuditEntry {
+		return newAuditEntry("admin", &DetailSecretMove{OldRevealedPath: from, NewRevealedPath: to})
+	}
+	remove := func(p string) *AuditEntry {
+		return newAuditEntry("admin", &DetailSecretRemove{RevealedPath: p})
+	}
+
 	tests := []struct {
-		name  string
-		entry *AuditEntry
-		ok    bool
+		name    string
+		entries []*AuditEntry
+		ok      bool
 	}{
-		{"add with other case", newAuditEntry("admin", &DetailSecretAdd{RevealedPath: "DB.key"}), false},
-		{"move onto other case", newAuditEntry("admin", &DetailSecretMove{OldRevealedPath: "other", NewRevealedPath: "Db.Key"}), false},
-		{"case-only rename of itself", newAuditEntry("admin", &DetailSecretMove{OldRevealedPath: "db.key", NewRevealedPath: "DB.key"}), true},
+		{"add with other case", []*AuditEntry{add("DB.key")}, false},
+		{"add with kelvin sign", []*AuditEntry{add("db.\u212Aey")}, false},
+		{"move onto other case", []*AuditEntry{move("other", "Db.Key")}, false},
+		{"case-only rename of itself", []*AuditEntry{move("db.key", "DB.key")}, true},
+		{"old spelling free after move", []*AuditEntry{move("db.key", "x"), add("DB.key")}, true},
+		{"new spelling taken after move", []*AuditEntry{move("db.key", "x"), add("X")}, false},
+		{"spelling free after remove", []*AuditEntry{remove("db.key"), add("DB.key")}, true},
 	}
 
 	for _, tt := range tests {
@@ -778,13 +945,37 @@ func TestVerifySecretCaseClash(t *testing.T) {
 			for _, p := range []string{"db.key", "other"} {
 				al.AddEntry(admin.Signer, newAuditEntry("admin", &DetailSecretAdd{RevealedPath: p}), nil)
 			}
-			al.AddEntry(admin.Signer, tt.entry, nil)
+			for _, e := range tt.entries {
+				al.AddEntry(admin.Signer, e, nil)
+			}
 
 			if tt.ok {
 				verifyState(t, al, EmptyKeyring())
 				return
 			}
 			require.ErrorContains(t, verifyStateFail(t, al, EmptyKeyring()), "only in case")
+		})
+	}
+}
+
+func TestFoldKey(t *testing.T) {
+	tests := []struct {
+		a, b string
+		same bool
+	}{
+		{"db.key", "DB.KEY", true},
+		{"key", "\u212Aey", true},       // kelvin sign
+		{"secret", "\u017Fecret", true}, // long s
+		{"σ", "ς", true},                // final sigma
+		{"straße", "STRASSE", true},     // full folding
+		{"ǅ", "ǆ", true},
+		{"İ", "i", false}, // Turkish dotted I is not plain i
+		{"a", "b", false},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.a+"/"+tt.b, func(t *testing.T) {
+			require.Equal(t, tt.same, foldKey(tt.a) == foldKey(tt.b))
 		})
 	}
 }
@@ -1657,7 +1848,8 @@ func buildCorpus(t testing.TB, numSigners, numMsgs, msgSize int) []SigCheck {
 
 		signer := i % numSigners
 		checks[i] = SigCheck{
-			PubKey:    pubs[signer],
+			PubKey:    SignPublicKey{Code: MhEd25519Pub, Raw: pubs[signer]},
+			SigCode:   MhEdDSA,
 			Message:   msg,
 			Signature: ed25519.Sign(privs[signer], msg),
 		}
@@ -1669,14 +1861,59 @@ func buildCorpus(t testing.TB, numSigners, numMsgs, msgSize int) []SigCheck {
 // the reference the batch path is tested and benchmarked against.
 func verifySerial(checks []SigCheck) bool {
 	for _, c := range checks {
-		if len(c.PubKey) != ed25519.PublicKeySize {
+		if len(c.PubKey.Raw) != ed25519.PublicKeySize {
 			return false
 		}
-		if !ed25519.Verify(c.PubKey, c.Message, c.Signature) {
+		if !ed25519.Verify(c.PubKey.Raw, c.Message, c.Signature) {
 			return false
 		}
 	}
 	return true
+}
+
+// hybridCorpus replaces every step-th Ed25519 check with a hybrid one, the way
+// a (partly) migrated log looks.
+func hybridCorpus(t testing.TB, n, step int) []SigCheck {
+	t.Helper()
+
+	hybrid, err := newHybridSigner(nil, "h")
+	require.NoError(t, err)
+
+	checks := buildCorpus(t, 2, n, 256)
+	for i := 0; i < n; i += step {
+		encoded, err := hybrid.Sign(nil, checks[i].Message)
+		require.NoError(t, err)
+		sig, code, err := multicodeDecode(encoded)
+		require.NoError(t, err)
+		checks[i] = SigCheck{PubKey: hybrid.PublicKey(), SigCode: code, Message: checks[i].Message, Signature: sig}
+	}
+	return checks
+}
+
+func TestVerifyBatchHybrid(t *testing.T) {
+	tests := []struct {
+		name   string
+		tamper func(sig []byte)
+		ok     bool
+	}{
+		{"valid", func([]byte) {}, true},
+		{"ml-dsa half tampered", func(sig []byte) { sig[10] ^= 1 }, false},
+		{"ed25519 half tampered", func(sig []byte) { sig[len(sig)-10] ^= 1 }, false},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			checks := hybridCorpus(t, 8, 2)
+			tt.tamper(checks[2].Signature)
+
+			require.Equal(t, tt.ok, verifyBatch(checks))
+			serialOK := true
+			for _, c := range checks {
+				serialOK = serialOK && verifySignature(c.PubKey, c.SigCode, c.Message, c.Signature) == nil
+			}
+			require.Equal(t, tt.ok, serialOK, "serial must agree with batch")
+		})
+	}
 }
 
 func TestVerifyBatchMatchesSerial(t *testing.T) {
@@ -1724,6 +1961,16 @@ func BenchmarkVerifySerial(b *testing.B) {
 	b.ResetTimer()
 	for range b.N {
 		if !verifySerial(checks) {
+			b.Fatal("corpus should verify")
+		}
+	}
+}
+
+func BenchmarkVerifyBatchHybrid(b *testing.B) {
+	checks := hybridCorpus(b, benchCorpusSize, 1)
+	b.ResetTimer()
+	for range b.N {
+		if !verifyBatch(checks) {
 			b.Fatal("corpus should verify")
 		}
 	}

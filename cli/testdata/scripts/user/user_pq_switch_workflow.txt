@@ -1,0 +1,93 @@
+# A repository moves to post-quantum keys user by user: in between it mixes
+# both kinds. Once every key is post-quantum, non-pq keys are refused.
+
+exec git init
+exec git config user.email test@sesam.dev
+exec git config user.name 'Sesam Test'
+
+exec sesam init --user admin
+exec sesam tell bob --recipient $BOB_PUBKEY --group dev
+exec git add -A
+exec git commit -m 'init sesam'
+
+# Switching only some users works; everyone keeps access meanwhile.
+cp partial.yml sesam.yml
+envsubst sesam.yml
+exec sesam config apply
+stderr 'applied'
+! stderr 'rotate the secret values'
+
+env SESAM_ID=$ADMIN_PQ_KEY
+exec sesam verify
+stderr 'Post-quantum: non-pq keys left'
+! stderr 'signing keys'
+stderr 'recipients: bob'
+env SESAM_ID=$BOB_KEY
+exec sesam verify
+
+# Switching the last user makes the repository post-quantum.
+env SESAM_ID=$ADMIN_PQ_KEY
+cp declared.yml sesam.yml
+envsubst sesam.yml
+exec sesam config apply
+stderr 'applied'
+stderr 'rotate the secret values'
+
+env SESAM_ID=$ADMIN_PQ_KEY
+exec sesam verify --all
+stderr 'Post-quantum: ok'
+exec sesam config diff
+! stdout .
+exec sesam doctor
+stdout 'pq-ready'
+
+# The classic keys were revoked with it.
+env SESAM_ID=$ADMIN_KEY
+! exec sesam verify
+env SESAM_ID=$BOB_KEY
+! exec sesam verify
+
+# From now on classic keys are refused.
+env SESAM_ID=$ADMIN_PQ_KEY
+! exec sesam tell carol --recipient $CAROL_PUBKEY --group dev
+stderr 'age-keygen -pq'
+
+# Bob decrypts with his post-quantum key.
+env SESAM_ID=$BOB_PQ_KEY
+exec sesam verify
+
+-- declared.yml --
+users:
+  - name: admin
+    key:
+      - $ADMIN_PQ_PUBKEY
+  - name: bob
+    key:
+      - $BOB_PQ_PUBKEY
+
+groups:
+  admin:
+    - admin
+  dev:
+    - bob
+
+secrets:
+  - path: README.md
+
+-- partial.yml --
+users:
+  - name: admin
+    key:
+      - $ADMIN_PQ_PUBKEY
+  - name: bob
+    key:
+      - $BOB_PUBKEY
+
+groups:
+  admin:
+    - admin
+  dev:
+    - bob
+
+secrets:
+  - path: README.md

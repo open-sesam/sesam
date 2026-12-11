@@ -15,6 +15,12 @@ import (
 
 func guessUserNameFromForgeID(recps []string) (string, error) {
 	for _, recp := range recps {
+		if email, ok := strings.CutPrefix(recp, "keyserver:"); ok {
+			user, _, _ := strings.Cut(strings.TrimSpace(email), "@")
+			slog.Info(fmt.Sprintf("guessed user %s from %s", user, recp))
+			return user, nil
+		}
+
 		for _, prefix := range core.SupportedForges {
 			if strings.HasPrefix(recp, prefix+":") {
 				_, user, _ := strings.Cut(recp, ":")
@@ -156,14 +162,45 @@ func HandleUserRemoveRecipient(ctx context.Context, cmd *cli.Command, r *repo.Re
 
 func HandleUserRegenerateSignKey(ctx context.Context, cmd *cli.Command, r *repo.Repo) error {
 	user := cmd.StringArg("user")
-	if user == "" {
-		return fmt.Errorf("need <user>")
-	}
+	all := cmd.Bool("all")
+	nonPQ := cmd.Bool("non-pq")
 	noSeal := cmd.Bool("no-seal")
 
+	set := 0
+	for _, ok := range []bool{user != "", all, nonPQ} {
+		if ok {
+			set++
+		}
+	}
+	if set != 1 {
+		return fmt.Errorf("need exactly one of <user>, --all or --non-pq")
+	}
+
 	return r.Update(func(s *repo.Stage) error {
-		if err := s.UserRegenerateSignKey(user); err != nil {
-			return err
+		users := []string{user}
+		if all || nonPQ {
+			state, err := s.VerifiedState()
+			if err != nil {
+				return err
+			}
+
+			users = state.ClassicSignKeyUsers()
+			if all {
+				users = nil
+				for _, u := range state.Users {
+					users = append(users, u.Name)
+				}
+			}
+			if len(users) == 0 {
+				slog.Info("all signing keys are post-quantum already")
+				return nil
+			}
+		}
+
+		for _, u := range users {
+			if err := s.UserRegenerateSignKey(u); err != nil {
+				return err
+			}
 		}
 		if noSeal {
 			return nil
