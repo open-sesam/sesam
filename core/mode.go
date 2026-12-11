@@ -73,6 +73,21 @@ func (m SecretFileMode) Perm() fs.FileMode {
 	return fs.FileMode(m)
 }
 
+// DirPerm returns the mode a directory above a secret with this mode needs:
+// rwx for the owner, r-x for group and other if the secret grants them anything.
+func (m SecretFileMode) DirPerm() fs.FileMode {
+	perm, dir := m.Perm(), fs.FileMode(0o700)
+	if perm&0o070 != 0 {
+		dir |= 0o050
+	}
+
+	if perm&0o007 != 0 {
+		dir |= 0o005
+	}
+
+	return dir
+}
+
 // Canonical returns the mode as stored in states and entries: zero for
 // DefaultSecretFileMode, the permission bits otherwise.
 func (m SecretFileMode) Canonical() SecretFileMode {

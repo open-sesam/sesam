@@ -1339,3 +1339,32 @@ func TestSyncFileModes(t *testing.T) {
 	require.NoError(t, mgr.SyncFileModes())
 	require.NoFileExists(t, revealed)
 }
+
+func TestSyncFileModesWidensDirs(t *testing.T) {
+	mgr := testSecretManagerFull(t)
+	writeSecret(t, mgr.SesamDir, "secrets/test", "t")
+	for path, mode := range map[string]SecretFileMode{"a/b/private": 0, "a/b/shared": 0o640, "a/public": 0o604} {
+		writeSecret(t, mgr.SesamDir, path, "x")
+		require.NoError(t, onlyErr(mgr.SecretAdd(path, []string{"admin"}, mode, false)))
+	}
+	require.NoError(t, mgr.Seal(t.Context(), true, nil))
+
+	dirMode := func(dir string) os.FileMode {
+		info, err := os.Stat(filepath.Join(mgr.SesamDir, dir))
+		require.NoError(t, err)
+		return info.Mode().Perm()
+	}
+
+	for _, dir := range []string{"a", "a/b"} {
+		require.NoError(t, os.Chmod(filepath.Join(mgr.SesamDir, dir), 0o700))
+	}
+
+	require.NoError(t, mgr.SyncFileModes())
+	require.Equal(t, os.FileMode(0o755), dirMode("a"), "union of everything below")
+	require.Equal(t, os.FileMode(0o750), dirMode("a/b"))
+
+	// Narrowing a secret leaves its directories alone.
+	require.NoError(t, mgr.SecretChangeFileMode("a/b/shared", 0o600))
+	require.NoError(t, mgr.SyncFileModes())
+	require.Equal(t, os.FileMode(0o750), dirMode("a/b"))
+}

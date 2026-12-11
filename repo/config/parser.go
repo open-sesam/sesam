@@ -298,10 +298,10 @@ func (c *Config) loadFile(path string) (*FileSource, error) {
 	return &FileSource{Path: path, RootNode: file.Docs[0].Body}, nil
 }
 
-// primedDecoder returns a decoder whose anchor table is already populated from
+// decoderWithAnchors returns a decoder whose anchor table is already populated from
 // src's whole document.
 // Anchors that are declared at the root of the file could not be read otherwise.
-func primedDecoder(src *FileSource) (*yaml.Decoder, error) {
+func decoderWithAnchors(src *FileSource) (*yaml.Decoder, error) {
 	dec := yaml.NewDecoder(bytes.NewReader(nil))
 	if src.RootNode == nil {
 		return dec, nil
@@ -356,7 +356,7 @@ func fileSecrets(src *FileSource) ([]secretEntry, error) {
 		return nil, fmt.Errorf("%s: missing secrets: key", src.Path)
 	}
 
-	dec, err := primedDecoder(src)
+	dec, err := decoderWithAnchors(src)
 	if err != nil {
 		return nil, err
 	}
@@ -426,7 +426,7 @@ func (c *Config) Users() ([]User, error) {
 		return nil, nil //nolint:nilerr // absent users: key means no users
 	}
 
-	dec, err := primedDecoder(c.MainFile)
+	dec, err := decoderWithAnchors(c.MainFile)
 	if err != nil {
 		return nil, err
 	}
@@ -457,7 +457,7 @@ func (c *Config) Groups() (map[string][]string, error) {
 		return map[string][]string{}, nil //nolint:nilerr // absent groups: key is not an error
 	}
 
-	dec, err := primedDecoder(c.MainFile)
+	dec, err := decoderWithAnchors(c.MainFile)
 	if err != nil {
 		return nil, err
 	}
@@ -477,7 +477,7 @@ func (c *Config) Defaults() (Defaults, error) {
 		return Defaults{}, nil //nolint:nilerr // absent defaults: key means no defaults
 	}
 
-	dec, err := primedDecoder(c.MainFile)
+	dec, err := decoderWithAnchors(c.MainFile)
 	if err != nil {
 		return Defaults{}, err
 	}
@@ -656,7 +656,7 @@ func ownSecrets(src *FileSource) ([]Secret, error) {
 		return nil, nil //nolint:nilerr
 	}
 
-	dec, err := primedDecoder(src)
+	dec, err := decoderWithAnchors(src)
 	if err != nil {
 		return nil, err
 	}

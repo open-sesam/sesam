@@ -66,6 +66,28 @@ func TestSecretFileModeDefaults(t *testing.T) {
 	}
 }
 
+func TestSecretFileModeDirPerm(t *testing.T) {
+	tcs := []struct {
+		mode SecretFileMode
+		want fs.FileMode
+	}{
+		{mode: 0, want: 0o700},
+		{mode: 0o400, want: 0o700},
+		{mode: 0o640, want: 0o750},
+		{mode: 0o660, want: 0o750},
+		{mode: 0o620, want: 0o750},
+		{mode: 0o604, want: 0o705},
+		{mode: 0o644, want: 0o755},
+		{mode: 0o777, want: 0o755},
+	}
+
+	for _, tc := range tcs {
+		t.Run(tc.mode.String(), func(t *testing.T) {
+			require.Equal(t, tc.want, tc.mode.DirPerm())
+		})
+	}
+}
+
 func TestSecretFileModeJSON(t *testing.T) {
 	data, err := json.Marshal(DetailSecretChangeFileMode{RevealedPath: "a", FileMode: 0o640})
 	require.NoError(t, err)

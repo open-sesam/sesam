@@ -522,8 +522,9 @@ func (sm *SecretManager) RevealTo(revealedPath, dstPath string) error {
 }
 
 // SyncFileModes chmods the revealed plaintext of every secret the user can read
-// to the secret's mode. A mode change alone leaves the plaintext in sync, so
-// no reveal would ever rewrite it. Missing plaintext and symlinks are skipped.
+// to the secret's mode, then widens the directories above (see syncDirModes).
+// A mode change alone leaves the plaintext in sync, so no reveal would ever
+// rewrite it. Missing plaintext and symlinks are skipped.
 func (sm *SecretManager) SyncFileModes() error {
 	var errs []error
 	for _, vsecret := range sm.State.Secrets {
@@ -547,6 +548,43 @@ func (sm *SecretManager) SyncFileModes() error {
 
 		if err := sm.root.Chmod(vsecret.RevealedPath, want); err != nil {
 			errs = append(errs, fmt.Errorf("chmod %s: %w", vsecret.RevealedPath, err))
+		}
+	}
+
+	return errors.Join(append(errs, sm.syncDirModes())...)
+}
+
+// syncDirModes widens every directory between the sesam dir and a secret to
+// the DirPerm of all secrets below it, so the secret's mode can take effect.
+// It never narrows: a directory may hold files sesam does not manage. All
+// secrets count, readable or not, so every user ends up with the same modes.
+func (sm *SecretManager) syncDirModes() error {
+	dirs := map[string]fs.FileMode{}
+	for _, vsecret := range sm.State.Secrets {
+		perm := vsecret.FileMode.DirPerm()
+		for dir := filepath.Dir(vsecret.RevealedPath); dir != "."; dir = filepath.Dir(dir) {
+			dirs[dir] |= perm
+		}
+	}
+
+	var errs []error
+	for dir, want := range dirs {
+		if err := NoSymlinks(sm.root, dir); err != nil {
+			continue
+		}
+
+		info, err := sm.root.Lstat(dir)
+		if err != nil || !info.IsDir() {
+			continue
+		}
+
+		have := info.Mode().Perm()
+		if have|want == have {
+			continue
+		}
+
+		if err := sm.root.Chmod(dir, have|want); err != nil {
+			errs = append(errs, fmt.Errorf("chmod %s: %w", dir, err))
 		}
 	}
 
