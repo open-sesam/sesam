@@ -116,7 +116,7 @@ func keyMoveHint(plan []diff.Change, failed diff.Change, err error) string {
 		switch {
 		case c.Op == core.OpUserKill && failed.Op == core.OpUserTell:
 			return fmt.Sprintf(
-				"; to rename %s to %s run `sesam user rename %s %s` instead",
+				"; to rename %s to %s run »sesam user rename %s %s« instead",
 				dup.Holder(), failed.User, dup.Holder(), failed.User,
 			)
 		case c.Op == core.OpUserKill || c.Op == core.OpUserRmRecipients:

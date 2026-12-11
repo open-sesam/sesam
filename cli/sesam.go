@@ -312,7 +312,7 @@ we assume 'sesam show path/to/secret' as convenience.`,
 				Category: catSecrets,
 				Flags:    flagsUnclip,
 				Action:   commands.HandleUnclip,
-				Usage:    "Clear the clipboard (spawned by `sesam show --clip`)",
+				Usage:    "Clear the clipboard (spawned by »sesam show --clip«)",
 			},
 			{
 				Name:     "ls",
@@ -482,7 +482,7 @@ we assume 'sesam show path/to/secret' as convenience.`,
 				Category: catConfig,
 				Flags:    flagsConfigApply,
 				Action:   commands.WithRepo(commands.HandleConfigApply),
-				Usage:    "alias for `sesam config apply`",
+				Usage:    "alias for »sesam config apply«",
 			},
 
 			// --- Meta: identity, audit, and local caches ---
@@ -568,6 +568,9 @@ we assume 'sesam show path/to/secret' as convenience.`,
 			return fmt.Errorf("%w (this command needs git)", err)
 		}
 		return fmt.Errorf("%w (use --allow-no-git if that's ok)", err)
+	}
+	if errors.Is(err, repo.ErrNoSesamDir) {
+		return fmt.Errorf("%w - did you run »sesam init« or mean to pass --sesam-dir?", err)
 	}
 	return err
 }

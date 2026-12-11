@@ -629,7 +629,7 @@ func (s *Stage) warnTracked(ctx context.Context, revealedPaths []string) {
 	for _, p := range revealedPaths {
 		if tracked[path.Join(prefix, filepath.ToSlash(p))] {
 			slog.Warn(
-				"plaintext is tracked by git and will keep being committed; untrack it with `git rm --cached`",
+				"plaintext is tracked by git and will keep being committed; untrack it with »git rm --cached«",
 				slog.String("path", p),
 			)
 		}

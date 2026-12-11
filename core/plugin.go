@@ -18,7 +18,7 @@ import (
 // age.Decrypt aborts on it rather than trying the next identity, which is why
 // Identities.AgeIdentities orders plugin identities last. Surfaced to the user
 // as a hint to re-run interactively.
-var ErrNoTTY = errors.New("plugin requested interaction but no terminal is available; run `sesam reveal` and tap your key if necessary")
+var ErrNoTTY = errors.New("plugin requested interaction but no terminal is available; run »sesam reveal« and tap your key if necessary")
 
 // PluginUI bridges sesam to the age plugin protocol's user-interaction
 // callbacks (see filippo.io/age/plugin.ClientUI). It is constructed once at

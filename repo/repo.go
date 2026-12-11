@@ -137,6 +137,9 @@ type RepoInitOpts struct {
 
 	// RecipientSpecs are stored for the initial admin instead of the identities' raw public keys.
 	RecipientSpecs []string
+
+	// NoReadme skips creating the example README.md secret.
+	NoReadme bool
 }
 
 func (rio *RepoInitOpts) PrintStep(fmt string, args ...any) {
@@ -254,7 +257,7 @@ func Init(ctx context.Context, sesamDir string, idPaths []string, opts RepoInitO
 		}
 
 		opts.PrintStep(
-			"Guessed initial user's name from git-config as `%s` (use --user to override)",
+			"Guessed initial user's name from git-config as »%s« (use --user to override)",
 			opts.InitialUserName,
 		)
 	}
@@ -326,12 +329,23 @@ func Init(ctx context.Context, sesamDir string, idPaths []string, opts RepoInitO
 		initialSpecs, initialRecipients = opts.RecipientSpecs, resolved
 	}
 
+	// An existing README.md belongs to the user, so it is not turned into a secret.
+	withReadme := !opts.NoReadme
+	if withReadme {
+		if _, err := os.Stat(filepath.Join(resolvedDir, "README.md")); err == nil {
+			withReadme = false
+		} else if !os.IsNotExist(err) {
+			return nil, fmt.Errorf("failed to access README.md: %w", err)
+		}
+	}
+
 	opts.PrintStep("Creating initial sesam.yml")
 	configPath := filepath.Join(resolvedDir, "sesam.yml")
 	if err := createInitialConfig(
 		configPath,
 		opts.InitialUserName,
 		initialSpecs,
+		withReadme,
 	); err != nil {
 		return nil, err
 	}
@@ -380,13 +394,15 @@ func Init(ctx context.Context, sesamDir string, idPaths []string, opts RepoInitO
 		return nil, err
 	}
 
-	opts.PrintStep("Creating initial README.md as first secret…")
-	if err := ensureSesamReadme(resolvedDir); err != nil {
-		return nil, err
-	}
+	if withReadme {
+		opts.PrintStep("Creating initial README.md as first secret…")
+		if err := ensureSesamReadme(resolvedDir); err != nil {
+			return nil, err
+		}
 
-	if _, err := r.secret.SecretAdd("README.md", []string{"admin"}, 0, false); err != nil {
-		return nil, fmt.Errorf("failed to create README secret: %w", err)
+		if _, err := r.secret.SecretAdd("README.md", []string{"admin"}, 0, false); err != nil {
+			return nil, fmt.Errorf("failed to create README secret: %w", err)
+		}
 	}
 
 	eggs := []string{
@@ -460,13 +476,13 @@ func Setup(ctx context.Context, sesamDir string, idPaths []string, opts RepoInit
 
 	switch _, err := os.Stat(filepath.Join(resolvedDir, "sesam.yml")); {
 	case os.IsNotExist(err):
-		opts.PrintStep("sesam.yml is missing - run `sesam config reset --force` to rebuild it.")
+		opts.PrintStep("sesam.yml is missing - run »sesam config reset --force« to rebuild it.")
 	case err != nil:
 		return fmt.Errorf("stat sesam.yml: %w", err)
 	}
 
 	if len(idPaths) == 0 {
-		opts.PrintStep("No identity given - run `sesam reveal` once you have one to decrypt your secrets.")
+		opts.PrintStep("No identity given - run »sesam reveal« once you have one to decrypt your secrets.")
 		return nil
 	}
 
@@ -476,7 +492,7 @@ func Setup(ctx context.Context, sesamDir string, idPaths []string, opts RepoInit
 	r, err := Load(ctx, resolvedDir, idPaths, opts.RepoOpts)
 	if err != nil {
 		opts.PrintStep("Git is wired up, but your identity can't be used here yet (%v).", err)
-		opts.PrintStep("If you are new to this repo, ask an admin to run `sesam tell` for you, then `sesam reveal`.")
+		opts.PrintStep("If you are new to this repo, ask an admin to run »sesam tell« for you, then »sesam reveal«.")
 		return nil
 	}
 	defer func() { _ = r.Close() }()
@@ -484,7 +500,7 @@ func Setup(ctx context.Context, sesamDir string, idPaths []string, opts RepoInit
 	who, _ := r.Whoami()
 	opts.PrintStep("Revealing secrets available to »%s«…", who)
 	if err := r.RevealAll(ctx); err != nil {
-		opts.PrintStep("Could not reveal yet (%v) - run `sesam reveal` once your access is set up.", err)
+		opts.PrintStep("Could not reveal yet (%v) - run »sesam reveal« once your access is set up.", err)
 	}
 
 	return nil

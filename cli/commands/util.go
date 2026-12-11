@@ -103,9 +103,9 @@ func nudgeMissingGitIntegration(ctx context.Context, r *repo.Repo) {
 		return
 	}
 
-	slog.Info("git-integration is not installed - run `sesam init` to make sure it is available.")
-	slog.Info("if you prefer to run without then run `touch .sesam/no-git-integration-warning` to disable this warning.")
-	slog.Info("more info on this when you run `sesam doctor`.")
+	slog.Info("git-integration is not installed - run »sesam init« to make sure it is available.")
+	slog.Info("if you prefer to run without then run »touch .sesam/no-git-integration-warning« to disable this warning.")
+	slog.Info("more info on this when you run »sesam doctor«.")
 }
 
 func askpassRequired() string {
@@ -162,7 +162,7 @@ func printInfo(format string, args ...any) {
 }
 
 // waysOut is the one sentence every "pick a side" message ends with.
-const waysOut = "`sesam reveal <path>` takes the incoming version, `sesam seal <path>` keeps yours (`--force-diverged` for all)"
+const waysOut = "»sesam reveal <path>« takes the incoming version, »sesam seal <path>« keeps yours (»--force-diverged« for all)"
 
 // printNote is sesam's "left these alone" notice on stderr: a headline, the
 // paths, and how to get on. git shows nothing of it, the plaintext is gitignored.

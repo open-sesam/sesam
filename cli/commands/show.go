@@ -119,7 +119,7 @@ func HandleShow(ctx context.Context, cmd *cli.Command) error {
 			return err
 		}
 		if errors.As(showErr, &noMatch) {
-			return fmt.Errorf("no access to %s - you are not a recipient (see `sesam status --no-access`)", object)
+			return fmt.Errorf("no access to %s - you are not a recipient (see »sesam status --no-access«)", object)
 		}
 		if showErr != nil {
 			return showErr
@@ -138,6 +138,8 @@ func HandleShow(ctx context.Context, cmd *cli.Command) error {
 			return onShown()
 		}
 
-		return fmt.Errorf("cannot `show` this: %s", object)
+		// Unknown commands land here too, as show is the default command.
+		return fmt.Errorf("»%s« is neither a command nor a secret, object or user - did you mean »sesam %s«?",
+			object, cli.SuggestCommand(cmd.Root().Commands, object))
 	})(ctx, cmd)
 }

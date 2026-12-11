@@ -85,13 +85,15 @@ Initialize sesam in the current repository
 
 **--help, -h**: show help
 
-**--install-alias**: Make it possible to call sesam as `git sesam`
+**--install-alias**: Make it possible to call sesam as »git sesam«
 
 **--install-diff**: Install diff support in repo git config
 
 **--install-hooks**: Install pre-commit and post-checkout git hooks (needs git >= 2.54.0)
 
 **--install-merge**: Install merge support in repo git config
+
+**--no-readme**: Do not create the example README.md secret
 
 **--recipient**="": Recipient key spec (e.g. github:alice) - can be given several times
 
@@ -133,7 +135,7 @@ Verify sesam signatures and encryption state
 
 Remove revealed plaintext and other untracked files from the sesam directory
 
-**--aggressive**: Also delete other untracked files (similar to `git clean -fdx`)
+**--aggressive**: Also delete other untracked files (similar to »git clean -fdx«)
 
 **--dry-run**: Do not actually delete, just print what would be deleted
 
@@ -441,7 +443,7 @@ Derive config from audit log
 
 ## apply
 
-alias for `sesam config apply`
+alias for »sesam config apply«
 
 **--force, -f**: Also apply changes that arrived already committed (see the docs on modified configs)
 

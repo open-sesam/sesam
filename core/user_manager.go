@@ -62,7 +62,7 @@ func checkRecipientKind(existing, added Recipients) error {
 		return nil
 	}
 
-	hint := "generate one with `age-keygen -pq`"
+	hint := "generate one with »age-keygen -pq«"
 	for _, r := range added {
 		if repo := forgeProfileRepo(r.Source); repo != "" {
 			hint += " and publish it as age.pub in " + repo
@@ -116,7 +116,7 @@ func (um *UserManager) UserTell(
 	}
 
 	if len(pubKeySpecs) == 0 {
-		return fmt.Errorf("cannot create user %q without a recipient", user)
+		return fmt.Errorf("cannot create user %q without a recipient (e.g. github:<name> or an age1… public key)", user)
 	}
 
 	recps, err := ParseAndResolveRecipients(ctx, um.root, pubKeySpecs, um.state.pluginUI)

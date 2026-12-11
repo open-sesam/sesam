@@ -829,7 +829,7 @@ func resolveUserRegenKey(their *AuditEntrySigned, s *mergeStates) (r resolution)
 		// Not redirected: the new private key sits in theirs' signkeys file under
 		// the old name, which the merge cannot carry over.
 		if name, ok := renamedOnOurSide(s, d.User); ok {
-			return dropWith("user "+d.User+" is "+name+" on our side; dropped sign-key rotation - run `sesam user regen-sign-key "+name+"`", true)
+			return dropWith("user "+d.User+" is "+name+" on our side; dropped sign-key rotation - run »sesam user regen-sign-key "+name+"«", true)
 		}
 
 		return dropWith("user "+d.User+" gone; dropped sign-key rotation", true)

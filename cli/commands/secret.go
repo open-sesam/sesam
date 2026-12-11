@@ -24,7 +24,7 @@ func HandleAdd(ctx context.Context, cmd *cli.Command, r *repo.Repo) error {
 		return err
 	}
 	if len(groups) == 0 && !additive {
-		printInfo("no groups specified, assuming `--group admin` - only admins can decrypt!")
+		printInfo("no groups specified, assuming »--group admin« - only admins can decrypt!")
 	}
 
 	var mode core.SecretFileMode
@@ -117,7 +117,7 @@ func HandleRemove(ctx context.Context, cmd *cli.Command, r *repo.Repo) error {
 			printNote(
 				fmt.Sprintf("refusing to remove %d unsealed %s:", len(unsealed), pluralize("secret", len(unsealed))),
 				unsealed,
-				"`sesam seal` keeps the edits in history, `sesam rm --force` deletes them.",
+				"»sesam seal« keeps the edits in history, »sesam rm --force« deletes them.",
 			)
 			return fmt.Errorf("plaintext has unsealed changes")
 		}

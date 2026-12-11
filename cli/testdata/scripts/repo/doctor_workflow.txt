@@ -41,7 +41,7 @@ stdout 'clipboard: using --clipboard-copy-cmd and --clipboard-paste-cmd'
 
 # Half a pair is a configuration error, not a working clipboard.
 exec sesam --clipboard-copy-cmd $WORK/copy.sh doctor
-stdout 'clipboard: `sesam show --clip` has no way to reach the clipboard'
+stdout 'clipboard: »sesam show --clip« has no way to reach the clipboard'
 stdout 'must be set together'
 
 # The diff driver and the alias are opt-outs of init (--install-diff=false,

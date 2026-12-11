@@ -108,7 +108,7 @@ func (v *View) closeStateQuiet(warnPendingSeal bool) error {
 		// intentionally deferred to the finalize pre-commit.
 		if srs := v.vstate.SealRequiredSeqID; warnPendingSeal && srs > 0 && !v.opts.InMerge {
 			slog.Warn(
-				"a seal is pending - please run `sesam seal` before committing!",
+				"a seal is pending - please run »sesam seal« before committing!",
 				slog.Uint64("seq_id", srs),
 			)
 		}

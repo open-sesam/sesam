@@ -99,7 +99,7 @@ func rewrittenHints(e *core.AuditLogRewrittenError) []string {
 		if e.Newer == core.SnapshotStaged {
 			lines = append(lines,
 				"",
-				"  If you are amending a commit on purpose to drop its entries, `git commit --no-verify` skips this check.",
+				"  If you are amending a commit on purpose to drop its entries, »git commit --no-verify« skips this check.",
 			)
 		}
 
@@ -108,17 +108,13 @@ func rewrittenHints(e *core.AuditLogRewrittenError) []string {
 
 	return append(lines,
 		"  To fix it, rewrite history so commit "+e.Newer+" no longer drops entries: redo it on top of its parent's log,",
-		"  or squash it with the commits around it if the result only grows the log (e.g. `git rebase -i "+e.Newer+"^`).",
+		"  or squash it with the commits around it if the result only grows the log (e.g. »git rebase -i "+e.Newer+"^«).",
 		"  Note that the change was already committed, so you will have to force-push if it was published already.",
 	)
 }
 
 func printReport(opts repo.VerifyOptions, report *repo.VerifyReport) {
 	out := termenv.NewOutput(os.Stdout)
-
-	green := func(s string) string {
-		return out.String(s).Foreground(out.Color("#008000")).String()
-	}
 
 	orange := func(s string) string {
 		return out.String(s).Foreground(out.Color("#B08000")).String()
@@ -128,6 +124,17 @@ func printReport(opts repo.VerifyOptions, report *repo.VerifyReport) {
 		return out.String(s).Foreground(out.Color("#800000")).String()
 	}
 
+	// Passed checks get a check mark instead of the info prefix; -q still hides them.
+	stderr := termenv.NewOutput(os.Stderr)
+	ok := func(check string) {
+		if !slog.Default().Enabled(context.Background(), slog.LevelInfo) {
+			return
+		}
+		green := stderr.Color("#008000")
+		fmt.Fprintf(os.Stderr, "%s %s: %s\n",
+			stderr.String("✓").Foreground(green), check, stderr.String("ok").Foreground(green))
+	}
+
 	if opts.Integrity {
 		if report.Integrity != nil {
 			slog.Warn(fmt.Sprintf("Integrity: %s", red("error")))
@@ -135,7 +142,7 @@ func printReport(opts repo.VerifyOptions, report *repo.VerifyReport) {
 				slog.Warn(fmt.Sprintf("  %s: %s", integErr.RevealedPath, integErr.Message))
 			}
 		} else {
-			slog.Info(fmt.Sprintf("Integrity: %s", green("ok")))
+			ok("Integrity")
 		}
 	}
 
@@ -143,7 +150,7 @@ func printReport(opts repo.VerifyOptions, report *repo.VerifyReport) {
 		if report.SignKeyError != nil {
 			slog.Error(fmt.Sprintf("Sign key: %s - %s", red("error"), red(report.SignKeyError.Error())))
 		} else {
-			slog.Info(fmt.Sprintf("Sign key: %s", green("ok")))
+			ok("Sign key")
 		}
 	}
 
@@ -162,7 +169,7 @@ func printReport(opts repo.VerifyOptions, report *repo.VerifyReport) {
 				}
 			}
 		} else {
-			slog.Info(fmt.Sprintf("History: %s", green("ok")))
+			ok("History")
 		}
 
 		if report.HistoryStoppedAt != "" {
@@ -186,7 +193,7 @@ func printReport(opts repo.VerifyOptions, report *repo.VerifyReport) {
 
 	if opts.KeySources {
 		if report.KeySources == nil || report.KeySources.IsZero() {
-			slog.Info(fmt.Sprintf("Key sources: %s", green("ok")))
+			ok("Key sources")
 		} else {
 			added := report.KeySources.Added
 			deleted := report.KeySources.Deleted
@@ -220,7 +227,7 @@ func printReport(opts repo.VerifyOptions, report *repo.VerifyReport) {
 
 	if opts.KeyReuse {
 		if len(report.SharedPublicKeys) == 0 {
-			slog.Info(fmt.Sprintf("Key reuse: %s", green("ok")))
+			ok("Key reuse")
 		} else {
 			slog.Error(
 				fmt.Sprintf(
@@ -242,7 +249,7 @@ func printReport(opts repo.VerifyOptions, report *repo.VerifyReport) {
 	if opts.PostQuantum {
 		signKeys, recps := report.ClassicSignKeyUsers, report.ClassicRecipientUsers
 		if len(signKeys) == 0 && len(recps) == 0 {
-			slog.Info(fmt.Sprintf("Post-quantum: %s", green("ok")))
+			ok("Post-quantum")
 		} else {
 			slog.Warn(fmt.Sprintf("Post-quantum: %s", orange("non-pq keys left")))
 			if len(signKeys) > 0 {
@@ -256,7 +263,7 @@ func printReport(opts repo.VerifyOptions, report *repo.VerifyReport) {
 
 	if opts.Config {
 		if len(report.CommittedConfigChanges) == 0 {
-			slog.Info(fmt.Sprintf("Config: %s", green("ok")))
+			ok("Config")
 		} else {
 			slog.Error(fmt.Sprintf(
 				"Config: %s",

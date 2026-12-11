@@ -485,7 +485,7 @@ type PrivateKeyError struct {
 func (e *PrivateKeyError) Error() string {
 	return fmt.Sprintf(
 		"this is a private key (%s), not a public one - "+
-			"use the recipient from its `# public key:` line instead",
+			"use the recipient from its »# public key:« line instead",
 		e.Kind,
 	)
 }

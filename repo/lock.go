@@ -2,7 +2,9 @@ package repo
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"time"
@@ -20,7 +22,10 @@ import (
 func (r *Repo) acquireLock(ctx context.Context) error {
 	sesamDir := filepath.Join(r.sesamDir, sesamSuffix)
 	if _, err := os.Stat(sesamDir); err != nil {
-		return fmt.Errorf("sesam directory missing at %s: %w", sesamDir, err)
+		if errors.Is(err, fs.ErrNotExist) {
+			return fmt.Errorf("%w at %s", ErrNoSesamDir, r.sesamDir)
+		}
+		return err
 	}
 
 	lockPath := filepath.Join(r.sesamDir, sesamLockName)

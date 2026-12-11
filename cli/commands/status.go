@@ -304,7 +304,7 @@ func printMergeHint(w *strings.Builder, kind mergeKind, status *repo.Status) {
 		fmt.Fprintf(w, "resolve the conflicted (U) secrets above\n")
 	case conflicted > 0:
 		// Nothing runs a hook when this ends, so the resolution has to be sealed by hand.
-		fmt.Fprintf(w, "resolve the conflicted (U) secrets above, then run `sesam seal`\n")
+		fmt.Fprintf(w, "resolve the conflicted (U) secrets above, then run »sesam seal«\n")
 	default:
 		fmt.Fprintf(w, "nothing left to resolve - review the merged secrets\n")
 	}
@@ -313,7 +313,7 @@ func printMergeHint(w *strings.Builder, kind mergeKind, status *repo.Status) {
 		if kind.RunsPreCommit() {
 			fmt.Fprintf(w, "the stale (S) secrets take the incoming version when you finish\n")
 		} else {
-			fmt.Fprintf(w, "run `sesam reveal` to give the stale (S) secrets the incoming version\n")
+			fmt.Fprintf(w, "run »sesam reveal« to give the stale (S) secrets the incoming version\n")
 		}
 	}
 
@@ -323,12 +323,12 @@ func printMergeHint(w *strings.Builder, kind mergeKind, status *repo.Status) {
 	}
 
 	if cont := kind.ContinueCmd(); cont != "" {
-		fmt.Fprintf(w, "and finish with `%s`\n", cont)
+		fmt.Fprintf(w, "and finish with »%s«\n", cont)
 	} else {
-		fmt.Fprintf(w, "and `git add` them (a conflicted `git stash pop` ends up here)\n")
+		fmt.Fprintf(w, "and »git add« them (a conflicted »git stash pop« ends up here)\n")
 	}
 
 	if abort := kind.AbortCmd(); abort != "" {
-		fmt.Fprintf(w, "or start over with `%s` followed by `sesam reveal --all`\n", abort)
+		fmt.Fprintf(w, "or start over with »%s« followed by »sesam reveal --all«\n", abort)
 	}
 }

@@ -97,6 +97,6 @@ func printKeptEdits(states repo.SyncStates) {
 	printNote(
 		fmt.Sprintf("kept %d edited %s (not revealed):", kept, pluralize("secret", kept)),
 		lines,
-		"`sesam seal` keeps your version (`--force-diverged` for diverged ones), `sesam reveal <path>` takes the object (`--force-diverged` for all diverged ones).",
+		"»sesam seal« keeps your version (»--force-diverged« for diverged ones), »sesam reveal <path>« takes the object (»--force-diverged« for all diverged ones).",
 	)
 }

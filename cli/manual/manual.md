@@ -142,13 +142,15 @@ Initialize sesam in the current repository
 
 **--help, -h**: show help
 
-**--install-alias**: Make it possible to call sesam as `git sesam`
+**--install-alias**: Make it possible to call sesam as »git sesam«
 
 **--install-diff**: Install diff support in repo git config
 
 **--install-hooks**: Install pre-commit and post-checkout git hooks (needs git >= 2.54.0)
 
 **--install-merge**: Install merge support in repo git config
+
+**--no-readme**: Do not create the example README.md secret
 
 **--recipient**="": Recipient key spec (e.g. github:alice) - can be given several times
 
@@ -190,7 +192,7 @@ Verify sesam signatures and encryption state
 
 Remove revealed plaintext and other untracked files from the sesam directory
 
-**--aggressive**: Also delete other untracked files (similar to `git clean -fdx`)
+**--aggressive**: Also delete other untracked files (similar to »git clean -fdx«)
 
 **--dry-run**: Do not actually delete, just print what would be deleted
 
@@ -498,7 +500,7 @@ Derive config from audit log
 
 ### apply
 
-alias for `sesam config apply`
+alias for »sesam config apply«
 
 **--force, -f**: Also apply changes that arrived already committed (see the docs on modified configs)
 
@@ -574,6 +576,7 @@ This command will do the following:
 - Create or append `.gitattributes` that tells `git` what to do with the encrypted files.
 - It will also setup hooks for you by default (see here for more info).
 - It will also create a first secret: `README.md`. Read it for a very condensed version of this tutorial.
+  If a `README.md` exists already it is left alone, and `--no-readme` skips it entirely.
 - We will guess the initial user's name from your `git config`. If you want a different name then use the `--user` parameter or rename later.
 - The initial user will automatically be an `admin` user. `sesam` has the concept of users with different access levels.
 - Every user needs an **identity** and a **recipient** - which are fancy names for a private and a public key. In the example above we used a ssh key.
@@ -1483,10 +1486,10 @@ sesam:
 sesam: NOTE: git may tell you the operation failed below.
 sesam:       this is only to give you a chance to review the repo state before continuing.
 sesam:
-sesam: resolve any conflicts mentioned above (if any), then check with `sesam status`.
-sesam: finish this merge with `git commit`.
-sesam: in case you don't have the git integration installed run `sesam hook pre-commit` directly.
-sesam: if you're unsure what any of this means, you can also start over with `git merge --abort` and then `sesam reveal --all`
+sesam: resolve any conflicts mentioned above (if any), then check with »sesam status«.
+sesam: finish this merge with »git commit«.
+sesam: in case you don't have the git integration installed run »sesam hook pre-commit« directly.
+sesam: if you're unsure what any of this means, you can also start over with »git merge --abort« and then »sesam reveal --all«
 Auto-merging .sesam/audit/log.jsonl
 Auto-merging .sesam/objects/README.md.sesam
 Auto-merging .sesam/objects/secret.txt.sesam
@@ -1512,8 +1515,8 @@ $ sesam status
 
 a merge is in progress.
   resolve the conflicted (U) secrets above
-  and finish with `git commit`
-  or start over with `git merge --abort` followed by `sesam reveal --all`
+  and finish with »git commit«
+  or start over with »git merge --abort« followed by »sesam reveal --all«
 
 # Do a content merge:
 $ echo 'hello world' > secret.txt
@@ -1526,8 +1529,8 @@ $ sesam status
 
 a merge is in progress.
   nothing left to resolve - review the merged secrets
-  and finish with `git commit`
-  or start over with `git merge --abort` followed by `sesam reveal --all`
+  and finish with »git commit«
+  or start over with »git merge --abort« followed by »sesam reveal --all«
 
 # Audit log was automatically merged:
 $ sesam log
