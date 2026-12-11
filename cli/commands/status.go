@@ -217,14 +217,7 @@ func printStatusTree(w *strings.Builder, sesamDir string, status *repo.Status, a
 		visible++
 	}
 
-	if visible == 0 {
-		msg := "✓ nothing to show - everything in sync"
-		if counts[repo.SecretStateUserHasNoAccess] > 0 {
-			msg = "✓ nothing to show - everything you can access is in sync"
-		}
-		fmt.Fprintln(w, out.String(msg).
-			Foreground(out.Color(colorGreen)).String())
-	} else {
+	if visible > 0 {
 		l := list.NewWriter()
 		// Tweak the connected style so the manually printed "." root reads like
 		// unix `tree`: the first top-level item is a branch (not a tree-start
@@ -246,9 +239,9 @@ func printStatusTree(w *strings.Builder, sesamDir string, status *repo.Status, a
 		if n == 0 {
 			continue
 		}
-		_, color := glyphFor(state)
+		glyph, color := glyphFor(state)
 		label := strings.ReplaceAll(state.String(), "_", " ")
-		parts = append(parts, out.String(fmt.Sprintf("%d %s", n, label)).
+		parts = append(parts, out.String(fmt.Sprintf("%s %d %s", glyph, n, label)).
 			Foreground(out.Color(color)).String())
 	}
 	if len(parts) > 0 {

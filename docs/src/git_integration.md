@@ -179,7 +179,7 @@ $ sesam status
 .
 ├─ M README.md (admin)
 ╰─ U secret.txt (admin)
-  1 conflicted · 1 modified
+  U 1 conflicted · M 1 modified
 
 a merge is in progress.
   resolve the conflicted (U) secrets above
@@ -193,7 +193,7 @@ $ sesam status
 .
 ├─ M README.md (admin)
 ╰─ M secret.txt (admin)
-  2 modified
+  M 2 modified
 
 a merge is in progress.
   nothing left to resolve - review the merged secrets

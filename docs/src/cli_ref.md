@@ -29,7 +29,7 @@ sesam
 # DESCRIPTION
 
 
-See https://opensesam.org for the documentation.
+See https://opensesam.org or "sesam help" for the documentation.
 
 If no sub-command is given, but the first argument is a path,
 we assume 'sesam show path/to/secret' as convenience.
@@ -309,19 +309,13 @@ Show objects managed by sesam
 
 **--wait, -w**: Wait for the password to be cleared instead of forking to the background
 
-## ls, list-secrets
+## ls
 
 List known secrets and metadata
 
 **--help, -h**: show help
 
 **--json**: Print output as JSON
-
-## rotate
-
-Plan and execute secret rotation
-
-**--help, -h**: show help
 
 ## tell
 

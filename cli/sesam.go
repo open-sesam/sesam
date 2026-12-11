@@ -53,7 +53,7 @@ func Main(ctx context.Context, args []string) error {
 		Name:  "sesam",
 		Usage: "Manage encrypted secrets in git repositories",
 		Description: `
-See https://opensesam.org for the documentation.
+See https://opensesam.org or "sesam help" for the documentation.
 
 If no sub-command is given, but the first argument is a path,
 we assume 'sesam show path/to/secret' as convenience.`,
@@ -317,7 +317,6 @@ we assume 'sesam show path/to/secret' as convenience.`,
 			{
 				Name:     "ls",
 				Category: catSecrets,
-				Aliases:  []string{"list-secrets"},
 				Flags:    flagsListSecrets,
 				Action:   commands.WithRepoAllowNoGit(commands.HandleListSecrets),
 				Usage:    "List known secrets and metadata",
@@ -331,6 +330,7 @@ we assume 'sesam show path/to/secret' as convenience.`,
 			},
 			{
 				Name:     "rotate",
+				Hidden:   true,
 				Category: catSecrets,
 				Action:   commands.HandleStub,
 				Usage:    "Plan and execute secret rotation",

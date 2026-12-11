@@ -527,7 +527,7 @@ func postQuantumChecks(ctx context.Context, env doctorEnv) []DoctorCheck {
 			if len(st.classicRecipients) > 0 {
 				return docWarn(
 					"quantum-risk: non-pq keys held by "+strings.Join(st.classicRecipients, ", "),
-					"have everyone generate a key with `age-keygen -pq`, declare them in sesam.yml and run `sesam config apply`",
+					"have everyone generate a key with `age-keygen -pq`, declare the public part in sesam.yml and run `sesam config apply`",
 				)
 			}
 			return docHealthy("pq-ready: every recipient is post-quantum")
