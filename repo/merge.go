@@ -416,7 +416,7 @@ func MergeSecret(ctx context.Context, root *os.Root, ids core.Identities, reveal
 	if _, err := io.Copy(buf, mergedReader); err != nil {
 		return res, fmt.Errorf("read merged %s: %w", revealedPath, err)
 	}
-	if err := writeRevealedFile(root, revealedPath, buf, ours.state.SecretPerm(revealedPath)); err != nil {
+	if err := writeRevealedFile(root, revealedPath, bytes.NewReader(buf.Bytes()), ours.state.SecretPerm(revealedPath)); err != nil {
 		return res, err
 	}
 
