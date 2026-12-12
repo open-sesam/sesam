@@ -91,7 +91,7 @@ func (c Change) String() string {
 
 // Equal reports whether two changes describe the same step. Old and OldMode
 // are left out of the comparison: they record what the step replaces, which
-// both sides read from the same verified state, and carry no intent of their own.
+// both sides read from the same verified state
 func (c Change) Equal(other Change) bool {
 	return c.Op == other.Op &&
 		c.User == other.User &&
@@ -110,7 +110,6 @@ func (c Change) Conflicts(other Change) bool {
 	}
 
 	if c.Op == core.OpSecretChangeFileMode {
-		// A single value: only the same mode is the same grant.
 		return c.FileMode.Perm() == other.FileMode.Perm()
 	}
 

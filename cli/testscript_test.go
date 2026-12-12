@@ -232,8 +232,7 @@ func cmdHideGit(ts *testscript.TestScript, neg bool, args []string) {
 	ts.Fatalf("no $PATH entry holds the sesam test binary")
 }
 
-// cmdFileMode asserts the permission bits of a file, in the octal form
-// sesam.yml uses: `filemode 0644 path`. Portable where `stat` is not.
+// cmdFileMode asserts the permission bits of a file
 func cmdFileMode(ts *testscript.TestScript, neg bool, args []string) {
 	if len(args) != 2 {
 		ts.Fatalf("usage: filemode <octal mode> file")

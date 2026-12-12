@@ -515,8 +515,7 @@ func (sm *SecretManager) reveal(ctx context.Context, want map[string]bool) error
 	return g.Wait()
 }
 
-// RevealTo reveals one known secret to dstPath. The copy is private (0600)
-// whatever the secret's mode: it is a scratch copy, e.g. for an editor.
+// RevealTo reveals one known secret to dstPath. The copy is always private (0600)
 func (sm *SecretManager) RevealTo(revealedPath, dstPath string) error {
 	return revealSecretToPath(sm, revealedPath, dstPath, DefaultSecretFileMode.Perm())
 }
