@@ -3,6 +3,7 @@ package commands
 import (
 	"context"
 	"fmt"
+	"math"
 	"os"
 	"strconv"
 	"strings"
@@ -12,6 +13,7 @@ import (
 	"github.com/jedib0t/go-pretty/v6/text"
 	"github.com/muesli/termenv"
 	"github.com/urfave/cli/v3"
+	"golang.org/x/term"
 	"opensesam.org/sesam/core"
 	"opensesam.org/sesam/repo"
 )
@@ -244,10 +246,11 @@ func describeLogEntry(out *termenv.Output, e *core.AuditEntrySigned, full bool) 
 		if !ok {
 			return unknown
 		}
-		return logLine{"✓", repoColor, fmt.Sprintf(
-			"sealed %d %s %s",
-			d.FilesSealed, pluralize("secret", d.FilesSealed), sid(d.RootHash),
-		)}
+		desc := fmt.Sprintf("sealed (%d %s)", d.FilesSealed, pluralize("secret", d.FilesSealed))
+		if full {
+			desc += " " + sid(d.RootHash)
+		}
+		return logLine{"✓", repoColor, desc}
 
 	case core.OpMerge:
 		d, ok := e.RawDetail().(*core.DetailMerge)
@@ -268,8 +271,29 @@ func HandleLog(ctx context.Context, cmd *cli.Command, r *repo.Repo) error {
 		return HandleLogJSON(ctx, cmd, r)
 	}
 
+	var entries []*core.AuditEntrySigned
+	if err := r.Log(func(e *core.AuditEntrySigned) error {
+		entries = append(entries, e)
+		return nil
+	}); err != nil {
+		return err
+	}
+
 	full := cmd.Bool("full")
 	out := termenv.NewOutput(os.Stdout)
+
+	// Grouped output is for reading; piped output keeps one self-contained
+	// line per entry so grep and friends still see author and seq id.
+	rendered := renderFlatLog(out, entries, full)
+	if term.IsTerminal(int(os.Stdout.Fd())) {
+		rendered = renderGroupedLog(out, entries, full, time.Now())
+	}
+
+	return page(ctx, os.Stdout, rendered, usePager(cmd))
+}
+
+// renderFlatLog renders one aligned line per entry, newest first.
+func renderFlatLog(out *termenv.Output, entries []*core.AuditEntrySigned, full bool) string {
 	dim := out.Color(colorGrey)
 	timeColor := out.Color("#008000")
 	userColor := termenv.ANSIBrightCyan
@@ -291,7 +315,7 @@ func HandleLog(ctx context.Context, cmd *cli.Command, r *repo.Repo) error {
 		{Number: 1, Align: text.AlignRight}, // sequence id
 	})
 
-	if err := r.Log(func(e *core.AuditEntrySigned) error {
+	for _, e := range entries {
 		line := describeLogEntry(out, e, full)
 		t.AppendRow(table.Row{
 			out.String("#" + strconv.FormatUint(e.SeqID, 10)).Foreground(dim).String(),
@@ -303,21 +327,168 @@ func HandleLog(ctx context.Context, cmd *cli.Command, r *repo.Repo) error {
 
 		// A merge entry carries the noteworthy decisions it made; list them
 		// indented beneath so a merge commit explains itself in the log.
-		if e.Operation == core.OpMerge {
-			if d, ok := e.RawDetail().(*core.DetailMerge); ok {
-				for _, decision := range mergeDecisionLines(d.Resolutions) {
-					t.AppendRow(table.Row{
-						"", "", "", "",
-						out.String("  " + decision).Foreground(dim).String(),
-					})
-				}
-			}
+		for _, decision := range mergeDecisions(e) {
+			t.AppendRow(table.Row{
+				"", "", "", "",
+				out.String("  " + decision).Foreground(dim).String(),
+			})
 		}
-
-		return nil
-	}); err != nil {
-		return err
 	}
 
-	return page(ctx, os.Stdout, t.Render()+"\n", usePager(cmd))
+	return t.Render() + "\n"
+}
+
+// renderGroupedLog renders entries newest first under git-log-like headers,
+// one per run of the same day and author. Unless full, a seal that directly
+// followed its author's change is folded into that line as a trailing check.
+// Entries a merge brought in keep their original, older time: they stay under
+// the day they arrived and show their own date on the line.
+func renderGroupedLog(out *termenv.Output, entries []*core.AuditEntrySigned, full bool, now time.Time) string {
+	dim := out.Color(colorGrey)
+	timeColor := out.Color("#008000")
+	sealColor := termenv.ANSIBrightGreen
+
+	// Newest first, so the first entry has the widest seq id.
+	seqWidth := 0
+	if len(entries) > 0 {
+		seqWidth = len(strconv.FormatUint(entries[0].SeqID, 10)) + 1
+	}
+
+	merged := mergedInEntries(entries, now.Location())
+
+	var b strings.Builder
+	prevHeader := ""
+	var prevDay time.Time
+	sealed := false
+	for i, e := range entries {
+		if !full && i+1 < len(entries) && sealFoldsInto(e, entries[i+1]) {
+			sealed = true
+			continue
+		}
+
+		day := e.Time
+		if merged[i] && !prevDay.IsZero() {
+			day = prevDay
+		}
+		prevDay = day
+
+		header := logDayLabel(day, now) + " · " + logAuthor(e)
+		if header != prevHeader {
+			if prevHeader != "" {
+				b.WriteString("\n")
+			}
+			b.WriteString(out.String(header).Bold().String() + "\n")
+			prevHeader = header
+		}
+
+		line := describeLogEntry(out, e, full)
+		b.WriteString("    ")
+		if full {
+			seq := fmt.Sprintf("%*s", seqWidth, "#"+strconv.FormatUint(e.SeqID, 10))
+			b.WriteString(out.String(seq).Foreground(dim).String() + "  ")
+		}
+		b.WriteString(out.String(line.glyph).Foreground(line.color).String() + "  ")
+		b.WriteString(out.String(formatLogClock(e.Time, now, full, merged[i])).Foreground(timeColor).String() + "  ")
+		b.WriteString(line.desc)
+		if sealed {
+			b.WriteString(" " + out.String("✓").Foreground(sealColor).String())
+			sealed = false
+		}
+		b.WriteString("\n")
+
+		for _, decision := range mergeDecisions(e) {
+			b.WriteString("        " + out.String(decision).Foreground(dim).String() + "\n")
+		}
+	}
+
+	return b.String()
+}
+
+// mergeDecisions lists the noteworthy decisions of a merge entry, if e is one.
+func mergeDecisions(e *core.AuditEntrySigned) []string {
+	if e.Operation != core.OpMerge {
+		return nil
+	}
+	d, ok := e.RawDetail().(*core.DetailMerge)
+	if !ok {
+		return nil
+	}
+	return mergeDecisionLines(d.Resolutions)
+}
+
+// sealFoldWindow is how soon after a change its author's seal must follow to
+// count as part of it; commands that seal on their own do so within a second.
+const sealFoldWindow = time.Minute
+
+// sealFoldsInto reports whether seal is the seal that finished older, the
+// entry right before it: same author, shortly after.
+func sealFoldsInto(seal, older *core.AuditEntrySigned) bool {
+	return seal.Operation == core.OpSeal &&
+		older.Operation != core.OpSeal &&
+		seal.ChangedBy == older.ChangedBy &&
+		seal.Time.Sub(older.Time) <= sealFoldWindow
+}
+
+// logAuthor names who made the change. Merged-in entries are re-signed by the
+// merger, so the original author comes first.
+func logAuthor(e *core.AuditEntrySigned) string {
+	if e.ChangedByBeforeMerge != "" && e.ChangedByBeforeMerge != e.ChangedBy {
+		return e.ChangedByBeforeMerge + " (merged by " + e.ChangedBy + ")"
+	}
+	return e.ChangedBy
+}
+
+// logDayLabel names t's day relative to now: Today, Yesterday, a weekday
+// within the last week, then the date (with year if not the current one).
+func logDayLabel(t, now time.Time) string {
+	t = t.In(now.Location())
+	day := func(t time.Time) time.Time {
+		y, m, d := t.Date()
+		return time.Date(y, m, d, 0, 0, 0, 0, t.Location())
+	}
+
+	// Rounded, as DST makes some days 23 or 25 hours long.
+	switch days := int(math.Round(day(now).Sub(day(t)).Hours() / 24)); {
+	case days == 0:
+		return "Today"
+	case days == 1:
+		return "Yesterday"
+	case days > 1 && days < 7:
+		return t.Format("Monday")
+	case t.Year() == now.Year():
+		return t.Format("Mon Jan 2")
+	default:
+		return t.Format("Mon Jan 2 2006")
+	}
+}
+
+// formatLogClock is the time of day for a grouped line, whose header names
+// the day. withDate adds the date for lines that sit under another day.
+func formatLogClock(t, now time.Time, full, withDate bool) string {
+	t = t.In(now.Location())
+	layout := "15:04"
+	if full {
+		layout = "15:04:05 Z07:00"
+	}
+	if withDate {
+		layout = "Jan 2 " + layout
+		if t.Year() != now.Year() {
+			layout = "2006 " + layout
+		}
+	}
+	return t.Format(layout)
+}
+
+// mergedInEntries marks entries (newest first) that are from an earlier day
+// than some entry logged before them: a merge appended them with their
+// original time.
+func mergedInEntries(entries []*core.AuditEntrySigned, loc *time.Location) []bool {
+	merged := make([]bool, len(entries))
+	latest := ""
+	for i := len(entries) - 1; i >= 0; i-- {
+		day := entries[i].Time.In(loc).Format(time.DateOnly)
+		merged[i] = day < latest
+		latest = max(latest, day)
+	}
+	return merged
 }

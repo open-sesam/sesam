@@ -202,15 +202,13 @@ a merge is in progress.
 
 # Audit log was automatically merged:
 $ sesam log
-#9  ⋈  2026 Aug 16 12:46  sahib  merged audit log (1 applied, 3 dropped)
-#8  +  2026 Aug 16 12:44  sahib  told Johnny2210 into admin
-#7  ✓  2026 Aug 16 12:45  sahib  sealed 2 secrets FiDFG71BQ9PX
-#6  +  2026 Aug 16 12:45  sahib  told adelbables into admin
-#5  ✓  2026 Aug 16 12:45  sahib  sealed 2 secrets FiCe0k67WVO6
-#4  +  2026 Aug 16 12:45  sahib  added secret.txt (admin)
-#3  ✓  2026 Aug 16 12:44  sahib  sealed 1 secret FiDCW+vMh6tc
-#2  +  2026 Aug 16 12:44  sahib  added README.md (admin)
-#1  ★  2026 Aug 16 12:44  sahib  initialized repo e98f1db4-afb
+Sun Aug 16 · sahib
+    ⋈  12:46  merged audit log (1 applied, 3 dropped)
+    +  12:44  told Johnny2210 into admin
+    +  12:45  told adelbables into admin ✓
+    +  12:45  added secret.txt (admin) ✓
+    +  12:44  added README.md (admin) ✓
+    ★  12:44  initialized repo e98f1db4-afb
 
 # finish the merge, this will seal all files:
 $ git commit -am 'merge'

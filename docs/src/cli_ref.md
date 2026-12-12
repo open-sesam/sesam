@@ -479,7 +479,7 @@ Clear cached passphrases from the keyring
 
 Show the audit log of secret changes
 
-**--full, -f**: Show full timestamps and ids instead of shortened ones
+**--full, -f**: Show full timestamps, ids and seq numbers, and every seal as its own entry
 
 **--help, -h**: show help
 

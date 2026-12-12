@@ -536,7 +536,7 @@ Clear cached passphrases from the keyring
 
 Show the audit log of secret changes
 
-**--full, -f**: Show full timestamps and ids instead of shortened ones
+**--full, -f**: Show full timestamps, ids and seq numbers, and every seal as its own entry
 
 **--help, -h**: show help
 
@@ -1534,15 +1534,13 @@ a merge is in progress.
 
 # Audit log was automatically merged:
 $ sesam log
-#9  ⋈  2026 Aug 16 12:46  sahib  merged audit log (1 applied, 3 dropped)
-#8  +  2026 Aug 16 12:44  sahib  told Johnny2210 into admin
-#7  ✓  2026 Aug 16 12:45  sahib  sealed 2 secrets FiDFG71BQ9PX
-#6  +  2026 Aug 16 12:45  sahib  told adelbables into admin
-#5  ✓  2026 Aug 16 12:45  sahib  sealed 2 secrets FiCe0k67WVO6
-#4  +  2026 Aug 16 12:45  sahib  added secret.txt (admin)
-#3  ✓  2026 Aug 16 12:44  sahib  sealed 1 secret FiDCW+vMh6tc
-#2  +  2026 Aug 16 12:44  sahib  added README.md (admin)
-#1  ★  2026 Aug 16 12:44  sahib  initialized repo e98f1db4-afb
+Sun Aug 16 · sahib
+    ⋈  12:46  merged audit log (1 applied, 3 dropped)
+    +  12:44  told Johnny2210 into admin
+    +  12:45  told adelbables into admin ✓
+    +  12:45  added secret.txt (admin) ✓
+    +  12:44  added README.md (admin) ✓
+    ★  12:44  initialized repo e98f1db4-afb
 
 # finish the merge, this will seal all files:
 $ git commit -am 'merge'
@@ -1582,17 +1580,23 @@ unsure on what happened:
 
 ```bash
 sesam log
- # [...]
- #7  ✓  2026 Jun 21 12:37  sahib@online.de  sealed 1 secret FiCsnuSN
- #6  →  2026 Jun 21 12:37  sahib@online.de  renamed bg.png → background.png
- #5  ✓  2026 Jun 21 12:35  sahib@online.de  sealed 2 secrets FiDhxZqF
- #4  +  2026 Jun 21 12:35  sahib@online.de  added bg.png (admin)
- #3  ✓  2026 Jun 21 12:34  sahib@online.de  sealed 1 secret FiCtifM1
- #2  +  2026 Jun 21 12:34  sahib@online.de  added README.md (admin)
- #1  ★  2026 Jun 21 12:34  sahib@online.de  initialized repo 4e0d7eb1
+# [...]
+Sun Jun 21 · sahib@online.de
+    →  12:37  renamed bg.png → background.png ✓
+    +  12:35  added bg.png (admin) ✓
+    +  12:34  added README.md (admin) ✓
+    ★  12:34  initialized repo 4e0d7eb1
 ```
 
-The newest entry comes first. On a terminal a long log opens in your `$PAGER`,
+The newest entry comes first, grouped by day and author. A ✓ at the end of a
+line means the change was sealed right away; `--full` lists those seals as
+entries of their own, with their numbers and full timestamps. Entries a merge
+brought in keep their original time: they are listed under the day they
+arrived, with their own date next to the time. Piped into
+another program, the log prints one line per entry instead, with its number
+and author, so `grep` still sees both.
+
+On a terminal a long log opens in your `$PAGER`,
 or in `less` when that is not set. `sesam status`, `sesam ls` and
 `sesam user ls` do the same. `--json` and piped output are never paged, and
 `sesam --no-pager` (or `SESAM_NO_PAGER=1`) turns the pager off.

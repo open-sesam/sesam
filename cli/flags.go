@@ -419,7 +419,7 @@ var flagsLog = []cli.Flag{
 	&cli.BoolFlag{
 		Name:    "full",
 		Aliases: []string{"f"},
-		Usage:   "Show full timestamps and ids instead of shortened ones",
+		Usage:   "Show full timestamps, ids and seq numbers, and every seal as its own entry",
 	},
 	flagJSON,
 }
