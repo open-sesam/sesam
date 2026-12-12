@@ -1952,7 +1952,7 @@ git reset --soft HEAD^
 # The vault as it was before the revert:
 git checkout HEAD -- :/.sesam ':(top,glob)**/sesam.yml'
 # The inverse of what the reverted commit recorded:
-sesam kill --user bob
+sesam kick bob
 # Commit again, with the revert's message:
 git add :/.sesam ':(top,glob)**/sesam.yml'
 git commit -C ORIG_HEAD
@@ -1971,11 +1971,11 @@ allbox;
 l l 
 l l .
 \fBEntry\fP	\fBUndo with\fP
-told a user	\fBsesam kill --user <user>\fR
-removed a user	\fBsesam tell --user <user> --recipient <key> --group <groups>\fR as before
+told a user	\fBsesam kick <user>\fR
+removed a user	\fBsesam tell <user> --recipient <key> --group <groups>\fR as before
 renamed a user	\fBsesam user rename <new> <old>\fR
-changed a user's groups	\fBsesam user change-groups --user <user> --group <groups>\fR as before
-added / removed recipients	\fBsesam user remove-recipient\fR / \fBsesam user add-recipient\fR
+changed a user's groups	\fBsesam tell <user> --group <groups>\fR as before
+added / removed recipients	\fBsesam user remove-recipient <user>\fR / \fBsesam tell <user> --recipient\fR
 added a secret	\fBsesam rm <path>\fR
 removed a secret	T{
 restore the plaintext (see below), then \fBsesam add <path> --group <groups>\fR

@@ -34,12 +34,12 @@ func TestUndoCommands(t *testing.T) {
 		{
 			name:    "tell is undone by a kill",
 			dropped: []core.AuditEntrySigned{entry(t, 4, core.OpUserTell, core.DetailUserTell{User: "bob", Groups: []string{"dev"}})},
-			want:    []string{"sesam kill --user bob"},
+			want:    []string{"sesam kick bob"},
 		},
 		{
 			name:    "kill needs the old key and groups",
 			dropped: []core.AuditEntrySigned{entry(t, 4, core.OpUserKill, core.DetailUserKill{User: "bob"})},
-			want:    []string{"sesam tell --user bob --recipient <key> --group <groups>   # as before, see `sesam log`"},
+			want:    []string{"sesam tell bob --recipient <key> --group <groups>   # as before, see `sesam log`"},
 		},
 		{
 			name:    "rename goes back",
@@ -53,8 +53,8 @@ func TestUndoCommands(t *testing.T) {
 				entry(t, 5, core.OpUserRmRecipients, core.DetailUserRmRecipients{User: "bob", PubKeys: []core.UserPubKey{{Key: "age1xyz"}}}),
 			},
 			want: []string{
-				"sesam user add-recipient --user bob --recipient age1xyz",
-				"sesam user remove-recipient --user bob --recipient 'ssh-ed25519 AAAA'",
+				"sesam tell bob --recipient age1xyz",
+				"sesam user remove-recipient bob --recipient 'ssh-ed25519 AAAA'",
 			},
 		},
 		{
@@ -90,7 +90,7 @@ func TestUndoCommands(t *testing.T) {
 			},
 			want: []string{
 				"sesam rm s",
-				"sesam kill --user bob",
+				"sesam kick bob",
 				"# only if abc changed the content of a secret, restore and seal it:",
 				"git show --textconv 'abc^:sub/.sesam/objects/<path>.sesam' > '<path>' && sesam seal <path>",
 			},
@@ -147,7 +147,7 @@ func TestRevertHints(t *testing.T) {
 				"To undo abc, take the vault back from HEAD and record the inverse with sesam:",
 				"",
 				restore,
-				"  sesam kill --user bob",
+				"  sesam kick bob",
 				add,
 				"  git revert --continue",
 			},
@@ -162,7 +162,7 @@ func TestRevertHints(t *testing.T) {
 				"",
 				"  git reset --soft HEAD^",
 				restore,
-				"  sesam kill --user bob",
+				"  sesam kick bob",
 				add,
 				"  git commit -C ORIG_HEAD",
 				"",
@@ -179,7 +179,7 @@ func TestRevertHints(t *testing.T) {
 				"",
 				"  git reset --soft HEAD^   # only if git committed the revert, i.e. without --no-commit",
 				restore,
-				"  sesam kill --user bob",
+				"  sesam kick bob",
 				add,
 				"  git commit -C ORIG_HEAD   # or `git revert --continue` after --no-commit",
 				"",

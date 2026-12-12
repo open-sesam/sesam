@@ -149,17 +149,17 @@ func undoCommands(sesamDir, sesamPath, rev string, dropped []core.AuditEntrySign
 	for i := len(dropped) - 1; i >= 0; i-- {
 		switch d := dropped[i].RawDetail().(type) {
 		case *core.DetailUserTell:
-			cmds = append(cmds, "sesam kill --user "+shellQuote(d.User))
+			cmds = append(cmds, "sesam kick "+shellQuote(d.User))
 		case *core.DetailUserKill:
-			cmds = append(cmds, "sesam tell --user "+shellQuote(d.User)+" --recipient <key> --group <groups>   # as before, see `sesam log`")
+			cmds = append(cmds, "sesam tell "+shellQuote(d.User)+" --recipient <key> --group <groups>   # as before, see `sesam log`")
 		case *core.DetailUserRename:
 			cmds = append(cmds, "sesam user rename "+shellQuote(d.NewName)+" "+shellQuote(d.OldName))
 		case *core.DetailUserChangeGroups:
-			cmds = append(cmds, "sesam user change-groups --user "+shellQuote(d.User)+" --group <groups>   # as before, see `sesam log`")
+			cmds = append(cmds, "sesam tell "+shellQuote(d.User)+" --group <groups>   # as before, see `sesam log`")
 		case *core.DetailUserAddRecipients:
-			cmds = append(cmds, "sesam user remove-recipient --user "+shellQuote(d.User)+recipientArgs(d.PubKeys))
+			cmds = append(cmds, "sesam user remove-recipient "+shellQuote(d.User)+recipientArgs(d.PubKeys))
 		case *core.DetailUserRmRecipients:
-			cmds = append(cmds, "sesam user add-recipient --user "+shellQuote(d.User)+recipientArgs(d.PubKeys))
+			cmds = append(cmds, "sesam tell "+shellQuote(d.User)+recipientArgs(d.PubKeys))
 		case *core.DetailUserRegenerateSignKey:
 			cmds = append(cmds, "# signing key of "+d.User+": nothing to undo, it is never rolled back")
 		case *core.DetailSecretAdd:

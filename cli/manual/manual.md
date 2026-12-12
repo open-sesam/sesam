@@ -1601,7 +1601,7 @@ git reset --soft HEAD^
 # The vault as it was before the revert:
 git checkout HEAD -- :/.sesam ':(top,glob)**/sesam.yml'
 # The inverse of what the reverted commit recorded:
-sesam kill --user bob
+sesam kick bob
 # Commit again, with the revert's message:
 git add :/.sesam ':(top,glob)**/sesam.yml'
 git commit -C ORIG_HEAD
@@ -1615,11 +1615,11 @@ What each entry needs to be undone:
 
 | Entry                       | Undo with                                                                  |
 |-----------------------------|----------------------------------------------------------------------------|
-| told a user                 | `sesam kill --user <user>`                                                 |
-| removed a user              | `sesam tell --user <user> --recipient <key> --group <groups>` as before    |
+| told a user                 | `sesam kick <user>`                                                        |
+| removed a user              | `sesam tell <user> --recipient <key> --group <groups>` as before           |
 | renamed a user              | `sesam user rename <new> <old>`                                            |
-| changed a user's groups     | `sesam user change-groups --user <user> --group <groups>` as before        |
-| added / removed recipients  | `sesam user remove-recipient` / `sesam user add-recipient`                 |
+| changed a user's groups     | `sesam tell <user> --group <groups>` as before                             |
+| added / removed recipients  | `sesam user remove-recipient <user>` / `sesam tell <user> --recipient`     |
 | added a secret              | `sesam rm <path>`                                                          |
 | removed a secret            | restore the plaintext (see below), then `sesam add <path> --group <groups>` |
 | moved a secret              | `sesam mv <new> <old>`                                                     |

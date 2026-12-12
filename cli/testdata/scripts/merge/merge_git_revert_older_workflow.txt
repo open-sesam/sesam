@@ -6,7 +6,7 @@
 env GIT_EDITOR=true
 sesam-repo admin
 
-exec sesam tell --user carol --recipient $CAROL_PUBKEY --group dev
+exec sesam tell carol --recipient $CAROL_PUBKEY --group dev
 exec git add -A
 exec git commit -m 'tell carol'
 
@@ -20,7 +20,7 @@ cp stdout log-before
 exec git revert --no-edit HEAD~1
 stderr 'git revert. cannot undo a sesam change'
 stderr '#[0-9]+ \+ told carol into dev'
-stderr 'sesam kill --user carol'
+stderr 'sesam kick carol'
 stderr 'only if git committed the revert'
 ! stderr 'semantically merged'
 
@@ -35,7 +35,7 @@ stdout carol
 # The recipe, as printed for a revert git committed.
 exec git reset --soft HEAD^
 exec git checkout HEAD -- :/.sesam ':(top,glob)**/sesam.yml'
-exec sesam kill --user carol
+exec sesam kick carol
 exec git add :/.sesam ':(top,glob)**/sesam.yml'
 exec git commit -C ORIG_HEAD
 
@@ -48,10 +48,10 @@ exec sesam user list
 
 # A non-admin may run git revert too: the warning comes before the signer.
 # bob has to be able to read the parent's log, so he is told first.
-exec sesam tell --user bob --recipient $BOB_PUBKEY --group dev
+exec sesam tell bob --recipient $BOB_PUBKEY --group dev
 exec git add -A
 exec git commit -m 'tell bob'
-exec sesam tell --user carol --recipient $CAROL_PUBKEY --group dev
+exec sesam tell carol --recipient $CAROL_PUBKEY --group dev
 exec git add -A
 exec git commit -m 'tell carol again'
 exec sesam rm extra.txt
@@ -60,7 +60,7 @@ exec git commit -m 'rm extra'
 
 env SESAM_ID=$BOB_KEY
 exec git revert --no-commit HEAD~1
-stderr 'sesam kill --user carol'
+stderr 'sesam kick carol'
 ! stderr 'not an admin'
 exec git revert --abort
 

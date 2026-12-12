@@ -5,7 +5,7 @@
 env GIT_EDITOR=true
 sesam-repo admin
 
-exec sesam tell --user bob --recipient $BOB_PUBKEY --group dev
+exec sesam tell bob --recipient $BOB_PUBKEY --group dev
 exec git add -A
 exec git commit -m 'tell bob'
 
@@ -14,19 +14,19 @@ exec git revert --no-edit HEAD
 exec git log -1 --format=%s
 stdout 'Revert "tell bob"'
 
-! exec sesam verify --truncate
+! exec sesam verify --history
 stderr 'git revert. cannot undo a sesam change'
 stderr '#4 \+ told bob into dev'
 stderr 'git reset --soft HEAD\^'
 stderr 'git checkout HEAD -- :/.sesam'
-stderr 'sesam kill --user bob'
+stderr 'sesam kick bob'
 stderr 'git commit -C ORIG_HEAD'
 ! stderr 'git rebase -i'
 
 # Every later commit is refused until it is fixed.
 exec sesam add extra.txt
 ! exec git commit -m 'unrelated'
-stderr 'sesam kill --user bob'
+stderr 'sesam kick bob'
 exec git reset -q
 exec rm extra.txt
 exec rm -rf .sesam/objects/extra.txt.sesam
@@ -35,38 +35,38 @@ exec git checkout HEAD -- :/.sesam sesam.yml
 # The recipe, as printed.
 exec git reset --soft HEAD^
 exec git checkout HEAD -- :/.sesam ':(top,glob)**/sesam.yml'
-exec sesam kill --user bob
+exec sesam kick bob
 exec git add :/.sesam ':(top,glob)**/sesam.yml'
 exec git commit -C ORIG_HEAD
 
 exec git log -1 --format=%s
 stdout 'Revert "tell bob"'
-exec sesam verify --truncate
+exec sesam verify --history
 ! stderr 'truncated'
 exec sesam user list
 ! stdout bob
 
 # With --no-commit the pre-commit hook catches it before anything is committed,
 # and the recipe finishes the revert instead of redoing a commit.
-exec sesam tell --user carol --recipient $CAROL_PUBKEY --group dev
+exec sesam tell carol --recipient $CAROL_PUBKEY --group dev
 exec git add -A
 exec git commit -m 'tell carol'
 
 exec git revert --no-commit HEAD
 ! exec git commit --no-edit
 stderr '#[0-9]+ \+ told carol into dev'
-stderr 'sesam kill --user carol'
+stderr 'sesam kick carol'
 stderr 'git revert --continue'
 ! stderr 'git reset --soft'
 
 exec git checkout HEAD -- :/.sesam ':(top,glob)**/sesam.yml'
-exec sesam kill --user carol
+exec sesam kick carol
 exec git add :/.sesam ':(top,glob)**/sesam.yml'
 exec git revert --continue
 
 exec git log -1 --format=%s
 stdout 'Revert "tell carol"'
-exec sesam verify --truncate
+exec sesam verify --history
 ! stderr 'truncated'
 exec sesam user list
 ! stdout carol
@@ -102,7 +102,7 @@ exec git add :/.sesam ':(top,glob)**/sesam.yml'
 exec git revert --continue
 
 cmp pw pw1.txt
-exec sesam verify --truncate
+exec sesam verify --history
 ! stderr 'truncated'
 
 -- pw1.txt --
