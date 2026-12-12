@@ -40,15 +40,16 @@ func HandleListSecrets(ctx context.Context, cmd *cli.Command, r *repo.Repo) erro
 		return nil
 	}
 
-	t := newTable("Secrets", "Path", "Access Groups", "Description")
+	t := newTable("Secrets", "Path", "Access Groups", "Reveal", "Description")
 	for _, secret := range secrets {
 		t.AppendRow([]any{
 			DisplayPath(r.SesamDir(), secret.RevealedPath),
 			strings.Join(secret.AccessGroups, ","),
+			secret.RevealMode,
 			dashify(secret.Config.Description),
 		})
 	}
-	t.AppendFooter([]any{"", "", fmt.Sprintf("%d secrets", len(secrets))})
+	t.AppendFooter([]any{"", "", "", fmt.Sprintf("%d secrets", len(secrets))})
 
 	return page(ctx, os.Stdout, t.Render()+"\n", usePager(cmd))
 }

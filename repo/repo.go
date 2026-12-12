@@ -109,6 +109,10 @@ type RepoOpts struct {
 	// (init file history, truncation) are skipped and git-only operations
 	// fail with ErrNoGit.
 	AllowNoGit bool
+
+	// RevealOverride, when set, replaces the reveal mode of every secret,
+	// whatever sesam.yml declares (e.g. SESAM_REVEAL on a CI machine).
+	RevealOverride sesamConf.RevealMode
 }
 
 type GitConfigOpts struct {
@@ -631,6 +635,9 @@ func (r *Repo) Close() error {
 type SecretInfo struct {
 	core.SecretAccess
 	Config sesamConf.Secret `json:"config"`
+
+	// RevealMode is the secret's effective reveal mode.
+	RevealMode sesamConf.RevealMode `json:"reveal"`
 }
 
 // VerifyOptions selects which verification checks Verify should run.

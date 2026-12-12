@@ -24,14 +24,32 @@ func (c *Config) SecretChangeFileMode(path string, mode core.SecretFileMode) err
 		return err
 	}
 
-	var own Mode
+	var own FileMode
 	if mode.Perm() != def.Perm() {
-		own = Mode(mode.Perm())
+		own = FileMode(mode.Perm())
 	}
 
 	rel := filepath.Clean(path)
 	return c.editSecretNode(rel, func(node *ast.MappingNode) error {
 		return setSecretFileMode(node, own)
+	})
+}
+
+// SecretChangeRevealMode sets the reveal mode of the secret at path, dropping
+// the key when it equals the default.
+func (c *Config) SecretChangeRevealMode(path string, mode RevealMode) error {
+	def, err := c.DefaultRevealMode()
+	if err != nil {
+		return err
+	}
+
+	if mode == def {
+		mode = ""
+	}
+
+	rel := filepath.Clean(path)
+	return c.editSecretNode(rel, func(node *ast.MappingNode) error {
+		return setSecretRevealMode(node, mode)
 	})
 }
 
@@ -103,29 +121,43 @@ func setSecretAccess(node *ast.MappingNode, access []string) error {
 
 // setSecretFileMode replaces (or adds, when absent) the mode: of a single secret
 // mapping node. The zero mode drops the key.
-func setSecretFileMode(node *ast.MappingNode, mode Mode) error {
+func setSecretFileMode(node *ast.MappingNode, mode FileMode) error {
 	if mode == 0 {
 		removeMappingValue(node, "mode")
 		return nil
 	}
 
-	if mv := findMappingValue(node, "mode"); mv != nil {
-		value, err := marshalBody(mode)
+	return setScalarValue(node, "mode", mode)
+}
+
+func setSecretRevealMode(node *ast.MappingNode, mode RevealMode) error {
+	if mode == "" {
+		removeMappingValue(node, "reveal")
+		return nil
+	}
+
+	return setScalarValue(node, "reveal", mode)
+}
+
+// setScalarValue sets key to value, in place when the key exists.
+func setScalarValue(node *ast.MappingNode, key string, value any) error {
+	if mv := findMappingValue(node, key); mv != nil {
+		body, err := marshalBody(value)
 		if err != nil {
-			return fmt.Errorf("failed to build mode: %w", err)
+			return fmt.Errorf("failed to build %s: %w", key, err)
 		}
 
 		// Keep a line comment ("mode: 0640 # docker") with the new value.
-		if err := value.SetComment(mv.Value.GetComment()); err != nil {
-			return fmt.Errorf("failed to keep mode comment: %w", err)
+		if err := body.SetComment(mv.Value.GetComment()); err != nil {
+			return fmt.Errorf("failed to keep %s comment: %w", key, err)
 		}
 
-		return mv.Replace(value)
+		return mv.Replace(body)
 	}
 
-	m, err := marshalMapping(map[string]Mode{"mode": mode})
+	m, err := marshalMapping(map[string]any{key: value})
 	if err != nil {
-		return fmt.Errorf("failed to build mode: %w", err)
+		return fmt.Errorf("failed to build %s: %w", key, err)
 	}
 
 	node.Merge(m)

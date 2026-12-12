@@ -150,8 +150,8 @@ func (c *Config) State() (*State, error) {
 		seenSecrets[path] = true
 
 		mode := defaultMode
-		if e.secret.Mode != 0 {
-			mode = core.SecretFileMode(e.secret.Mode).Canonical()
+		if e.secret.FileMode != 0 {
+			mode = core.SecretFileMode(e.secret.FileMode).Canonical()
 		}
 
 		state.Secrets = append(state.Secrets, core.SecretAccess{

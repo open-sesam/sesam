@@ -498,7 +498,7 @@ func (c *Config) DefaultFileMode() (core.SecretFileMode, error) {
 		return 0, err
 	}
 
-	return core.SecretFileMode(d.Mode).Canonical(), nil
+	return core.SecretFileMode(d.FileMode).Canonical(), nil
 }
 
 // SecretFileMode returns the effective mode of the secret at the sesam-relative
@@ -517,12 +517,62 @@ func (c *Config) SecretFileMode(rel string) (core.SecretFileMode, error) {
 
 	rel = filepath.Clean(rel)
 	for _, e := range entries {
-		if filepath.Clean(revealedPath(e)) == rel && e.secret.Mode != 0 {
-			return core.SecretFileMode(e.secret.Mode).Canonical(), nil
+		if filepath.Clean(revealedPath(e)) == rel && e.secret.FileMode != 0 {
+			return core.SecretFileMode(e.secret.FileMode).Canonical(), nil
 		}
 	}
 
 	return def, nil
+}
+
+// DefaultRevealMode returns the reveal mode of a secret without its own
+// reveal:, falling back to auto.
+func (c *Config) DefaultRevealMode() (RevealMode, error) {
+	d, err := c.Defaults()
+	if err != nil {
+		return "", err
+	}
+
+	if d.RevealMode == "" {
+		return RevealModeAuto, nil
+	}
+
+	return d.RevealMode, nil
+}
+
+// SecretRevealModes returns the effective reveal mode of the secrets at the
+// sesam-relative rels: their own reveal: when declared, the default otherwise.
+// The result is keyed by the cleaned paths.
+func (c *Config) SecretRevealModes(rels []string) (map[string]RevealMode, error) {
+	def, err := c.DefaultRevealMode()
+	if err != nil {
+		return nil, err
+	}
+
+	entries, err := c.secretEntries()
+	if err != nil {
+		return nil, err
+	}
+
+	declared := make(map[string]RevealMode, len(entries))
+	for _, e := range entries {
+		p := filepath.Clean(revealedPath(e))
+		if _, ok := declared[p]; !ok && e.secret.RevealMode != "" {
+			declared[p] = e.secret.RevealMode
+		}
+	}
+
+	modes := make(map[string]RevealMode, len(rels))
+	for _, rel := range rels {
+		rel = filepath.Clean(rel)
+		mode, ok := declared[rel]
+		if !ok {
+			mode = def
+		}
+		modes[rel] = mode
+	}
+
+	return modes, nil
 }
 
 // Merged returns the config as one document: sub-configs are flattened into

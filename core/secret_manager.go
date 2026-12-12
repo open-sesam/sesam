@@ -2,6 +2,7 @@ package core
 
 import (
 	"context"
+	"crypto/rand"
 	"errors"
 	"fmt"
 	"io"
@@ -344,7 +345,8 @@ func (sm *SecretManager) sealOrPreserve(revealedPath string, all bool, advice Se
 		return nil, fmt.Errorf("stat plaintext: %w", err)
 	}
 
-	// No (authorized) plaintext: the existing ciphertext stays in place.
+	// No (authorized) plaintext: the existing ciphertext stays in place,
+	// unless its recipients drifted.
 	if _, err := sm.root.Stat(dest); err != nil {
 		return nil, fmt.Errorf(
 			"no plaintext at %q and no existing ciphertext at %q",
@@ -352,7 +354,55 @@ func (sm *SecretManager) sealOrPreserve(revealedPath string, all bool, advice Se
 		)
 	}
 
-	return sm.readSecretFooter(dest)
+	footer, err := sm.readSecretFooter(dest)
+	if err != nil {
+		return nil, err
+	}
+
+	if !sm.State.SealerAuthorized(sm.Signer.UserName(), revealedPath) {
+		return footer, nil
+	}
+
+	drifted, err := sm.recipientsDrifted(footer, revealedPath)
+	if err != nil || !drifted {
+		return footer, err
+	}
+
+	return sm.resealObject(revealedPath, dest, footer)
+}
+
+// resealObject re-encrypts the object of a secret without plaintext on disk
+// for its current recipients. The object is verified first, so a reseal never
+// signs content its sealer was not allowed to write.
+func (sm *SecretManager) resealObject(revealedPath, dest string, footer *secretFooter) (*secretFooter, error) {
+	// Buffered in .sesam/tmp, not streamed, otherwise big secrets could knock us out.
+	tmpPath := filepath.Join(sesamTmpDir(sm.base), "reseal-"+rand.Text())
+	plain, err := sm.root.OpenFile(tmpPath, os.O_RDWR|os.O_CREATE|os.O_EXCL, 0o600)
+	if err != nil {
+		return nil, fmt.Errorf("create reseal buffer: %w", err)
+	}
+	defer func() {
+		_ = plain.Close()
+		_ = sm.root.Remove(tmpPath)
+	}()
+
+	err = sm.Reveal(revealedPath, plain)
+
+	var noIdentity *age.NoIdentityMatchError
+	if errors.As(err, &noIdentity) {
+		// Not a recipient of the old object (e.g. just granted access): only
+		// someone who is can reseal it.
+		return footer, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("verify object before reseal: %w", err)
+	}
+
+	if _, err := plain.Seek(0, io.SeekStart); err != nil {
+		return nil, fmt.Errorf("rewind reseal buffer: %w", err)
+	}
+
+	return sealReaderTo(sm, plain, revealedPath, sm.recipientsFor(revealedPath), dest, sm.Signer.UserName())
 }
 
 // decideSeal says whether the plaintext at revealedPath has to be sealed. When

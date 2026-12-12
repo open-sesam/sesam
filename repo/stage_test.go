@@ -12,6 +12,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 	"opensesam.org/sesam/core"
+	sesamConf "opensesam.org/sesam/repo/config"
 )
 
 // containsUser reports whether name is among the listed users.
@@ -230,7 +231,7 @@ func TestStageSecretAddRejectsForbiddenPath(t *testing.T) {
 	for _, path := range cases {
 		t.Run(path, func(t *testing.T) {
 			err := r.Update(func(s *Stage) error {
-				return s.SecretAdd(t.Context(), []string{path}, []string{"admin"}, 0, false, false)
+				return s.SecretAdd(t.Context(), []string{path}, []string{"admin"}, 0, nil, false, false)
 			})
 			require.Error(t, err, "add %q must fail", path)
 		})
@@ -256,7 +257,7 @@ func TestStageSecretMoveRejectsForbiddenDestination(t *testing.T) {
 			require.NoError(t, os.MkdirAll(filepath.Dir(src), 0o700))
 			require.NoError(t, os.WriteFile(src, []byte("hunter2\n"), 0o600))
 			require.NoError(t, r.Update(func(s *Stage) error {
-				if err := s.SecretAdd(t.Context(), []string{"secrets/api.token"}, []string{"admin"}, 0, false, false); err != nil {
+				if err := s.SecretAdd(t.Context(), []string{"secrets/api.token"}, []string{"admin"}, 0, nil, false, false); err != nil {
 					return err
 				}
 				_, err := s.Seal(t.Context(), SealOpts{})
@@ -290,7 +291,7 @@ func TestStageSecretMoveKeepsDestinationAndRollsBack(t *testing.T) {
 	require.NoError(t, os.WriteFile(src, []byte("hunter2\n"), 0o600))
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "notes.txt"), []byte("mine\n"), 0o600))
 	require.NoError(t, r.Update(func(s *Stage) error {
-		return s.SecretAdd(t.Context(), []string{"api.token"}, []string{"admin"}, 0, false, false)
+		return s.SecretAdd(t.Context(), []string{"api.token"}, []string{"admin"}, 0, nil, false, false)
 	}))
 
 	err := r.Update(func(s *Stage) error {
@@ -377,6 +378,7 @@ func TestStageCommitWithoutSealNagsOnce(t *testing.T) {
 }
 
 func TestStageSecretAddMode(t *testing.T) {
+	revealPtr := func(m sesamConf.RevealMode) *sesamConf.RevealMode { return &m }
 
 	tcs := []struct {
 		name string
@@ -387,6 +389,9 @@ func TestStageSecretAddMode(t *testing.T) {
 		groups   []string
 		mode     core.SecretFileMode
 		wantMode core.SecretFileMode
+		reveal   *sesamConf.RevealMode
+		// wantReveal is the effective reveal mode, if set.
+		wantReveal sesamConf.RevealMode
 		// wantConfig is a line sesam.yml has to (or, with !, must not) contain.
 		wantConfig string
 		wantErr    string
@@ -414,11 +419,34 @@ func TestStageSecretAddMode(t *testing.T) {
 			name:     "without a mode a pending edit in sesam.yml is kept",
 			existing: true,
 			pending: func(cfg string) string {
-				return strings.Replace(cfg, "- path: api.token", "- path: api.token\n    mode: 0644", 1)
+				return strings.Replace(cfg, "- path: api.token", "- path: api.token\n    mode: 0644\n    reveal: manual", 1)
 			},
 			groups:     []string{"admin"},
 			wantMode:   0,
+			wantReveal: sesamConf.RevealModeManual,
 			wantConfig: "mode: 0644",
+		},
+		{
+			name:       "new secret records the reveal mode",
+			reveal:     revealPtr(sesamConf.RevealModeManual),
+			wantReveal: sesamConf.RevealModeManual,
+			wantConfig: "reveal: manual",
+		},
+		{
+			name:       "new secret with the default reveal mode does not spell it out",
+			reveal:     revealPtr(sesamConf.RevealModeAuto),
+			wantReveal: sesamConf.RevealModeAuto,
+			wantConfig: "!reveal:",
+		},
+		{
+			name:     "a reveal mode replaces a pending edit",
+			existing: true,
+			pending: func(cfg string) string {
+				return strings.Replace(cfg, "- path: api.token", "- path: api.token\n    reveal: manual", 1)
+			},
+			reveal:     revealPtr(sesamConf.RevealModeAuto),
+			wantReveal: sesamConf.RevealModeAuto,
+			wantConfig: "!reveal: manual",
 		},
 		{
 			name:    "invalid mode is refused",
@@ -436,7 +464,7 @@ func TestStageSecretAddMode(t *testing.T) {
 
 			if tc.existing {
 				require.NoError(t, r.Update(func(s *Stage) error {
-					return s.SecretAdd(t.Context(), []string{"api.token"}, nil, 0, false, false)
+					return s.SecretAdd(t.Context(), []string{"api.token"}, nil, 0, nil, false, false)
 				}))
 			}
 
@@ -447,7 +475,7 @@ func TestStageSecretAddMode(t *testing.T) {
 			}
 
 			err := r.Update(func(s *Stage) error {
-				return s.SecretAdd(t.Context(), []string{"api.token"}, tc.groups, tc.mode, false, false)
+				return s.SecretAdd(t.Context(), []string{"api.token"}, tc.groups, tc.mode, tc.reveal, false, false)
 			})
 			if tc.wantErr != "" {
 				require.ErrorContains(t, err, tc.wantErr)
@@ -467,6 +495,12 @@ func TestStageSecretAddMode(t *testing.T) {
 				require.NotContains(t, string(cfg), line)
 			} else {
 				require.Contains(t, string(cfg), line)
+			}
+
+			if tc.wantReveal != "" {
+				modes, err := r.RevealModes()
+				require.NoError(t, err)
+				require.Equal(t, tc.wantReveal, modes["api.token"])
 			}
 		})
 	}

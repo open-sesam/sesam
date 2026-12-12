@@ -31,7 +31,7 @@ func HandleOpen(ctx context.Context, cmd *cli.Command, r *repo.Repo) error {
 		return err
 	}
 
-	if err := checkRevealable(states, paths); err != nil {
+	if err := r.CheckRevealable(states, paths); err != nil {
 		return err
 	}
 
@@ -55,30 +55,12 @@ func HandleOpen(ctx context.Context, cmd *cli.Command, r *repo.Repo) error {
 		states[p] = repo.SecretStateInSync
 	}
 
-	if err := refreshStale(ctx, r, states, true); err != nil {
+	if err := r.RefreshRevealed(ctx, states, true); err != nil {
 		return err
 	}
 
 	printDiscardedEdits(discarded)
 	printKeptEdits(states)
-	return nil
-}
-
-// checkRevealable refuses named paths a reveal could not write, instead of
-// leaving them alone without a word.
-func checkRevealable(states repo.SyncStates, paths []string) error {
-	for _, p := range paths {
-		state, ok := states[p]
-		switch {
-		case !ok:
-			return fmt.Errorf("%s: not a tracked secret", p)
-		case state == repo.SecretStateUserHasNoAccess:
-			return fmt.Errorf("%s: you have no access to this secret", p)
-		case state == repo.SecretStateNoSealedPath:
-			return fmt.Errorf("%s: never sealed, there is nothing to reveal", p)
-		}
-	}
-
 	return nil
 }
 
@@ -95,27 +77,6 @@ func printDiscardedEdits(discarded repo.SyncStates) {
 		paths,
 		"They were overwritten with the sealed version.",
 	)
-}
-
-// refreshStale reveals the plaintext whose object moved away from it (and,
-// with missing, the plaintext that is not there at all), then records those
-// paths as in sync so a Seal handed the same states only checks recipients.
-func refreshStale(ctx context.Context, r *repo.Repo, states repo.SyncStates, missing bool) error {
-	want := []repo.SecretState{repo.SecretStateStale}
-	if missing {
-		want = append(want, repo.SecretStateNoRevealedPath)
-	}
-
-	paths := states.Paths(want...)
-	if err := r.RevealPaths(ctx, paths); err != nil {
-		return err
-	}
-
-	for _, p := range paths {
-		states[p] = repo.SecretStateInSync
-	}
-
-	return nil
 }
 
 // printKeptEdits names the secrets a reveal did not touch because their
