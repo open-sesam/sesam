@@ -92,6 +92,18 @@ func (s *mergeStates) oursRemovedAccess(path string) []string {
 	return stringSetMinus(secretAccess(s.base, path), secretAccess(s.ours, path))
 }
 
+// oursChangedMode reports whether our side set the mode of path since the
+// base, which includes adding the secret in the first place.
+func (s *mergeStates) oursChangedMode(path string) bool {
+	o, inOurs := s.ours.SecretExists(path)
+	if !inOurs {
+		return false
+	}
+
+	b, inBase := s.base.SecretExists(path)
+	return !inBase || b.FileMode.Perm() != o.FileMode.Perm()
+}
+
 // resolution is resolveTheirs' decision for one incoming entry. The embedded
 // ConflictResolutionEntry carries the user-facing fields (Action, Reason, ...);
 // `entry` is what to apply (nil => drop) and `conflict` marks a judgement call
@@ -653,6 +665,11 @@ var mergeOpTable = map[Operation]opInfo{
 		secretTarget: detailField(func(d *DetailSecretChangeAccess) string { return d.RevealedPath }),
 		resolve:      resolveSecretChangeAccess,
 	},
+	OpSecretChangeFileMode: {
+		replayed:     true,
+		secretTarget: detailField(func(d *DetailSecretChangeFileMode) string { return d.RevealedPath }),
+		resolve:      resolveSecretChangeFileMode,
+	},
 	OpSecretMove: {
 		replayed:     true,
 		secretTarget: detailField(func(d *DetailSecretMove) string { return d.OldRevealedPath }),
@@ -969,11 +986,15 @@ func resolveSecretAdd(their *AuditEntrySigned, s *mergeStates) (r resolution) {
 		return applyAs(their)
 	}
 
-	if stringSetEqual(existing.AccessGroups, normalizeAccessGroups(d.AccessGroups)) {
-		return dropWith("duplicate add of "+d.RevealedPath, false)
+	if !stringSetEqual(existing.AccessGroups, normalizeAccessGroups(d.AccessGroups)) {
+		return dropWith("secret "+d.RevealedPath+" added on both sides with different access; kept ours", true)
 	}
 
-	return dropWith("secret "+d.RevealedPath+" added on both sides with different access; kept ours", true)
+	if existing.FileMode.Perm() != d.FileMode.Perm() {
+		return dropWith("secret "+d.RevealedPath+" added on both sides with different mode; kept ours", true)
+	}
+
+	return dropWith("duplicate add of "+d.RevealedPath, false)
 }
 
 // resolveSecretRemove: a removal wins; if our side changed the secret's access
@@ -1041,6 +1062,31 @@ func resolveSecretChangeAccess(their *AuditEntrySigned, s *mergeStates) (r resol
 		"access of "+d.RevealedPath+" delta-merged",
 		false,
 	)
+}
+
+// resolveSecretChangeFileMode: the mode is single-valued, so ours wins (and warns)
+// when our side changed it since the base as well.
+func resolveSecretChangeFileMode(their *AuditEntrySigned, s *mergeStates) (r resolution) {
+	d, err := parseDetail[DetailSecretChangeFileMode](their)
+	if err != nil {
+		return dropWith(err.Error(), true)
+	}
+	defer func() { r.Target = d.RevealedPath }()
+
+	cur, ok := s.merged.SecretExists(d.RevealedPath)
+	if !ok {
+		return dropWith("secret "+d.RevealedPath+" removed; dropped mode change", true)
+	}
+
+	if cur.FileMode.Perm() == d.FileMode.Perm() {
+		return dropWith("mode of "+d.RevealedPath+" already "+d.FileMode.String(), false)
+	}
+
+	if s.oursChangedMode(d.RevealedPath) {
+		return dropWith("mode of "+d.RevealedPath+" changed on both sides; kept ours ("+cur.FileMode.String()+")", true)
+	}
+
+	return applyAs(their)
 }
 
 // resolveSecretMove prefers ours: drop on a vanished source or an occupied target.

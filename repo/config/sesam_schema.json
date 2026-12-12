@@ -11,6 +11,14 @@
     "non-empty-string": {
       "type": "string",
       "minLength": 1
+    },
+    "mode": {
+      "description": "File mode the secret is revealed with. Only permission bits are allowed and the owner must be able to read the file.",
+      "type": [
+        "integer",
+        "string"
+      ],
+      "pattern": "^0[oO]?[0-7]{1,4}$"
     }
   },
   "type": "object",
@@ -27,8 +35,21 @@
       "minimum": 1,
       "maximum": 1
     },
-    "users": {
+    "defaults": {
       "x-order": 1,
+      "description": "Defaults for every secret not declaring its own setting. Only allowed in the main sesam.yml.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "mode": {
+          "x-order": 0,
+          "$ref": "#/$defs/mode",
+          "description": "File mode secrets are revealed with. Defaults to 0600."
+        }
+      }
+    },
+    "users": {
+      "x-order": 2,
       "description": "List of users known to this repository.",
       "type": "array",
       "items": {
@@ -61,7 +82,7 @@
       }
     },
     "groups": {
-      "x-order": 2,
+      "x-order": 3,
       "description": "Named groups of users. Each key is a group name mapped to a list of user names from the users list.",
       "type": "object",
       "additionalProperties": {
@@ -73,7 +94,7 @@
       }
     },
     "secrets": {
-      "x-order": 3,
+      "x-order": 4,
       "description": "List of secret definitions. Paths are relative to the directory of the sesam.yml declaring them.",
       "type": "array",
       "items": {
@@ -107,13 +128,18 @@
               "$ref": "#/$defs/non-empty-string"
             }
           },
-          "rotate": {
+          "mode": {
             "x-order": 4,
+            "$ref": "#/$defs/mode",
+            "description": "File mode this secret is revealed with. Takes priority over defaults.mode."
+          },
+          "rotate": {
+            "x-order": 5,
             "type": "array",
             "description": "Rotation steps replacing this secret with a fresh one. Not implemented yet, see the Rotation page."
           },
           "swap": {
-            "x-order": 5,
+            "x-order": 6,
             "type": "array",
             "description": "Commands propagating a rotated secret to where it is used. Not implemented yet, see the Rotation page.",
             "items": {

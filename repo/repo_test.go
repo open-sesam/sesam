@@ -234,7 +234,7 @@ func TestRepo_SecretAdd_RejectsBadInputs(t *testing.T) {
 
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			err := r.Update(func(s *Stage) error { return s.SecretAdd(t.Context(), tc.paths, tc.groups, false, false) })
+			err := r.Update(func(s *Stage) error { return s.SecretAdd(t.Context(), tc.paths, tc.groups, 0, false, false) })
 			require.Error(t, err)
 			require.Contains(t, err.Error(), tc.wantErr)
 		})
@@ -250,7 +250,7 @@ func TestRepo_SecretAddRemove_RoundTrip(t *testing.T) {
 	require.NoError(t, os.WriteFile(plaintext, []byte("hunter2\n"), 0o600))
 
 	require.NoError(t, r.Update(func(s *Stage) error {
-		return s.SecretAdd(t.Context(), []string{"secrets/api.token"}, []string{"admin"}, false, false)
+		return s.SecretAdd(t.Context(), []string{"secrets/api.token"}, []string{"admin"}, 0, false, false)
 	}))
 
 	secrets, err := r.ListSecrets(nil)
@@ -743,13 +743,16 @@ func TestRepoStatusStates(t *testing.T) {
 	add := func(rel, content string) {
 		t.Helper()
 		writeRepoFile(t, dir, rel, content)
-		require.NoError(t, r.Update(func(s *Stage) error { return s.SecretAdd(t.Context(), []string{rel}, []string{"admin"}, false, false) }))
+		require.NoError(t, r.Update(func(s *Stage) error {
+			return s.SecretAdd(t.Context(), []string{rel}, []string{"admin"}, 0, false, false)
+		}))
 	}
 
 	add("secrets/same", "identical")
 	add("secrets/diff", "original")
 	add("secrets/unrevealed", "gone-soon")
 	add("secrets/unsealed", "seal-removed")
+	add("secrets/mode", "chmodded")
 
 	// Add only records the audit entry; seal writes the ciphertext objects.
 	require.NoError(t, r.Update(func(s *Stage) error { _, err := s.Seal(t.Context(), SealOpts{All: true}); return err }))
@@ -767,6 +770,8 @@ func TestRepoStatusStates(t *testing.T) {
 	require.NoError(t, os.Remove(filepath.Join(dir, r.secret.SealedPath("secrets/unsealed"))))
 	// unmanaged: an untracked file sesam does not know about.
 	writeRepoFile(t, dir, "loose.txt", "junk")
+	// mode: same content, permissions other than the recorded 0600.
+	require.NoError(t, os.Chmod(filepath.Join(dir, "secrets/mode"), 0o644))
 
 	t.Run("each state is classified", func(t *testing.T) {
 		m := statusStates(t, r, StatusOpts{})
@@ -775,6 +780,7 @@ func TestRepoStatusStates(t *testing.T) {
 		require.Equal(t, SecretStateNoRevealedPath, m["secrets/unrevealed"])
 		require.Equal(t, SecretStateNoSealedPath, m["secrets/unsealed"])
 		require.Equal(t, SecretStateUnmanaged, m["loose.txt"])
+		require.Equal(t, SecretStateFileModeChanged, m["secrets/mode"])
 
 		// The repo lock is a sibling of .sesam at the worktree root but is
 		// sesam-internal infra, not an unmanaged worktree file.
@@ -801,7 +807,7 @@ func TestRepoStatusRecipientDrift(t *testing.T) {
 
 	writeRepoFile(t, dir, "secrets/dev", "dev-content")
 	require.NoError(t, r.Update(func(s *Stage) error {
-		return s.SecretAdd(t.Context(), []string{"secrets/dev"}, []string{"dev"}, false, false)
+		return s.SecretAdd(t.Context(), []string{"secrets/dev"}, []string{"dev"}, 0, false, false)
 	}))
 	require.NoError(t, r.Update(func(s *Stage) error { _, err := s.Seal(t.Context(), SealOpts{All: true}); return err }))
 	require.Equal(t, SecretStateInSync, statusStates(t, r, StatusOpts{})["secrets/dev"])
@@ -826,7 +832,7 @@ func TestRepoStatusUserHasNoAccess(t *testing.T) {
 	// A secret in a group bob will never belong to.
 	writeRepoFile(t, dir, "secrets/ops", "ops-only")
 	require.NoError(t, r.Update(func(s *Stage) error {
-		return s.SecretAdd(t.Context(), []string{"secrets/ops"}, []string{"ops"}, false, false)
+		return s.SecretAdd(t.Context(), []string{"secrets/ops"}, []string{"ops"}, 0, false, false)
 	}))
 
 	// Tell bob, but only into "dev" - he has no access to the "ops" secret.
@@ -849,7 +855,7 @@ func TestRepoStatusDiffDir(t *testing.T) {
 
 	writeRepoFile(t, dir, "secrets/diff", "v1-sealed")
 	require.NoError(t, r.Update(func(s *Stage) error {
-		return s.SecretAdd(t.Context(), []string{"secrets/diff"}, []string{"admin"}, false, false)
+		return s.SecretAdd(t.Context(), []string{"secrets/diff"}, []string{"admin"}, 0, false, false)
 	}))
 	require.NoError(t, r.Update(func(s *Stage) error { _, err := s.Seal(t.Context(), SealOpts{All: true}); return err }))
 	require.NoError(t, r.Close())

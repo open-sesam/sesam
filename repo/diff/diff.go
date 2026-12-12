@@ -43,6 +43,14 @@ type Change struct {
 	// secret.change_access. Purely informational, meant for rendering the
 	// diff.
 	Old []string `json:"old"`
+
+	// FileMode is the declared effective mode for secret.add and
+	// secret.change_mode.
+	FileMode core.SecretFileMode `json:"mode,omitempty"`
+
+	// OldFileMode is the mode being replaced by Mode, for secret.change_mode.
+	// Informational like Old.
+	OldFileMode core.SecretFileMode `json:"old_mode,omitempty"`
 }
 
 // Diff is the ordered set of changes between the verified and the declared
@@ -66,25 +74,31 @@ func (c Change) String() string {
 	case core.OpUserRmRecipients:
 		return fmt.Sprintf("- keys of user %s: %s", c.User, list(c.Keys))
 	case core.OpSecretAdd:
+		if c.FileMode.Perm() != core.DefaultSecretFileMode.Perm() {
+			return fmt.Sprintf("+ secret %s (access: %s, mode: %s)", c.Path, list(c.Groups), c.FileMode)
+		}
 		return fmt.Sprintf("+ secret %s (access: %s)", c.Path, list(c.Groups))
 	case core.OpSecretRemove:
 		return fmt.Sprintf("- secret %s", c.Path)
 	case core.OpSecretChangeAccess:
 		return fmt.Sprintf("~ secret %s access: %s -> %s", c.Path, list(c.Old), list(c.Groups))
+	case core.OpSecretChangeFileMode:
+		return fmt.Sprintf("~ secret %s mode: %s -> %s", c.Path, c.OldFileMode, c.FileMode)
 	default:
 		return fmt.Sprintf("? unexpected core.Operation: %#v", c.Op)
 	}
 }
 
-// Equal reports whether two changes describe the same step. Old is left out of
-// the comparison: it records what the step replaces, which both sides read from
-// the same verified state, and carries no intent of its own.
+// Equal reports whether two changes describe the same step. Old and OldMode
+// are left out of the comparison: they record what the step replaces, which
+// both sides read from the same verified state
 func (c Change) Equal(other Change) bool {
 	return c.Op == other.Op &&
 		c.User == other.User &&
 		c.Path == other.Path &&
 		sameSet(c.Groups, other.Groups) &&
-		sameSet(c.Keys, other.Keys)
+		sameSet(c.Keys, other.Keys) &&
+		c.FileMode.Perm() == other.FileMode.Perm()
 }
 
 // Conflicts reports whether c and other are the same operation on the same
@@ -93,6 +107,10 @@ func (c Change) Equal(other Change) bool {
 func (c Change) Conflicts(other Change) bool {
 	if c.Op != other.Op || c.User != other.User || c.Path != other.Path {
 		return false
+	}
+
+	if c.Op == core.OpSecretChangeFileMode {
+		return c.FileMode.Perm() == other.FileMode.Perm()
 	}
 
 	if len(c.Groups) == 0 && len(other.Groups) == 0 && len(c.Keys) == 0 && len(other.Keys) == 0 {
@@ -207,9 +225,10 @@ func secretChanges(vstate *core.VerifiedState, declared *config.State) []Change 
 		vs, exists := vstate.SecretExists(ds.RevealedPath)
 		if !exists {
 			changes = append(changes, Change{
-				Op:     core.OpSecretAdd,
-				Path:   ds.RevealedPath,
-				Groups: ds.DeclaredGroups(),
+				Op:       core.OpSecretAdd,
+				Path:     ds.RevealedPath,
+				Groups:   ds.DeclaredGroups(),
+				FileMode: ds.FileMode.Canonical(),
 			})
 			continue
 		}
@@ -220,6 +239,15 @@ func secretChanges(vstate *core.VerifiedState, declared *config.State) []Change 
 				Path:   ds.RevealedPath,
 				Groups: ds.DeclaredGroups(),
 				Old:    vs.DeclaredGroups(),
+			})
+		}
+
+		if vs.FileMode.Perm() != ds.FileMode.Perm() {
+			changes = append(changes, Change{
+				Op:          core.OpSecretChangeFileMode,
+				Path:        ds.RevealedPath,
+				FileMode:    ds.FileMode.Canonical(),
+				OldFileMode: vs.FileMode.Canonical(),
 			})
 		}
 	}
@@ -268,14 +296,15 @@ func recipientDelta(recps core.Recipients, specs []string) (add, remove []string
 // demoted or killed, and a user gains their new keys before losing the old
 // ones (a user may never end up with zero recipients).
 var opRank = map[core.Operation]int{
-	core.OpUserTell:           0,
-	core.OpUserAddRecipients:  1,
-	core.OpUserChangeGroups:   2,
-	core.OpSecretAdd:          3,
-	core.OpSecretChangeAccess: 4,
-	core.OpSecretRemove:       5,
-	core.OpUserRmRecipients:   6,
-	core.OpUserKill:           7,
+	core.OpUserTell:             0,
+	core.OpUserAddRecipients:    1,
+	core.OpUserChangeGroups:     2,
+	core.OpSecretAdd:            3,
+	core.OpSecretChangeAccess:   4,
+	core.OpSecretChangeFileMode: 5,
+	core.OpSecretRemove:         6,
+	core.OpUserRmRecipients:     7,
+	core.OpUserKill:             8,
 }
 
 // rankOf returns op's position in opRank, or one past the worst known rank for

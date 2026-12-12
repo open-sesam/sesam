@@ -29,9 +29,38 @@ verify`.
 
 Every `sesam.yml` below the main one is part of the config; there is nothing
 to reference. A sub-config only declares `secrets:`, with paths relative to its
-own directory; `users:` and `groups:` are only read from the main file.
+own directory; `users:`, `groups:` and `defaults:` are only read from the main file.
 Directories that hold their own `.sesam` - a separate sesam repository - are
 skipped, along with everything beneath them.
+
+## File modes
+
+Revealed secrets are written with mode `0600` unless configured otherwise.
+`defaults.mode` in the main `sesam.yml` changes that for every secret, and a
+secret's own `mode` takes priority over it:
+
+```yaml
+defaults:
+  mode: 0640
+
+secrets:
+  - path: docker/registry.env
+    mode: 0644          # readable by the container user
+  - path: deploy.key    # gets 0640 from defaults
+```
+
+Modes are written in octal with a leading zero (`0644` or `0o644`), quoted or
+not. Only the permission bits are allowed, and the owner must be able to\
+read the file.
+
+The mode is part of the audit log like the access list: `sesam apply` records a
+change to it, and a reveal (as well as the git hooks) applies the recorded mode
+to plaintext already on disk. Directories sesam creates for a secret stay
+`0700`. A scratch copy, e.g. the one `sesam edit` hands to your editor, is
+always `0600`. Neither `umask` nor the platform's defaults are applied on top
+of the configured mode.
+
+`defaults:` is only allowed in the main `sesam.yml`.
 
 ## Validation
 
@@ -77,7 +106,6 @@ secrets:
     <<: *default-access
 ```
   
-
 For less often-used snippets it is sometimes useful to just reference another part directly:
 
 ```yaml
@@ -102,11 +130,22 @@ Read up on [YAML anchors](https://en.wikipedia.org/wiki/YAML#Advanced_components
 The version of this config file format.
 
 | | |
-|---|---|
+| --- | --- |
 | **Type** | `integer` |
 | **Required** | no |
 | **Default** | `1` |
 | **Constraint** | must be `1` |
+
+---
+
+## `defaults`
+
+Defaults for every secret not declaring its own setting. Only allowed in the main sesam.yml.
+
+| | |
+| --- | --- |
+| **Type** | `object` |
+| **Required** | no |
 
 ---
 
@@ -140,6 +179,7 @@ List of secret definitions. Paths are relative to the directory of the sesam.yml
 | `name` | `string (non-empty)` | no | Name of the secret. Defaults to the path when omitted. |
 | `desc` | `string (non-empty)` | no | Description of the secret |
 | `access` | `array of string (non-empty)` | no | Groups or users allowed to reveal this secret. Defaults to admin only when omitted. |
+| `mode` | `integer or string` | no | File mode this secret is revealed with. Takes priority over defaults.mode. |
 | `rotate` | `array` | no | Rotation steps replacing this secret with a fresh one. Not implemented yet, see the Rotation page. |
 | `swap` | `array of object` | no | Commands propagating a rotated secret to where it is used. Not implemented yet, see the Rotation page. |
 

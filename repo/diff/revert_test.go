@@ -49,11 +49,14 @@ func TestRevertDescribesVerifiedState(t *testing.T) {
 		},
 		[]core.SecretAccess{
 			{RevealedPath: "README.md", AccessGroups: []string{"admin"}},
-			{RevealedPath: "db.env", AccessGroups: []string{"admin", "dev"}},
+			{RevealedPath: "db.env", AccessGroups: []string{"admin", "dev"}, FileMode: 0o640},
 		},
 	)
 
-	cfg := loadTestConfig(t, "users:\n"+
+	// The defaults change the mode of db.env and the one new.env is added with.
+	cfg := loadTestConfig(t, "defaults:\n"+
+		"  mode: 0644\n"+
+		"users:\n"+
 		"  - name: admin\n"+
 		"    key:\n"+
 		"      - "+newKey.String()+"\n"+
@@ -80,14 +83,15 @@ func TestRevertDescribesVerifiedState(t *testing.T) {
 
 	changes := Delta(vstate, declared)
 	require.Equal(t, []core.Operation{
-		core.OpUserTell,           // dave
-		core.OpUserAddRecipients,  // admin's new key
-		core.OpUserChangeGroups,   // carol: dev, ops -> ops
-		core.OpSecretAdd,          // new.env
-		core.OpSecretChangeAccess, // db.env: dev -> ops
-		core.OpSecretRemove,       // README.md
-		core.OpUserRmRecipients,   // admin's recorded key
-		core.OpUserKill,           // bob
+		core.OpUserTell,             // dave
+		core.OpUserAddRecipients,    // admin's new key
+		core.OpUserChangeGroups,     // carol: dev, ops -> ops
+		core.OpSecretAdd,            // new.env
+		core.OpSecretChangeAccess,   // db.env: dev -> ops
+		core.OpSecretChangeFileMode, // db.env: 0640 -> 0644
+		core.OpSecretRemove,         // README.md
+		core.OpUserRmRecipients,     // admin's recorded key
+		core.OpUserKill,             // bob
 	}, ops(changes), changes.String())
 
 	require.NoError(t, Revert(cfg, vstate, changes))
@@ -165,6 +169,16 @@ func TestRevertChange(t *testing.T) {
 			name:     "secret removal is undone by declaring it as recorded",
 			change:   Change{Op: core.OpSecretRemove, Path: "db.env"},
 			contains: []string{"db.env"},
+		},
+		{
+			name:     "mode change is undone by restoring the old mode",
+			change:   Change{Op: core.OpSecretChangeFileMode, Path: "db.env", FileMode: 0, OldFileMode: 0o644},
+			contains: []string{"mode: 0644"},
+		},
+		{
+			name:        "mode change back to the default drops the key",
+			change:      Change{Op: core.OpSecretChangeFileMode, Path: "db.env", FileMode: 0o644, OldFileMode: 0},
+			notContains: []string{"mode"},
 		},
 	}
 

@@ -19,6 +19,8 @@ func writeMainFile(t *testing.T, dir string) string {
 	return path
 }
 
+func onlyErr[T any](_ T, err error) error { return err }
+
 func touch(t *testing.T, path string) {
 	t.Helper()
 	require.NoError(t, os.MkdirAll(filepath.Dir(path), 0o755))
@@ -77,7 +79,9 @@ func TestSecretAdd_FileAtMainLevel(t *testing.T) {
 	cr, err := loadConfig(t, mainPath)
 	require.NoError(t, err)
 
-	require.NoError(t, cr.SecretAdd("token.txt", true, []string{"group1"}))
+	placed, err := cr.SecretAdd("token.txt", true, []string{"group1"})
+	require.NoError(t, err)
+	require.True(t, placed)
 	require.NoError(t, cr.Save())
 
 	require.Equal(t, []string{"existing.txt", "token.txt"}, resolvedPaths(t, mainPath))
@@ -95,7 +99,7 @@ func TestSecretAdd_FileInSubdirNested(t *testing.T) {
 	cr, err := loadConfig(t, mainPath)
 	require.NoError(t, err)
 
-	require.NoError(t, cr.SecretAdd(filepath.Join("sub", "api.key"), true, []string{"group1"}))
+	require.NoError(t, onlyErr(cr.SecretAdd(filepath.Join("sub", "api.key"), true, []string{"group1"})))
 	require.NoError(t, cr.Save())
 
 	require.True(t, exists(filepath.Join(dir, "sub", "sesam.yml")))
@@ -114,7 +118,7 @@ func TestSecretAdd_FileInSubdirFlat(t *testing.T) {
 	cr, err := loadConfig(t, mainPath)
 	require.NoError(t, err)
 
-	require.NoError(t, cr.SecretAdd(filepath.Join("sub", "api.key"), false, []string{"group1"}))
+	require.NoError(t, onlyErr(cr.SecretAdd(filepath.Join("sub", "api.key"), false, []string{"group1"})))
 	require.NoError(t, cr.Save())
 
 	require.False(t, exists(filepath.Join(dir, "sub", "sesam.yml")))
@@ -146,7 +150,7 @@ func TestSecretAdd_FlatLandsInNearestSubfile(t *testing.T) {
 			cr, err := loadConfig(t, mainPath)
 			require.NoError(t, err)
 
-			require.NoError(t, cr.SecretAdd(filepath.FromSlash(tt.file), false, nil))
+			require.NoError(t, onlyErr(cr.SecretAdd(filepath.FromSlash(tt.file), false, nil)))
 			require.NoError(t, cr.Save())
 
 			owner, err := loadConfig(t, filepath.Join(dir, filepath.FromSlash(tt.owner)))
@@ -176,12 +180,14 @@ func TestSecretAdd_ReaddChangesAccess(t *testing.T) {
 
 	cr, err := loadConfig(t, mainPath)
 	require.NoError(t, err)
-	require.NoError(t, cr.SecretAdd("token.txt", false, []string{"group1"}))
+	require.NoError(t, onlyErr(cr.SecretAdd("token.txt", false, []string{"group1"})))
 	require.NoError(t, cr.Save())
 
 	cr2, err := loadConfig(t, mainPath)
 	require.NoError(t, err)
-	require.NoError(t, cr2.SecretAdd("token.txt", false, []string{"group2"}))
+	placed, err := cr2.SecretAdd("token.txt", false, []string{"group2"})
+	require.NoError(t, err)
+	require.False(t, placed)
 	require.NoError(t, cr2.Save())
 
 	// No duplicate entry, and the access list reflects the latest add.
@@ -209,12 +215,14 @@ func TestSecretAdd_ReaddEmptyGroupsPreservesAccess(t *testing.T) {
 
 			cr, err := loadConfig(t, mainPath)
 			require.NoError(t, err)
-			require.NoError(t, cr.SecretAdd("token.txt", false, []string{"group1"}))
+			require.NoError(t, onlyErr(cr.SecretAdd("token.txt", false, []string{"group1"})))
 			require.NoError(t, cr.Save())
 
 			cr2, err := loadConfig(t, mainPath)
 			require.NoError(t, err)
-			require.NoError(t, cr2.SecretAdd("token.txt", false, tc.access))
+			placed, err := cr2.SecretAdd("token.txt", false, tc.access)
+			require.NoError(t, err)
+			require.False(t, placed)
 			require.NoError(t, cr2.Save())
 
 			require.Equal(t, []string{"existing.txt", "token.txt"}, resolvedPaths(t, mainPath))
@@ -232,7 +240,7 @@ func TestSecretAdd_NonExistentPathStillAdded(t *testing.T) {
 
 	cr, err := loadConfig(t, mainPath)
 	require.NoError(t, err)
-	require.NoError(t, cr.SecretAdd("later.txt", false, []string{"group1"}))
+	require.NoError(t, onlyErr(cr.SecretAdd("later.txt", false, []string{"group1"})))
 	require.NoError(t, cr.Save())
 
 	require.Equal(t, []string{"existing.txt", "later.txt"}, resolvedPaths(t, mainPath))
@@ -248,8 +256,8 @@ func TestSecretAdd_NoDuplicateSameFileTwice(t *testing.T) {
 	cr, err := loadConfig(t, main)
 	require.NoError(t, err)
 
-	require.NoError(t, cr.SecretAdd("token.txt", false, []string{"group1"}))
-	require.NoError(t, cr.SecretAdd("token.txt", false, []string{"group2"}))
+	require.NoError(t, onlyErr(cr.SecretAdd("token.txt", false, []string{"group1"})))
+	require.NoError(t, onlyErr(cr.SecretAdd("token.txt", false, []string{"group2"})))
 
 	require.NoError(t, cr.Save())
 	require.Equal(t, []string{"existing.txt", "token.txt"}, resolvedPaths(t, main))
@@ -268,9 +276,9 @@ func TestSecretAdd_NoDuplicateSubThenMain(t *testing.T) {
 	require.NoError(t, err)
 
 	// Lands in sub/sesam.yml.
-	require.NoError(t, cr.SecretAdd(filepath.Join("sub", "api.key"), true, []string{"group1"}))
+	require.NoError(t, onlyErr(cr.SecretAdd(filepath.Join("sub", "api.key"), true, []string{"group1"})))
 	// Re-add the same physical file flat into main: must not duplicate.
-	require.NoError(t, cr.SecretAdd(filepath.Join("sub", "api.key"), false, []string{"group1"}))
+	require.NoError(t, onlyErr(cr.SecretAdd(filepath.Join("sub", "api.key"), false, []string{"group1"})))
 
 	require.NoError(t, cr.Save())
 	// Present exactly once across the merged view.
@@ -288,8 +296,8 @@ func TestSecretAdd_NoDuplicateMainThenSub(t *testing.T) {
 	cr, err := loadConfig(t, main)
 	require.NoError(t, err)
 
-	require.NoError(t, cr.SecretAdd(filepath.Join("sub", "api.key"), false, []string{"group1"}))
-	require.NoError(t, cr.SecretAdd(filepath.Join("sub", "api.key"), true, []string{"group1"}))
+	require.NoError(t, onlyErr(cr.SecretAdd(filepath.Join("sub", "api.key"), false, []string{"group1"})))
+	require.NoError(t, onlyErr(cr.SecretAdd(filepath.Join("sub", "api.key"), true, []string{"group1"})))
 
 	require.NoError(t, cr.Save())
 	require.False(t, exists(filepath.Join(dir, "sub", "sesam.yml")), "no empty sub-file created")
@@ -314,7 +322,7 @@ func TestSecretAdd_PreservesExistingComments(t *testing.T) {
 
 	cr, err := loadConfig(t, main)
 	require.NoError(t, err)
-	require.NoError(t, cr.SecretAdd("beta.txt", false, []string{"group1"}))
+	require.NoError(t, onlyErr(cr.SecretAdd("beta.txt", false, []string{"group1"})))
 	require.NoError(t, cr.Save())
 
 	out, err := os.ReadFile(main)
@@ -342,7 +350,7 @@ func TestSecretAdd_PreservesCommentsAndIndentation(t *testing.T) {
 
 	cr, err := loadConfig(t, main)
 	require.NoError(t, err)
-	require.NoError(t, cr.SecretAdd("beta.txt", false, []string{"group2"}))
+	require.NoError(t, onlyErr(cr.SecretAdd("beta.txt", false, []string{"group2"})))
 	require.NoError(t, cr.Save())
 
 	out, err := os.ReadFile(main)
@@ -439,7 +447,7 @@ func TestSecretAddIntoEmptySecretsList(t *testing.T) {
 
 			cfg, err := loadConfig(t, main)
 			require.NoError(t, err)
-			require.NoError(t, cfg.SecretAdd("a.txt", false, []string{"dev"}))
+			require.NoError(t, onlyErr(cfg.SecretAdd("a.txt", false, []string{"dev"})))
 			require.NoError(t, cfg.Save())
 
 			// Re-loading is the real assertion: it validates against the schema
@@ -462,7 +470,7 @@ func TestFlowStyleListsTakeNewItems(t *testing.T) {
 		{
 			name:   "secret into flow list",
 			body:   "secrets: [{path: README.md, access: [admin]}]\n",
-			mutate: func(c *Config) error { return c.SecretAdd("d.txt", false, []string{"dev"}) },
+			mutate: func(c *Config) error { return onlyErr(c.SecretAdd("d.txt", false, []string{"dev"})) },
 			check: func(t *testing.T, cr *Config) {
 				secrets, err := cr.Secrets()
 				require.NoError(t, err)

@@ -50,6 +50,7 @@ const (
 	OpUserChangeGroups      = Operation("user.change_groups")
 	OpSecretMove            = Operation("secret.move")
 	OpSecretChangeAccess    = Operation("secret.change_access")
+	OpSecretChangeFileMode  = Operation("secret.change_file_mode")
 	OpUserAddRecipients     = Operation("user.add_recipients")
 	OpUserRmRecipients      = Operation("user.rm_recipients")
 	OpUserRegenerateSignKey = Operation("user.regenerate_sign_key")
@@ -65,6 +66,7 @@ type AuditDetail interface {
 		DetailSeal |
 		DetailSecretMove |
 		DetailSecretChangeAccess |
+		DetailSecretChangeFileMode |
 		DetailUserRename |
 		DetailUserChangeGroups |
 		DetailUserAddRecipients |
@@ -309,6 +311,18 @@ type DetailSecretChangeAccess struct {
 	AccessGroups []string `json:"access_groups"`
 }
 
+// DetailSecretChangeFileMode changes the FileMode a secret is revealed with.
+//
+// Verification:
+//
+// - The secret must exist and the author must have access to it.
+// - FileMode must be a valid SecretFileMode.
+// - No seal is required: the mode does not affect the encrypted object.
+type DetailSecretChangeFileMode struct {
+	RevealedPath string         `json:"revealed_path"`
+	FileMode     SecretFileMode `json:"mode"`
+}
+
 type DetailUserAddRecipients struct {
 	User    string       `json:"user"`
 	PubKeys []UserPubKey `json:"pub_keys"`
@@ -338,6 +352,9 @@ type DetailUserRegenerateSignKey struct {
 type DetailSecretAdd struct {
 	RevealedPath string   `json:"revealed_path"`
 	AccessGroups []string `json:"access_groups"`
+
+	// FileMode is omitted entries written before modes existed.
+	FileMode SecretFileMode `json:"mode,omitempty"`
 }
 
 // DetailSecretRemove is the act of removing a secret.
@@ -511,6 +528,8 @@ func operationFor(detail any) Operation {
 		return OpSecretMove
 	case *DetailSecretChangeAccess:
 		return OpSecretChangeAccess
+	case *DetailSecretChangeFileMode:
+		return OpSecretChangeFileMode
 	case *DetailUserRename:
 		return OpUserRename
 	case *DetailUserChangeGroups:

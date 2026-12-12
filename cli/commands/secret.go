@@ -26,6 +26,14 @@ func HandleAdd(ctx context.Context, cmd *cli.Command, r *repo.Repo) error {
 		printInfo("no groups specified, assuming `--group admin` - only admins can decrypt!")
 	}
 
+	var mode core.SecretFileMode
+	if cmd.IsSet("mode") {
+		mode, err = core.ParseSecretFileMode(cmd.String("mode"))
+		if err != nil {
+			return err
+		}
+	}
+
 	paths, err := toRepoPaths(r.SesamDir(), cmd.Args().Slice())
 	if err != nil {
 		return err
@@ -33,8 +41,8 @@ func HandleAdd(ctx context.Context, cmd *cli.Command, r *repo.Repo) error {
 
 	noSeal := cmd.Bool("no-seal")
 	nested := cmd.Bool("nested")
-	return r.Update(func(s *repo.Stage) error {
-		if err := s.SecretAdd(ctx, paths, groups, additive, nested); err != nil {
+	if err := r.Update(func(s *repo.Stage) error {
+		if err := s.SecretAdd(ctx, paths, groups, mode, additive, nested); err != nil {
 			return err
 		}
 		if noSeal {
@@ -42,7 +50,12 @@ func HandleAdd(ctx context.Context, cmd *cli.Command, r *repo.Repo) error {
 		}
 
 		return sealStage(ctx, cmd, r, s)
-	})
+	}); err != nil {
+		return err
+	}
+
+	// The plaintext is already on disk, so no reveal would apply the mode.
+	return r.SyncFileModes()
 }
 
 // HandleRemove removes a secret path from sesam metadata.

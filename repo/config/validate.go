@@ -45,6 +45,10 @@ func (c *Config) Validate() error {
 		return err
 	}
 
+	if _, err := c.Defaults(); err != nil {
+		return err
+	}
+
 	known := make(map[string]bool, len(users))
 	for _, u := range users {
 		known[u.Name] = true
@@ -76,5 +80,24 @@ func (c *Config) Validate() error {
 		}
 	}
 
+	problems = append(problems, c.subConfigDefaults()...)
 	return errors.Join(problems...)
+}
+
+// subConfigDefaults reports a defaults: key in a sub-config. Like users: and
+// groups: it is only read from the main file, but silently ignoring it would
+// reveal secrets with a mode nobody declared for them.
+func (c *Config) subConfigDefaults() []error {
+	var problems []error
+	for _, src := range c.sources() {
+		if src == c.MainFile || src.RootNode == nil {
+			continue
+		}
+
+		if _, err := findRootValue(src.RootNode, "defaults"); err == nil {
+			problems = append(problems, fmt.Errorf("%s: defaults: is only allowed in the main %s", src.Path, c.MainFile.Path))
+		}
+	}
+
+	return problems
 }

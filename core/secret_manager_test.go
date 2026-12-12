@@ -29,7 +29,7 @@ func TestSecretAdd(t *testing.T) {
 	require.NoError(t, os.MkdirAll(filepath.Join(dir, "secrets"), 0o700))
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "secrets", "new"), []byte("blub"), 0o600))
 
-	require.NoError(t, onlyErr(mgr.SecretAdd("secrets/new", []string{"admin"}, false)))
+	require.NoError(t, onlyErr(mgr.SecretAdd("secrets/new", []string{"admin"}, 0, false)))
 	require.Len(t, mgr.State.Secrets, 2)
 
 	_, exists := mgr.State.SecretExists("secrets/new")
@@ -40,7 +40,7 @@ func TestSecretAddDuplicate(t *testing.T) {
 	mgr := sealedSecretManager(t)
 
 	// Adding the same path again should update recipients, not add a second entry.
-	require.NoError(t, onlyErr(mgr.SecretAdd("secrets/test", []string{"admin"}, false)))
+	require.NoError(t, onlyErr(mgr.SecretAdd("secrets/test", []string{"admin"}, 0, false)))
 	require.Len(t, mgr.State.Secrets, 1, "should not duplicate the secret in the verified state")
 }
 
@@ -144,7 +144,7 @@ func TestSecretAddEmptyGroups(t *testing.T) {
 	writeSecret(t, mgr.SesamDir, "secrets/onlyadmin", "data")
 
 	// Empty groups is valid and means "admin only" - it must not be rejected.
-	require.NoError(t, onlyErr(mgr.SecretAdd("secrets/onlyadmin", []string{}, false)))
+	require.NoError(t, onlyErr(mgr.SecretAdd("secrets/onlyadmin", []string{}, 0, false)))
 
 	vs, exists := mgr.State.SecretExists("secrets/onlyadmin")
 	require.True(t, exists)
@@ -158,11 +158,11 @@ func TestSecretAddEmptyGroups(t *testing.T) {
 func TestSecretAddAdditive(t *testing.T) {
 	mgr := sealedSecretManager(t) // secrets/test starts admin-only
 
-	vs, err := mgr.SecretAdd("secrets/test", []string{"dev"}, false)
+	vs, err := mgr.SecretAdd("secrets/test", []string{"dev"}, 0, false)
 	require.NoError(t, err)
 	require.ElementsMatch(t, []string{"dev"}, vs.DeclaredGroups())
 
-	vs, err = mgr.SecretAdd("secrets/test", []string{"ops"}, true)
+	vs, err = mgr.SecretAdd("secrets/test", []string{"ops"}, 0, true)
 	require.NoError(t, err)
 	require.ElementsMatch(t, []string{"dev", "ops"}, vs.DeclaredGroups(),
 		"additive must keep dev and must not leak the implicit admin group")
@@ -422,7 +422,7 @@ func TestSealIncrementalResealsOnRecipientChange(t *testing.T) {
 
 	// A "dev" secret, sealed while only admin is a recipient.
 	writeSecret(t, mgr.SesamDir, "secrets/dev", "dev-content")
-	require.NoError(t, onlyErr(mgr.SecretAdd("secrets/dev", []string{"dev"}, false)))
+	require.NoError(t, onlyErr(mgr.SecretAdd("secrets/dev", []string{"dev"}, 0, false)))
 	require.NoError(t, mgr.Seal(t.Context(), false, nil))
 
 	obj := filepath.Join(mgr.SesamDir, mgr.cryptPath("secrets/dev"))
@@ -552,7 +552,7 @@ func TestRevealSkipsInaccessibleSecrets(t *testing.T) {
 	// recipient). It is appended after the admin-only "secrets/test", so a
 	// naive Reveal would hit the inaccessible secret first.
 	writeSecret(t, mgr.SesamDir, "secrets/devstuff", "dev-content")
-	require.NoError(t, onlyErr(mgr.SecretAdd("secrets/devstuff", []string{"dev"}, false)))
+	require.NoError(t, onlyErr(mgr.SecretAdd("secrets/devstuff", []string{"dev"}, 0, false)))
 	require.NoError(t, mgr.Seal(t.Context(), true, nil))
 
 	bobMgr, err := BuildSecretManager(
@@ -842,7 +842,7 @@ func TestSecretRemoveThenSeal(t *testing.T) {
 
 	// Add a second secret so Seal still has work to do.
 	writeSecret(t, mgr.SesamDir, "secrets/other", "other-content")
-	require.NoError(t, onlyErr(mgr.SecretAdd("secrets/other", []string{"admin"}, false)))
+	require.NoError(t, onlyErr(mgr.SecretAdd("secrets/other", []string{"admin"}, 0, false)))
 	require.NoError(t, mgr.Seal(t.Context(), true, nil))
 
 	require.NoError(t, mgr.SecretRemove("secrets/test"))
@@ -1249,4 +1249,122 @@ func TestMatchObject(t *testing.T) {
 		require.NoError(t, err)
 		require.False(t, got.Content)
 	})
+}
+
+func TestSecretAddMode(t *testing.T) {
+	mgr := testSecretManagerFull(t)
+	writeSecret(t, mgr.SesamDir, "secrets/new", "new-content")
+
+	vs, err := mgr.SecretAdd("secrets/new", []string{"admin"}, 0o644, false)
+	require.NoError(t, err)
+	require.Equal(t, SecretFileMode(0o644), vs.FileMode)
+
+	// An existing secret keeps its mode: that is SecretChangeFileMode's job.
+	vs, err = mgr.SecretAdd("secrets/new", []string{"admin"}, 0o640, false)
+	require.NoError(t, err)
+	require.Equal(t, SecretFileMode(0o644), vs.FileMode)
+
+	// The default is recorded canonically, as zero.
+	writeSecret(t, mgr.SesamDir, "secrets/other", "other-content")
+	vs, err = mgr.SecretAdd("secrets/other", []string{"admin"}, 0o600, false)
+	require.NoError(t, err)
+	require.Equal(t, SecretFileMode(0), vs.FileMode)
+}
+
+func TestSecretChangeFileMode(t *testing.T) {
+	mgr := sealedSecretManager(t)
+
+	require.NoError(t, mgr.SecretChangeFileMode("secrets/test", 0o640))
+	vs, ok := mgr.State.SecretExists("secrets/test")
+	require.True(t, ok)
+	require.Equal(t, SecretFileMode(0o640), vs.FileMode)
+
+	require.Error(t, mgr.SecretChangeFileMode("secrets/nope", 0o640))
+	require.Error(t, mgr.SecretChangeFileMode("secrets/test", 0o4755))
+}
+
+func TestRevealUsesMode(t *testing.T) {
+	tcs := []struct {
+		name string
+		mode SecretFileMode
+		want os.FileMode
+	}{
+		{name: "default", mode: 0, want: 0o600},
+		{name: "group readable", mode: 0o640, want: 0o640},
+		// Not filtered by the umask (commonly 022).
+		{name: "group writable", mode: 0o664, want: 0o664},
+	}
+
+	for _, tc := range tcs {
+		t.Run(tc.name, func(t *testing.T) {
+			mgr := sealedSecretManager(t)
+			if tc.mode != 0 {
+				require.NoError(t, mgr.SecretChangeFileMode("secrets/test", tc.mode))
+			}
+
+			revealed := filepath.Join(mgr.SesamDir, "secrets/test")
+			require.NoError(t, os.Remove(revealed))
+			require.NoError(t, mgr.RevealPaths(t.Context(), []string{"secrets/test"}))
+
+			info, err := os.Stat(revealed)
+			require.NoError(t, err)
+			require.Equal(t, tc.want, info.Mode().Perm())
+
+			// A scratch copy stays private whatever the secret's mode.
+			scratch := filepath.Join("secrets", "scratch")
+			require.NoError(t, mgr.RevealTo("secrets/test", scratch))
+			info, err = os.Stat(filepath.Join(mgr.SesamDir, scratch))
+			require.NoError(t, err)
+			require.Equal(t, os.FileMode(0o600), info.Mode().Perm())
+		})
+	}
+}
+
+func TestSyncFileModes(t *testing.T) {
+	mgr := sealedSecretManager(t)
+	revealed := filepath.Join(mgr.SesamDir, "secrets/test")
+
+	require.NoError(t, mgr.SecretChangeFileMode("secrets/test", 0o644))
+	info, err := os.Stat(revealed)
+	require.NoError(t, err)
+	require.Equal(t, os.FileMode(0o600), info.Mode().Perm(), "changing the mode alone does not touch the plaintext")
+
+	require.NoError(t, mgr.SyncFileModes())
+	info, err = os.Stat(revealed)
+	require.NoError(t, err)
+	require.Equal(t, os.FileMode(0o644), info.Mode().Perm())
+
+	// Missing plaintext is not an error.
+	require.NoError(t, os.Remove(revealed))
+	require.NoError(t, mgr.SyncFileModes())
+	require.NoFileExists(t, revealed)
+}
+
+func TestSyncFileModesWidensDirs(t *testing.T) {
+	mgr := testSecretManagerFull(t)
+	writeSecret(t, mgr.SesamDir, "secrets/test", "t")
+	for path, mode := range map[string]SecretFileMode{"a/b/private": 0, "a/b/shared": 0o640, "a/public": 0o604} {
+		writeSecret(t, mgr.SesamDir, path, "x")
+		require.NoError(t, onlyErr(mgr.SecretAdd(path, []string{"admin"}, mode, false)))
+	}
+	require.NoError(t, mgr.Seal(t.Context(), true, nil))
+
+	dirMode := func(dir string) os.FileMode {
+		info, err := os.Stat(filepath.Join(mgr.SesamDir, dir))
+		require.NoError(t, err)
+		return info.Mode().Perm()
+	}
+
+	for _, dir := range []string{"a", "a/b"} {
+		require.NoError(t, os.Chmod(filepath.Join(mgr.SesamDir, dir), 0o700))
+	}
+
+	require.NoError(t, mgr.SyncFileModes())
+	require.Equal(t, os.FileMode(0o755), dirMode("a"), "union of everything below")
+	require.Equal(t, os.FileMode(0o750), dirMode("a/b"))
+
+	// Narrowing a secret leaves its directories alone.
+	require.NoError(t, mgr.SecretChangeFileMode("a/b/shared", 0o600))
+	require.NoError(t, mgr.SyncFileModes())
+	require.Equal(t, os.FileMode(0o750), dirMode("a/b"))
 }

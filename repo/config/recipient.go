@@ -15,7 +15,7 @@ func (c *Config) UserAddRecipient(user string, pubKeySpecs []string) error {
 		return err
 	}
 
-	dec, err := primedDecoder(src)
+	dec, err := decoderWithAnchors(src)
 	if err != nil {
 		return err
 	}
@@ -76,7 +76,7 @@ func (c *Config) UserRmRecipient(user string, pubKeySpecs []string) error {
 		return err
 	}
 
-	dec, err := primedDecoder(src)
+	dec, err := decoderWithAnchors(src)
 	if err != nil {
 		return err
 	}

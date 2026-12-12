@@ -87,6 +87,13 @@ func HandleConfigApply(ctx context.Context, cmd *cli.Command, r *repo.Repo) erro
 		return err
 	}
 
+	// A mode change leaves the plaintext in sync, so no reveal would apply it.
+	if len(applied) > 0 {
+		if err := r.SyncFileModes(); err != nil {
+			return err
+		}
+	}
+
 	if cmd.Bool("json") {
 		return printJSON(applied)
 	}

@@ -196,10 +196,11 @@ func describeLogEntry(out *termenv.Output, e *core.AuditEntrySigned, full bool) 
 		if !ok {
 			return unknown
 		}
-		return logLine{
-			"+", secretColor,
-			"added " + c(d.RevealedPath, secretColor) + " (" + c(accessGroupsOrAdmin(d.AccessGroups), groupColor) + ")",
+		desc := "added " + c(d.RevealedPath, secretColor) + " (" + c(accessGroupsOrAdmin(d.AccessGroups), groupColor) + ")"
+		if d.FileMode.Perm() != core.DefaultSecretFileMode.Perm() {
+			desc += " with mode " + d.FileMode.String()
 		}
+		return logLine{"+", secretColor, desc}
 
 	case core.OpSecretRemove:
 		d, ok := e.RawDetail().(*core.DetailSecretRemove)
@@ -226,6 +227,16 @@ func describeLogEntry(out *termenv.Output, e *core.AuditEntrySigned, full bool) 
 		return logLine{
 			"~", secretColor,
 			"changed access of " + c(d.RevealedPath, secretColor) + " to " + c(accessGroupsOrAdmin(d.AccessGroups), groupColor),
+		}
+
+	case core.OpSecretChangeFileMode:
+		d, ok := e.RawDetail().(*core.DetailSecretChangeFileMode)
+		if !ok {
+			return unknown
+		}
+		return logLine{
+			"~", secretColor,
+			"changed mode of " + c(d.RevealedPath, secretColor) + " to " + d.FileMode.String(),
 		}
 
 	case core.OpSeal:
