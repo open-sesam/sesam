@@ -50,7 +50,7 @@ env SESAM_ID=$BOB_KEY
 # From now on classic keys are refused.
 env SESAM_ID=$ADMIN_PQ_KEY
 ! exec sesam tell carol --recipient $CAROL_PUBKEY --group dev
-stderr 'age-keygen -pq'
+stderr 'all recipients are post-quantum already'
 
 # Bob decrypts with his post-quantum key.
 env SESAM_ID=$BOB_PQ_KEY

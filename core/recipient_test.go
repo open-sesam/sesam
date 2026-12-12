@@ -580,23 +580,6 @@ func TestResolveForgeAgePub(t *testing.T) {
 	}
 }
 
-func TestForgeProfileRepo(t *testing.T) {
-	tests := []struct {
-		source KeySource
-		want   string
-	}{
-		{"github:alice", "github.com/alice/alice"},
-		{"gitlab:alice", "gitlab.com/alice/alice"},
-		{"codeberg:alice", "codeberg.org/alice/.profile"},
-		{KeySourceManual, ""},
-		{"https://example.com/alice.keys", ""},
-	}
-
-	for _, tt := range tests {
-		require.Equal(t, tt.want, forgeProfileRepo(tt.source), tt.source)
-	}
-}
-
 func TestIdentitiesRecipientStrings(t *testing.T) {
 	alice := newTestUser(t, "alice")
 	bob := newTestUser(t, "bob")

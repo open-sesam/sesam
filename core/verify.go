@@ -1,6 +1,7 @@
 package core
 
 import (
+	"cmp"
 	"context"
 	"crypto/mldsa"
 	"encoding/json"
@@ -363,6 +364,21 @@ outer:
 	return users
 }
 
+// classicFirst orders rs so that non-pq recipients come before pq ones.
+func classicFirst(rs Recipients) Recipients {
+	return slices.SortedStableFunc(slices.Values(rs), func(a, b *Recipient) int {
+		return cmp.Compare(boolToInt(a.IsPostQuantum()), boolToInt(b.IsPostQuantum()))
+	})
+}
+
+func boolToInt(b bool) int {
+	if b {
+		return 1
+	}
+
+	return 0
+}
+
 // KeyringFromState rebuilds the keyring a state implies. Replay normally fills
 // both together; this is for the callers that have a state read back from disk.
 func KeyringFromState(state *VerifiedState) (Keyring, error) {
@@ -393,11 +409,18 @@ func KeyringFromState(state *VerifiedState) (Keyring, error) {
 		}
 	}
 
-	for idx := range state.Users {
-		user := &state.Users[idx]
-		for _, recp := range user.Recps {
-			if _, err := kr.AddRecipient(user.Name, recp); err != nil {
-				return nil, fmt.Errorf("recipient of %s: %w", user.Name, err)
+	// Same for recipients: pq ones go in last, see MemoryKeyring.pqRecipients.
+	for _, pq := range []bool{false, true} {
+		for idx := range state.Users {
+			user := &state.Users[idx]
+			for _, recp := range user.Recps {
+				if recp.IsPostQuantum() != pq {
+					continue
+				}
+
+				if _, err := kr.AddRecipient(user.Name, recp); err != nil {
+					return nil, fmt.Errorf("recipient of %s: %w", user.Name, err)
+				}
 			}
 		}
 	}
@@ -606,13 +629,8 @@ func registerUser(state *VerifiedState, tell *DetailUserTell, kr Keyring) error 
 		return err
 	}
 
-	// Checked on replay too, so a merge cannot bring non-pq keys back.
-	if err := checkRecipientKind(AllRecipients(kr), recps); err != nil {
-		return err
-	}
-
 	stored := make(Recipients, 0, len(recps))
-	for _, recp := range recps {
+	for _, recp := range classicFirst(recps) {
 		inserted, err := kr.AddRecipient(tell.User, recp)
 		if err != nil {
 			// will trigger on duplicate keys.
@@ -793,11 +811,7 @@ func verifyUserAddRecipients(log *AuditLog, state *VerifiedState, entry *AuditEn
 		return err
 	}
 
-	if err := checkRecipientKind(AllRecipients(kr), recps); err != nil {
-		return err
-	}
-
-	for _, recp := range recps {
+	for _, recp := range classicFirst(recps) {
 		inserted, err := kr.AddRecipient(duar.User, recp)
 		if err != nil {
 			// will trigger on duplicate keys.

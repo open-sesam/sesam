@@ -9,7 +9,6 @@ import (
 	"log/slog"
 	"os"
 	"slices"
-	"strings"
 )
 
 type UserManager struct {
@@ -54,44 +53,6 @@ func BuildUserManager(
 	}, nil
 }
 
-// checkRecipientKind refuses added non-pq recipients once every existing one
-// is post-quantum: a repository may mix both kinds while it migrates, but not
-// fall back afterwards.
-func checkRecipientKind(existing, added Recipients) error {
-	if len(added) == 0 || !existing.AllPostQuantum() || added.AllPostQuantum() {
-		return nil
-	}
-
-	hint := "generate one with `age-keygen -pq`"
-	for _, r := range added {
-		if repo := forgeProfileRepo(r.Source); repo != "" {
-			hint += " and publish it as age.pub in " + repo
-			break
-		}
-		if strings.HasPrefix(string(r.Source), "keyserver:") {
-			hint += " and register it at " + geomysKeyserverURL
-			break
-		}
-	}
-
-	return fmt.Errorf(
-		"%s is not post-quantum, but every key in this repository is already; %s",
-		strings.Join(classicRecipients(added), ", "), hint,
-	)
-}
-
-// classicRecipients abbreviates the classic recipients of rs for error messages.
-func classicRecipients(rs Recipients) []string {
-	var out []string
-	for _, r := range rs {
-		if !r.IsPostQuantum() {
-			out = append(out, r.Abbrev())
-		}
-	}
-
-	return out
-}
-
 func (um *UserManager) UserTell(
 	ctx context.Context,
 	user string, pubKeySpecs []string,
@@ -124,12 +85,6 @@ func (um *UserManager) UserTell(
 		return err
 	}
 
-	// audit key needs to be accessible by all recipients, including the new user.
-	// FeedEntry hasn't run yet so the new user isn't in the keyring; add explicitly.
-	if err := um.writeAuditKeyWith(recps); err != nil {
-		return err
-	}
-
 	newUserSigner, err := GenerateSignKeyAt(
 		um.root,
 		um.base,
@@ -150,10 +105,12 @@ func (um *UserManager) UserTell(
 			SignPubKey: newUserSignKeyStr,
 		}),
 	); err != nil {
+		_ = um.root.Remove(signKeyPath(um.base, user))
 		return err
 	}
 
-	return nil
+	// audit key needs to be accessible by all recipients, including the new user.
+	return um.writeAuditKey()
 }
 
 func (um *UserManager) ShowUser(user string, dst io.Writer) (bool, error) {
@@ -191,15 +148,9 @@ func (um *UserManager) UserKill(user string) error {
 	return um.rotateAuditKey(wasPQ)
 }
 
-// writeAuditKeyWith re-encrypts the audit key to all recipients plus added
-// ones (not yet in the keyring).
-func (um *UserManager) writeAuditKeyWith(added Recipients) error {
-	existing := AllRecipients(um.state.keyring)
-	if err := checkRecipientKind(existing, added); err != nil {
-		return err
-	}
-
-	return um.log.WriteAuditKey(slices.Concat(existing, added))
+// writeAuditKey re-encrypts the audit key to all recipients in the keyring.
+func (um *UserManager) writeAuditKey() error {
+	return um.log.WriteAuditKey(AllRecipients(um.state.keyring))
 }
 
 // rotateAuditKey gives the audit log a fresh key after recipients left. wasPQ
@@ -316,7 +267,7 @@ func (um *UserManager) UserAddRecipient(ctx context.Context, user string, pubKey
 	}
 
 	// make sure new recipients can also decrypt the log.
-	if err := um.writeAuditKeyWith(nil); err != nil {
+	if err := um.writeAuditKey(); err != nil {
 		return err
 	}
 

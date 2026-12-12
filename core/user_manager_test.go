@@ -733,45 +733,6 @@ func TestUserRegenerateSignKeyUnknownUser(t *testing.T) {
 	require.Contains(t, err.Error(), "does not exist")
 }
 
-func TestCheckRecipientKind(t *testing.T) {
-	classic := newTestUser(t, "classic").Recipient
-	pqID, err := age.GenerateHybridIdentity()
-	require.NoError(t, err)
-	pq, err := ParseRecipient(pqID.Recipient().String(), nil)
-	require.NoError(t, err)
-	fromGitHub := &Recipient{Recipient: classic.Recipient, comparablePublicKey: classic.comparablePublicKey, Source: "github:alice"}
-	fromKeyserver := &Recipient{Recipient: classic.Recipient, comparablePublicKey: classic.comparablePublicKey, Source: "keyserver:alice@example.com"}
-
-	tests := []struct {
-		name     string
-		existing Recipients
-		added    Recipients
-		wantErr  string
-	}{
-		{"empty repo, pq", nil, Recipients{pq}, ""},
-		{"empty repo, classic", nil, Recipients{classic}, ""},
-		{"classic repo, classic", Recipients{classic}, Recipients{classic}, ""},
-		{"pq repo, pq", Recipients{pq}, Recipients{pq}, ""},
-		{"pq repo, classic", Recipients{pq}, Recipients{classic}, "age-keygen -pq"},
-		{"pq repo, classic from github", Recipients{pq}, Recipients{fromGitHub}, "publish it as age.pub in github.com/alice/alice"},
-		{"pq repo, classic from keyserver", Recipients{pq}, Recipients{fromKeyserver}, "register it at https://keyserver.geomys.org"},
-		{"classic repo, pq", Recipients{classic}, Recipients{pq}, ""},
-		{"mixed repo, classic", Recipients{pq, classic}, Recipients{classic}, ""},
-		{"pq repo, nothing added", Recipients{pq}, nil, ""},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			err := checkRecipientKind(tt.existing, tt.added)
-			if tt.wantErr == "" {
-				require.NoError(t, err)
-				return
-			}
-			require.ErrorContains(t, err, tt.wantErr)
-		})
-	}
-}
-
 // While migrating, a repository mixes both kinds: everyone keeps access.
 func TestUserTellMixesKinds(t *testing.T) {
 	um, admin := buildTestUserManager(t)
@@ -813,5 +774,5 @@ func TestUserSwitchesToPostQuantum(t *testing.T) {
 	require.Error(t, err)
 
 	err = um.UserAddRecipient(context.Background(), "admin", []string{admin.Recipient.String()})
-	require.ErrorContains(t, err, "age-keygen -pq")
+	require.ErrorContains(t, err, "all recipients are post-quantum already")
 }

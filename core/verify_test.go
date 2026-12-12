@@ -577,7 +577,7 @@ func TestVerifyRefusesRecipientDowngrade(t *testing.T) {
 
 			err := verifyStateFail(t, al, EmptyKeyring())
 			if tc.wantErr {
-				require.ErrorContains(t, err, "is not post-quantum, but every key in this repository is already")
+				require.ErrorContains(t, err, "all recipients are post-quantum already")
 			} else {
 				require.NoError(t, err)
 			}

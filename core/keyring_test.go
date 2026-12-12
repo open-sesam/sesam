@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"testing"
 
+	"filippo.io/age"
 	"github.com/stretchr/testify/require"
 )
 
@@ -385,4 +386,56 @@ func TestMemoryKeyringListUsers(t *testing.T) {
 	require.Len(t, users, 2)
 	require.Contains(t, users, "alice")
 	require.Contains(t, users, "bob")
+}
+
+func TestMemoryKeyringPQRecipients(t *testing.T) {
+	classic := newTestUser(t, "classic").Recipient
+	pqID, err := age.GenerateHybridIdentity()
+	require.NoError(t, err)
+	pq, err := ParseRecipient(pqID.Recipient().String(), nil)
+	require.NoError(t, err)
+
+	tests := []struct {
+		name    string
+		setup   func(kr *MemoryKeyring)
+		wantErr bool
+	}{
+		{"mixed stays open", func(kr *MemoryKeyring) {
+			mustAddRecipient(t, kr, "alice", classic)
+			mustAddRecipient(t, kr, "bob", pq)
+		}, false},
+		{"classic first in one user", func(kr *MemoryKeyring) {
+			mustAddRecipient(t, kr, "alice", classic)
+			mustAddRecipient(t, kr, "alice", pq)
+		}, false},
+		{"all pq refuses classic", func(kr *MemoryKeyring) {
+			mustAddRecipient(t, kr, "bob", pq)
+			_, err := kr.AddRecipient("alice", classic)
+			require.ErrorContains(t, err, "all recipients are post-quantum already")
+		}, true},
+		{"flag survives deleting the last pq user", func(kr *MemoryKeyring) {
+			mustAddRecipient(t, kr, "bob", pq)
+			kr.DeleteUser("bob")
+			_, err := kr.AddRecipient("alice", classic)
+			require.Error(t, err)
+		}, true},
+		{"removing the last classic recipient sets it", func(kr *MemoryKeyring) {
+			mustAddRecipient(t, kr, "alice", classic)
+			mustAddRecipient(t, kr, "alice", pq)
+			require.NoError(t, kr.RemoveRecipient("alice", classic))
+			_, err := kr.AddRecipient("bob", classic)
+			require.Error(t, err)
+		}, true},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			kr := EmptyKeyring()
+			tt.setup(kr)
+			require.Equal(t, tt.wantErr, kr.pqRecipients)
+
+			clone := kr.Clone().(*MemoryKeyring)
+			require.Equal(t, kr.pqRecipients, clone.pqRecipients)
+		})
+	}
 }

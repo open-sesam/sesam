@@ -267,8 +267,6 @@ type forgeURLs struct {
 	// convention, not a forge feature. Must answer 404 when missing.
 	agePub string
 	keys   string // the user's SSH keys
-	// profileRepo names the profile repository in hints.
-	profileRepo string
 }
 
 // Forges host no age keys, so `<forge>:<user>` first looks for an age.pub in
@@ -277,37 +275,22 @@ type forgeURLs struct {
 var (
 	forges = map[string]forgeURLs{
 		"github": {
-			agePub:      "https://raw.githubusercontent.com/%[1]s/%[1]s/HEAD/age.pub",
-			keys:        "https://github.com/%[1]s.keys",
-			profileRepo: "github.com/%[1]s/%[1]s",
+			agePub: "https://raw.githubusercontent.com/%[1]s/%[1]s/HEAD/age.pub",
+			keys:   "https://github.com/%[1]s.keys",
 		},
 		"gitlab": {
 			// The raw web URL redirects to a sign-in page for a missing
 			// project; the API answers 404.
-			agePub:      "https://gitlab.com/api/v4/projects/%[1]s%%2F%[1]s/repository/files/age.pub/raw",
-			keys:        "https://gitlab.com/%[1]s.keys",
-			profileRepo: "gitlab.com/%[1]s/%[1]s",
+			agePub: "https://gitlab.com/api/v4/projects/%[1]s%%2F%[1]s/repository/files/age.pub/raw",
+			keys:   "https://gitlab.com/%[1]s.keys",
 		},
 		"codeberg": {
-			agePub:      "https://codeberg.org/%[1]s/.profile/raw/HEAD/age.pub",
-			keys:        "https://codeberg.org/%[1]s.keys",
-			profileRepo: "codeberg.org/%[1]s/.profile",
+			agePub: "https://codeberg.org/%[1]s/.profile/raw/HEAD/age.pub",
+			keys:   "https://codeberg.org/%[1]s.keys",
 		},
 	}
 	forgeHTTPClient *http.Client
 )
-
-// forgeProfileRepo names where a user of a `<forge>:<user>` source publishes
-// their age.pub, or "" for other sources.
-func forgeProfileRepo(source KeySource) string {
-	forge, user, ok := strings.Cut(string(source), ":")
-	urls, known := forges[forge]
-	if !ok || !known {
-		return ""
-	}
-
-	return fmt.Sprintf(urls.profileRepo, strings.TrimSpace(user))
-}
 
 // errLinkNotFound reports a key link answered with 404.
 var errLinkNotFound = errors.New("not found")

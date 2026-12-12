@@ -80,6 +80,10 @@ type MemoryKeyring struct {
 	// pqSigning is set once no non-pq are leftover.
 	// It is used to protect against downgrading to non-pq algorithms.
 	pqSigning bool
+
+	// pqRecipients is the same for recipients. As it is set as soon as all
+	// recipients are pq, add classic ones before pq ones when adding in bulk.
+	pqRecipients bool
 }
 
 func EmptyKeyring() *MemoryKeyring {
@@ -90,6 +94,10 @@ func EmptyKeyring() *MemoryKeyring {
 }
 
 func (mk *MemoryKeyring) AddRecipient(user string, recp *Recipient) (bool, error) {
+	if mk.pqRecipients && !recp.IsPostQuantum() {
+		return false, fmt.Errorf("refusing non-pq recipient %s for %s: all recipients are post-quantum already", recp.Abbrev(), user)
+	}
+
 	existingIdx := -1
 	for existingUser, keys := range mk.recipients {
 		for idx, other := range keys {
@@ -117,6 +125,7 @@ func (mk *MemoryKeyring) AddRecipient(user string, recp *Recipient) (bool, error
 	}
 
 	mk.recipients[user] = append(mk.recipients[user], recp)
+	mk.updatePQRecipients()
 	return true, nil
 }
 
@@ -141,6 +150,7 @@ func (mk *MemoryKeyring) RemoveRecipient(user string, toDelete *Recipient) error
 	}
 
 	mk.recipients[user] = slices.Delete(recps, idx, idx+1)
+	mk.updatePQRecipients()
 	return nil
 }
 
@@ -186,11 +196,25 @@ func (mk *MemoryKeyring) updatePQSigning() {
 	mk.pqSigning = true
 }
 
+func (mk *MemoryKeyring) updatePQRecipients() {
+	if mk.pqRecipients {
+		return
+	}
+
+	var recps Recipients
+	for _, userRecps := range mk.recipients {
+		recps = append(recps, userRecps...)
+	}
+
+	mk.pqRecipients = recps.AllPostQuantum()
+}
+
 func (mk *MemoryKeyring) DeleteUser(user string) bool {
 	_, ok := mk.recipients[user]
 	delete(mk.recipients, user)
 	delete(mk.signPubs, user)
 	mk.updatePQSigning()
+	mk.updatePQRecipients()
 	return ok
 }
 
@@ -300,9 +324,10 @@ func cloneSignPubs(in map[string]SignPublicKey) map[string]SignPublicKey {
 
 func (mk *MemoryKeyring) Clone() Keyring {
 	return &MemoryKeyring{
-		recipients: cloneRecipientsMap(mk.recipients),
-		signPubs:   cloneSignPubs(mk.signPubs),
-		pqSigning:  mk.pqSigning,
+		recipients:   cloneRecipientsMap(mk.recipients),
+		signPubs:     cloneSignPubs(mk.signPubs),
+		pqSigning:    mk.pqSigning,
+		pqRecipients: mk.pqRecipients,
 	}
 }
 
@@ -316,6 +341,7 @@ func (mk *MemoryKeyring) Restore(src Keyring) {
 	mk.recipients = cloneRecipientsMap(other.recipients)
 	mk.signPubs = cloneSignPubs(other.signPubs)
 	mk.pqSigning = other.pqSigning
+	mk.pqRecipients = other.pqRecipients
 }
 
 func (mk *MemoryKeyring) RenameUser(oldUser, newUser string) {
