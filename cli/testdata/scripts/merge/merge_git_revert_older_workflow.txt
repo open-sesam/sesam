@@ -1,10 +1,10 @@
 # A plain `git revert` of an older vault commit runs the audit log merge
 # driver with the reverted commit as base and its parent as theirs. The driver
 # cannot undo entries: it keeps our log untouched, lets git go on and warns
-# with the recipe. Following it records a real kill.
+# with the recipe. Pasting it as printed records a real kill.
 
 env GIT_EDITOR=true
-sesam-repo admin
+sesam-repo admin recipe.awk
 
 exec sesam tell carol --recipient $CAROL_PUBKEY --group dev
 exec git add -A
@@ -20,9 +20,13 @@ cp stdout log-before
 exec git revert --no-edit HEAD~1
 stderr 'git revert. cannot undo a sesam change'
 stderr '#[0-9]+ \+ told carol into dev'
-stderr 'sesam kick carol'
-stderr 'only if git committed the revert'
+stderr '^sesam kick carol$'
+stderr '^sesam: [0-9a-f]{12} recorded:$'
+stderr 'If git committed the revert:'
+stderr 'With --no-commit, finish the revert instead:'
+! stderr '<commit>'
 ! stderr 'semantically merged'
+cp stderr $TMPDIR/hints.txt
 
 # No merge entry, no re-encryption: the log is byte for byte HEAD's. git still
 # reverted the rest, so carol is recorded while her signing key is gone.
@@ -32,12 +36,10 @@ cmp stdout log-before
 exec sesam user list
 stdout carol
 
-# The recipe, as printed for a revert git committed.
-exec git reset --soft HEAD^
-exec git checkout HEAD -- :/.sesam ':(top,glob)**/sesam.yml'
-exec sesam kick carol
-exec git add :/.sesam ':(top,glob)**/sesam.yml'
-exec git commit -C ORIG_HEAD
+# The first recipe is for a revert git committed, pasted as printed.
+exec awk -v n=1 -f $TMPDIR/recipe.awk $TMPDIR/hints.txt
+cp stdout $TMPDIR/recipe.sh
+exec sh -e $TMPDIR/recipe.sh
 
 exec git log -1 --format=%s
 stdout 'Revert "tell carol"'
@@ -64,5 +66,19 @@ stderr 'sesam kick carol'
 ! stderr 'not an admin'
 exec git revert --abort
 
+-- recipe.awk --
+# Prints the n-th command block of sesam's hints: a paragraph set off by blank
+# lines on both sides with no line carrying a prose prefix.
+/^$/ {
+	if (para && startblank && !prose && ++blk == n) printf "%s", buf
+	para = 0; buf = ""; prevblank = 1
+	next
+}
+{
+	if (!para) { para = 1; prose = 0; startblank = prevblank }
+	if ($0 ~ /^(‼|sesam: |ℹ|●|»)/) prose = 1
+	buf = buf $0 "\n"
+	prevblank = 0
+}
 -- extra.txt --
 an unrelated secret

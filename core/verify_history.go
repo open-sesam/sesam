@@ -44,6 +44,9 @@ type AuditLogRewrittenError struct {
 	// does not hold on. Nil when Older's log was not read.
 	Dropped []AuditEntrySigned
 
+	// OlderLog is Older's log, which Dropped come from. Nil when not read.
+	OlderLog *AuditLog
+
 	Err error
 }
 
@@ -555,6 +558,7 @@ func VerifyHistory(
 					Newer:     prev.Commit,
 					SesamPath: sesamPath,
 					Dropped:   droppedEntries(prev.Log, curr.Log),
+					OlderLog:  curr.Log,
 					Err:       err,
 				}
 			}

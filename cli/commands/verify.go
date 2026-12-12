@@ -77,7 +77,7 @@ func verifyOpts(cmd *cli.Command) repo.VerifyOptions {
 
 // rewrittenHints explains a rewritten audit log: why it matters, how it
 // usually happens and how to get out.
-func rewrittenHints(ctx context.Context, sesamDir string, e *core.AuditLogRewrittenError) []string {
+func rewrittenHints(ctx context.Context, sesamDir string, e *core.AuditLogRewrittenError) []hintLine {
 	sesam := e.SesamPath
 	if rev := revertedCommit(ctx, sesamDir, e); rev != "" {
 		staged := e.Newer == core.SnapshotStaged
@@ -86,52 +86,54 @@ func rewrittenHints(ctx context.Context, sesamDir string, e *core.AuditLogRewrit
 			state = revertStaged
 		}
 
-		lines := append([]string{
-			"`git revert` cannot undo a sesam change: the audit log may only grow, so git removed the entries of " + short(rev) + " instead.",
-		}, revertHints(sesamDir, sesam, rev, state, e.Dropped, resealedSecrets(ctx, sesamDir, rev))...)
-
-		if !staged && !isHead(ctx, sesamDir, e.Newer) {
-			lines = append(lines,
-				"The revert "+short(e.Newer)+" is not the latest commit: run `git rebase -i "+short(e.Newer)+"^`, mark it `edit`",
-				"and run the steps above when the rebase stops there, then `git rebase --continue`.",
-			)
+		r := undoRecipe{
+			sesamPath: sesam,
+			rev:       rev,
+			dropped:   e.Dropped,
+			before:    statesBefore(e.OlderLog, e.Dropped),
+			resealed:  resealedSecrets(ctx, sesamDir, rev),
 		}
 
-		return indent(lines)
-	}
+		lines := append(prose(
+			"`git revert` cannot undo a sesam change: the audit log may only grow, so git removed the entries of "+short(rev)+" instead.",
+		), r.hints(state)...)
 
-	lines := []string{
-		"  Note that sesam's audit log may only grow. Every commit has to keep all entries of its parent's log.",
-		"  Dropped or rewritten entries could otherwise undo what was recorded, e.g. bring back a removed user.",
-		"  Often this happens due to git commands bringing back an older log, e.g. by one of those cases:",
-		"    - git checkout <rev> -- " + sesam + "   (or git restore --source=<rev>)",
-		"    - git revert of a commit that changed " + sesam,
-		"    - a merge conflict in " + sesam + "/audit/log.jsonl resolved by taking one side (git checkout --theirs)",
-	}
-
-	if e.Newer == core.SnapshotStaged || e.Newer == core.SnapshotWorktree {
-		// problematic log is not committed yet
-		lines = append(lines,
-			"  To fix it, take "+sesam+" from HEAD and redo your change with sesam:",
-			"",
-			"    git checkout HEAD -- ':/"+sesam+"' && sesam seal",
-		)
-
-		if e.Newer == core.SnapshotStaged {
-			lines = append(lines,
-				"",
-				"  If you are amending a commit on purpose to drop its entries, »git commit --no-verify« skips this check.",
-			)
+		if !staged && !isHead(ctx, sesamDir, e.Newer) {
+			lines = append(lines, prose(
+				"The revert "+short(e.Newer)+" is not the latest commit: run `git rebase -i "+short(e.Newer)+"^`, mark it `edit`",
+				"and run the steps above when the rebase stops there, then `git rebase --continue`.",
+			)...)
 		}
 
 		return lines
 	}
 
-	return append(lines,
-		"  To fix it, rewrite history so commit "+e.Newer+" no longer drops entries: redo it on top of its parent's log,",
-		"  or squash it with the commits around it if the result only grows the log (e.g. »git rebase -i "+e.Newer+"^«).",
-		"  Note that the change was already committed, so you will have to force-push if it was published already.",
+	lines := prose(
+		"Note that sesam's audit log may only grow. Every commit has to keep all entries of its parent's log.",
+		"Dropped or rewritten entries could otherwise undo what was recorded, e.g. bring back a removed user.",
+		"Often this happens due to git commands bringing back an older log, e.g. by one of those cases:",
+		"  - git checkout <rev> -- "+sesam+"   (or git restore --source=<rev>)",
+		"  - git revert of a commit that changed "+sesam,
+		"  - a merge conflict in "+sesam+"/audit/log.jsonl resolved by taking one side (git checkout --theirs)",
 	)
+
+	if e.Newer == core.SnapshotStaged || e.Newer == core.SnapshotWorktree {
+		// problematic log is not committed yet
+		lines = append(lines, prose("To fix it, take "+sesam+" from HEAD and redo your change with sesam:")...)
+		lines = append(lines, cmds(cdVaultCmd(sesam), "git checkout HEAD -- "+shellQuote(":/"+sesam), "sesam seal")...)
+
+		if e.Newer == core.SnapshotStaged {
+			lines = append(lines, prose("If you are amending a commit on purpose to drop its entries, `git commit --no-verify` skips this check.")...)
+		}
+
+		return lines
+	}
+
+	return append(lines, prose(
+		"To fix it, rewrite history so commit "+e.Newer+" no longer drops entries: redo it on top of its parent's log,",
+		"or squash it with the commits around it if the result only grows the log (e.g. `git rebase -i "+e.Newer+"^`).",
+		"Note that the change was already committed, so you will have to force-push if it was published already.",
+	)...)
 }
 
 func printReport(ctx context.Context, sesamDir string, opts repo.VerifyOptions, report *repo.VerifyReport) {
@@ -185,9 +187,9 @@ func printReport(ctx context.Context, sesamDir string, opts repo.VerifyOptions, 
 
 			var rewritten *core.AuditLogRewrittenError
 			if errors.As(report.HistoryError, &rewritten) {
-				for _, line := range rewrittenHints(ctx, sesamDir, rewritten) {
-					slog.Warn(line)
-				}
+				writeHints(os.Stderr, rewrittenHints(ctx, sesamDir, rewritten), func(l string) {
+					slog.Warn("  " + l)
+				})
 			}
 		} else {
 			ok("History")

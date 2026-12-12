@@ -1,9 +1,10 @@
 # A plain `git revert` of the latest vault commit is allowed, but it takes the
 # parent's audit log and so drops entries. verify names the reverted entries
-# and how to undo them with sesam; following that recipe gives a clean history.
+# and how to undo them with sesam; pasting that recipe as printed gives a clean
+# history.
 
 env GIT_EDITOR=true
-sesam-repo admin
+sesam-repo admin recipe.awk
 
 exec sesam tell bob --recipient $BOB_PUBKEY --group dev
 exec git add -A
@@ -17,11 +18,12 @@ stdout 'Revert "tell bob"'
 ! exec sesam verify --history
 stderr 'git revert. cannot undo a sesam change'
 stderr '#4 \+ told bob into dev'
-stderr 'git reset --soft HEAD\^'
-stderr 'git checkout HEAD -- :/.sesam'
-stderr 'sesam kick bob'
-stderr 'git commit -C ORIG_HEAD'
+stderr '^git reset --soft HEAD\^$'
+stderr '^git checkout HEAD -- :/.sesam'
+stderr '^sesam kick bob$'
+stderr '^git commit -C ORIG_HEAD$'
 ! stderr 'git rebase -i'
+cp stderr $TMPDIR/hints.txt
 
 # Every later commit is refused until it is fixed.
 exec sesam add extra.txt
@@ -32,12 +34,13 @@ exec rm extra.txt
 exec rm -rf .sesam/objects/extra.txt.sesam
 exec git checkout HEAD -- :/.sesam sesam.yml
 
-# The recipe, as printed.
-exec git reset --soft HEAD^
-exec git checkout HEAD -- :/.sesam ':(top,glob)**/sesam.yml'
-exec sesam kick bob
-exec git add :/.sesam ':(top,glob)**/sesam.yml'
-exec git commit -C ORIG_HEAD
+# The recipe, pasted as printed and from a subdirectory.
+exec awk -v n=1 -f $TMPDIR/recipe.awk $TMPDIR/hints.txt
+cp stdout $TMPDIR/recipe.sh
+mkdir elsewhere
+cd elsewhere
+exec sh -e $TMPDIR/recipe.sh
+cd $WORK
 
 exec git log -1 --format=%s
 stdout 'Revert "tell bob"'
@@ -55,14 +58,14 @@ exec git commit -m 'tell carol'
 exec git revert --no-commit HEAD
 ! exec git commit --no-edit
 stderr '#[0-9]+ \+ told carol into dev'
-stderr 'sesam kick carol'
-stderr 'git revert --continue'
+stderr '^sesam kick carol$'
+stderr '^git revert --continue$'
 ! stderr 'git reset --soft'
+cp stderr $TMPDIR/hints.txt
 
-exec git checkout HEAD -- :/.sesam ':(top,glob)**/sesam.yml'
-exec sesam kick carol
-exec git add :/.sesam ':(top,glob)**/sesam.yml'
-exec git revert --continue
+exec awk -v n=1 -f $TMPDIR/recipe.awk $TMPDIR/hints.txt
+cp stdout $TMPDIR/recipe.sh
+exec sh -e $TMPDIR/recipe.sh
 
 exec git log -1 --format=%s
 stdout 'Revert "tell carol"'
@@ -88,23 +91,34 @@ exec git commit -m 'change pw, add fresh'
 exec git revert --no-commit HEAD
 ! exec git commit --no-edit
 stderr 're-sealed these secrets'
-stderr 'git show --textconv .[0-9a-f]+\^:.sesam/objects/pw.sesam. > pw && sesam seal pw'
-stderr 'sesam rm fresh'
-! stderr '<path>'
+stderr '^git show --textconv .[0-9a-f]+\^:.sesam/objects/pw.sesam. > pw && sesam seal pw$'
+stderr '^sesam rm fresh$'
+! stderr '<'
 ! stderr 'objects/fresh.sesam'
+cp stderr $TMPDIR/hints.txt
 
-exec git checkout HEAD -- :/.sesam ':(top,glob)**/sesam.yml'
-exec sesam rm fresh
-exec git show --textconv 'HEAD^:.sesam/objects/pw.sesam'
-cp stdout pw
-exec sesam seal pw
-exec git add :/.sesam ':(top,glob)**/sesam.yml'
-exec git revert --continue
+exec awk -v n=1 -f $TMPDIR/recipe.awk $TMPDIR/hints.txt
+cp stdout $TMPDIR/recipe.sh
+exec sh -e $TMPDIR/recipe.sh
 
 cmp pw pw1.txt
 exec sesam verify --history
 ! stderr 'truncated'
 
+-- recipe.awk --
+# Prints the n-th command block of sesam's hints: a paragraph set off by blank
+# lines on both sides with no line carrying a prose prefix.
+/^$/ {
+	if (para && startblank && !prose && ++blk == n) printf "%s", buf
+	para = 0; buf = ""; prevblank = 1
+	next
+}
+{
+	if (!para) { para = 1; prose = 0; startblank = prevblank }
+	if ($0 ~ /^(‼|sesam: |ℹ|●|»)/) prose = 1
+	buf = buf $0 "\n"
+	prevblank = 0
+}
 -- pw1.txt --
 password=one
 -- pw2.txt --

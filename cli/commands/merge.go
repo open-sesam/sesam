@@ -188,7 +188,7 @@ func HandleMergeAuditLog(ctx context.Context, cmd *cli.Command) error {
 
 	if cr.Reverted != nil {
 		// Warn only: git still reverts the vault's other files around our log.
-		fmt.Fprint(os.Stderr, revertDriverWarning(ctx, drv.sesamDir, cr.Reverted))
+		fmt.Fprint(os.Stderr, revertDriverWarning(ctx, drv.sesamDir, drv.originPath, cr.RevertedFrom, cr.Reverted))
 		return nil
 	}
 

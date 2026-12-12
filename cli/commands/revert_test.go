@@ -2,7 +2,12 @@ package commands
 
 import (
 	"encoding/json"
+	"os/exec"
+	"slices"
+	"strings"
 	"testing"
+
+	"filippo.io/age"
 
 	"github.com/stretchr/testify/require"
 	"opensesam.org/sesam/core"
@@ -22,24 +27,52 @@ func entry(t *testing.T, seq uint64, op core.Operation, detail any) core.AuditEn
 }
 
 func TestUndoCommands(t *testing.T) {
-	// cwd is outside this sesam dir, so paths are shown sesam-relative.
-	sesamDir := t.TempDir()
+	id, err := age.GenerateX25519Identity()
+	require.NoError(t, err)
+	recp, err := core.ParseRecipient(id.Recipient().String(), nil)
+	require.NoError(t, err)
+
+	// What the log held before the dropped entries.
+	before := &core.VerifiedState{BaseState: core.BaseState[core.VerifiedUser]{
+		Users: []core.VerifiedUser{{
+			Membership: core.Membership{Name: "bob", Groups: []string{"admin", "dev ops"}},
+			Recps:      core.Recipients{recp},
+		}},
+		Secrets: []core.SecretAccess{
+			{RevealedPath: "db/pass", AccessGroups: []string{"admin", "dev"}},
+			{RevealedPath: "root", AccessGroups: []string{"admin"}},
+		},
+	}}
 
 	tests := []struct {
 		name     string
+		rev      string
 		dropped  []core.AuditEntrySigned
+		before   bool
 		resealed []string
 		want     []string
 	}{
 		{
-			name:    "tell is undone by a kill",
+			name:    "tell is undone by a kick",
 			dropped: []core.AuditEntrySigned{entry(t, 4, core.OpUserTell, core.DetailUserTell{User: "bob", Groups: []string{"dev"}})},
 			want:    []string{"sesam kick bob"},
 		},
 		{
-			name:    "kill needs the old key and groups",
+			name:    "kill tells again with the old keys and groups",
 			dropped: []core.AuditEntrySigned{entry(t, 4, core.OpUserKill, core.DetailUserKill{User: "bob"})},
-			want:    []string{"sesam tell bob --recipient <key> --group <groups>   # as before, see `sesam log`"},
+			before:  true,
+			want:    []string{"sesam tell bob --recipient " + id.Recipient().String() + " --group admin --group 'dev ops'"},
+		},
+		{
+			name:    "kill without the old state is left to fill in",
+			dropped: []core.AuditEntrySigned{entry(t, 4, core.OpUserKill, core.DetailUserKill{User: "bob"})},
+			want:    []string{"# sesam tell bob --recipient KEY --group GROUP   (fill in as before, see sesam log)"},
+		},
+		{
+			name:    "group change goes back",
+			dropped: []core.AuditEntrySigned{entry(t, 4, core.OpUserChangeGroups, core.DetailUserChangeGroups{User: "bob", NewGroups: []string{"x"}})},
+			before:  true,
+			want:    []string{"sesam tell bob --group admin --group 'dev ops'"},
 		},
 		{
 			name:    "rename goes back",
@@ -63,12 +96,31 @@ func TestUndoCommands(t *testing.T) {
 			want:    []string{"sesam rm 'db/pass word'"},
 		},
 		{
-			name:    "secret remove restores the plaintext from before",
+			name:    "secret remove restores the plaintext and access from before",
+			rev:     "abc",
 			dropped: []core.AuditEntrySigned{entry(t, 4, core.OpSecretRemove, core.DetailSecretRemove{RevealedPath: "db/pass"})},
+			before:  true,
 			want: []string{
 				"git show --textconv 'abc^:sub/.sesam/objects/db/pass.sesam' > db/pass",
-				"sesam add db/pass --group <groups>   # as before, see `sesam log`",
+				"sesam add db/pass --group dev",
 			},
+		},
+		{
+			name:    "secret remove of an unknown commit is left to do by hand",
+			dropped: []core.AuditEntrySigned{entry(t, 4, core.OpSecretRemove, core.DetailSecretRemove{RevealedPath: "db/pass"})},
+			want:    []string{"# restore db/pass from the reverted commit's parent and `sesam add` it"},
+		},
+		{
+			name:    "access change goes back",
+			dropped: []core.AuditEntrySigned{entry(t, 4, core.OpSecretChangeAccess, core.DetailSecretChangeAccess{RevealedPath: "db/pass", AccessGroups: []string{"x"}})},
+			before:  true,
+			want:    []string{"sesam add db/pass --group dev"},
+		},
+		{
+			name:    "admin is named only when it is the only group",
+			dropped: []core.AuditEntrySigned{entry(t, 4, core.OpSecretChangeAccess, core.DetailSecretChangeAccess{RevealedPath: "root", AccessGroups: []string{"x"}})},
+			before:  true,
+			want:    []string{"sesam add root --group admin"},
 		},
 		{
 			name:    "move goes back",
@@ -82,6 +134,7 @@ func TestUndoCommands(t *testing.T) {
 		},
 		{
 			name: "newest first, seal hint once at the end",
+			rev:  "abc",
 			dropped: []core.AuditEntrySigned{
 				entry(t, 4, core.OpUserTell, core.DetailUserTell{User: "bob"}),
 				entry(t, 5, core.OpSeal, core.DetailSeal{FilesSealed: 1}),
@@ -91,22 +144,23 @@ func TestUndoCommands(t *testing.T) {
 			want: []string{
 				"sesam rm s",
 				"sesam kick bob",
-				"# only if abc changed the content of a secret, restore and seal it:",
-				"git show --textconv 'abc^:sub/.sesam/objects/<path>.sesam' > '<path>' && sesam seal <path>",
+				"# if the reverted commit changed the content of a secret, restore it from its parent and `sesam seal` it",
 			},
 		},
 		{
 			name:     "seal names the secrets git saw re-sealed",
+			rev:      "abc",
 			dropped:  []core.AuditEntrySigned{entry(t, 4, core.OpSeal, core.DetailSeal{FilesSealed: 2})},
 			resealed: []string{"db/pass", "api key"},
 			want: []string{
-				"# abc re-sealed these secrets; restore and seal those whose content it changed:",
+				"# abc re-sealed these secrets; drop the lines of those whose content it did not change:",
 				"git show --textconv 'abc^:sub/.sesam/objects/db/pass.sesam' > db/pass && sesam seal db/pass",
 				"git show --textconv 'abc^:sub/.sesam/objects/api key.sesam' > 'api key' && sesam seal 'api key'",
 			},
 		},
 		{
 			name: "seal of only added secrets needs nothing",
+			rev:  "abc",
 			dropped: []core.AuditEntrySigned{
 				entry(t, 4, core.OpSecretAdd, core.DetailSecretAdd{RevealedPath: "s"}),
 				entry(t, 5, core.OpSeal, core.DetailSeal{FilesSealed: 1}),
@@ -123,75 +177,107 @@ func TestUndoCommands(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			require.Equal(t, tt.want, undoCommands(sesamDir, "sub/.sesam", "abc", tt.dropped, tt.resealed))
+			r := undoRecipe{sesamPath: "sub/.sesam", rev: tt.rev, dropped: tt.dropped, resealed: tt.resealed}
+			if tt.before {
+				r.before = make([]*core.VerifiedState, len(tt.dropped))
+				for i := range r.before {
+					r.before[i] = before
+				}
+			}
+
+			got := r.undoCommands()
+			require.Equal(t, tt.want, got)
+			requireShellSyntax(t, got)
 		})
 	}
 }
 
 func TestRevertHints(t *testing.T) {
 	dropped := []core.AuditEntrySigned{entry(t, 4, core.OpUserTell, core.DetailUserTell{User: "bob", Groups: []string{"dev"}})}
-	restore := "  git checkout HEAD -- :/.sesam ':(top,glob)**/sesam.yml'"
-	add := "  git add :/.sesam ':(top,glob)**/sesam.yml'"
+	cd := `cd "$(git rev-parse --show-toplevel)"`
+	restore := "git checkout HEAD -- :/.sesam ':(top,glob)**/sesam.yml'"
+	add := "git add :/.sesam ':(top,glob)**/sesam.yml'"
+	recorded := prose("abc recorded:", "  #4 + told bob into dev")
+	pushed := prose("This rewrites history: if the revert was pushed already, you will have to force-push.")
 
 	tests := []struct {
 		name  string
 		state revertState
-		want  []string
+		want  []hintLine
 	}{
 		{
 			name:  "staged finishes the revert",
 			state: revertStaged,
-			want: []string{
-				"abc recorded:",
-				"  #4 + told bob into dev",
-				"To undo abc, take the vault back from HEAD and record the inverse with sesam:",
-				"",
-				restore,
-				"  sesam kick bob",
-				add,
-				"  git revert --continue",
-			},
+			want: slices.Concat(recorded,
+				prose("To undo abc, take the vault back from HEAD and record the inverse with sesam:"),
+				cmds(cd, restore, "sesam kick bob", add, "git revert --continue"),
+			),
 		},
 		{
 			name:  "committed redoes the revert commit",
 			state: revertCommitted,
-			want: []string{
-				"abc recorded:",
-				"  #4 + told bob into dev",
-				"To undo abc, redo the revert commit on the vault from before it and record the inverse with sesam:",
-				"",
-				"  git reset --soft HEAD^",
-				restore,
-				"  sesam kick bob",
-				add,
-				"  git commit -C ORIG_HEAD",
-				"",
-				"This rewrites history: if the revert was pushed already, you will have to force-push.",
-			},
+			want: slices.Concat(recorded,
+				prose("To undo abc, redo the revert commit on the vault from before it and record the inverse with sesam:"),
+				cmds("git reset --soft HEAD^", cd, restore, "sesam kick bob", add, "git commit -C ORIG_HEAD"),
+				pushed,
+			),
 		},
 		{
-			name:  "unknown names both endings",
+			name:  "unknown gives one block per ending",
 			state: revertUnknown,
-			want: []string{
-				"abc recorded:",
-				"  #4 + told bob into dev",
-				"To undo abc, once git is done take the vault back from before the revert and record the inverse with sesam:",
-				"",
-				"  git reset --soft HEAD^   # only if git committed the revert, i.e. without --no-commit",
-				restore,
-				"  sesam kick bob",
-				add,
-				"  git commit -C ORIG_HEAD   # or `git revert --continue` after --no-commit",
-				"",
-				"This rewrites history: if the revert was pushed already, you will have to force-push.",
-			},
+			want: slices.Concat(recorded,
+				prose("To undo abc, once git is done take the vault back from before the revert and record the inverse with sesam.",
+					"If git committed the revert:"),
+				cmds("git reset --soft HEAD^", cd, restore, "sesam kick bob", add, "git commit -C ORIG_HEAD"),
+				prose("With --no-commit, finish the revert instead:"),
+				cmds(cd, restore, "sesam kick bob", add, "git revert --continue"),
+				pushed,
+			),
 		},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			require.Equal(t, tt.want, revertHints(t.TempDir(), ".sesam", "abc", tt.state, dropped, nil))
+			r := undoRecipe{sesamPath: ".sesam", rev: "abc", dropped: dropped}
+			require.Equal(t, tt.want, r.hints(tt.state))
 		})
+	}
+}
+
+func TestWriteHints(t *testing.T) {
+	lines := slices.Concat(prose("do this:"), cmds("a", "b"), prose("or that:"), cmds("c"))
+
+	var b strings.Builder
+	writeHints(&b, lines, func(l string) { b.WriteString("> " + l + "\n") })
+	require.Equal(t, "> do this:\n\na\nb\n\n> or that:\n\nc\n\n", b.String())
+}
+
+func TestCdVaultCmd(t *testing.T) {
+	tests := []struct {
+		sesamPath string
+		want      string
+	}{
+		{".sesam", `cd "$(git rev-parse --show-toplevel)"`},
+		{"infra/secrets/.sesam", `cd "$(git rev-parse --show-toplevel)"/infra/secrets`},
+		{"my vault/.sesam", `cd "$(git rev-parse --show-toplevel)"/'my vault'`},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.sesamPath, func(t *testing.T) {
+			require.Equal(t, tt.want, cdVaultCmd(tt.sesamPath))
+			requireShellSyntax(t, []string{tt.want})
+		})
+	}
+}
+
+// requireShellSyntax checks that lines parse as shell commands.
+func requireShellSyntax(t *testing.T, lines []string) {
+	t.Helper()
+
+	for _, l := range lines {
+		out, err := exec.CommandContext(t.Context(), "sh", "-n", "-c", l).CombinedOutput()
+		require.NoError(t, err, "%s: %s", l, out)
+		require.NotContains(t, l, "<", "placeholder or redirection from a file: %s", l)
 	}
 }
 

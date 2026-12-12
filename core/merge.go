@@ -67,6 +67,9 @@ type ConflictResolution struct {
 	// Reverted is set instead of merging when the incoming log is a truncation
 	// of the base, i.e. a `git revert`: the entries it would drop. Ours is kept.
 	Reverted []AuditEntrySigned
+
+	// RevertedFrom is the base log Reverted come from.
+	RevertedFrom *AuditLog
 }
 
 // mergeStates are the four states a resolver needs to place one of theirs'

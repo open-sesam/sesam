@@ -1,0 +1,74 @@
+# A `git revert` of a kick and a secret removal in a vault nested under sub/.
+# The recipe tells bob again with his old keys and groups, restores the secret
+# with its old access, and works when pasted from outside the vault.
+
+env GIT_EDITOR=true
+exec git init
+exec git config user.email test@sesam.dev
+exec git config user.name 'Sesam Test'
+
+cp pw.txt $TMPDIR/pw.txt
+cp recipe.awk $TMPDIR/recipe.awk
+rm pw.txt
+rm recipe.awk
+
+mkdir sub
+exec sesam init --user admin --sesam-dir sub --install-merge
+exec git add -A
+exec git commit -m 'init sesam'
+
+cd sub
+exec sesam tell bob --recipient $BOB_PUBKEY --group dev --group ops
+cp $TMPDIR/pw.txt 'my pw'
+exec sesam add 'my pw' --group dev
+exec git add -A
+exec git commit -m 'tell bob, add pw'
+
+exec sesam kick bob
+exec sesam rm 'my pw'
+exec git add -A
+exec git commit -m 'kick bob, rm pw'
+
+exec git revert --no-edit HEAD
+! exec sesam verify --history
+stderr '^cd "\$\(git rev-parse --show-toplevel\)"/sub$'
+stderr '^sesam tell bob --recipient age1[0-9a-z]+ --group dev --group ops$'
+stderr '^git show --textconv .[0-9a-f]+\^:sub/.sesam/objects/my pw.sesam. > .my pw.$'
+stderr '^sesam add .my pw. --group dev$'
+! stderr '<'
+! stderr 'fill in'
+cp stderr $TMPDIR/hints.txt
+
+# Pasted from the worktree root, outside the vault.
+cd $WORK
+exec awk -v n=1 -f $TMPDIR/recipe.awk $TMPDIR/hints.txt
+cp stdout $TMPDIR/recipe.sh
+exec sh -e $TMPDIR/recipe.sh
+
+exec git log -1 --format=%s
+stdout 'Revert "kick bob, rm pw"'
+
+cd sub
+exec sesam verify --history
+! stderr 'truncated'
+exec sesam user list
+stdout bob
+exec sesam show 'my pw'
+stdout 'password=one'
+
+-- pw.txt --
+password=one
+-- recipe.awk --
+# Prints the n-th command block of sesam's hints: a paragraph set off by blank
+# lines on both sides with no line carrying a prose prefix.
+/^$/ {
+	if (para && startblank && !prose && ++blk == n) printf "%s", buf
+	para = 0; buf = ""; prevblank = 1
+	next
+}
+{
+	if (!para) { para = 1; prose = 0; startblank = prevblank }
+	if ($0 ~ /^(‼|sesam: |ℹ|●|»)/) prose = 1
+	buf = buf $0 "\n"
+	prevblank = 0
+}
