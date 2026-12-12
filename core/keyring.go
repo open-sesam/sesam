@@ -163,7 +163,7 @@ func (mk *MemoryKeyring) SetSignPubKey(user string, newKey SignPublicKey) error 
 		}
 	}
 
-	if mk.pqSigning && newKey.Code != MhMLDSA65Ed25519Pub {
+	if mk.pqSigning && !newKey.IsPostQuantum() {
 		return fmt.Errorf("refusing non-pq signing key for %s: all signing keys are post-quantum already", user)
 	}
 
@@ -178,7 +178,7 @@ func (mk *MemoryKeyring) updatePQSigning() {
 	}
 
 	for _, key := range mk.signPubs {
-		if key.Code != MhMLDSA65Ed25519Pub {
+		if !key.IsPostQuantum() {
 			return
 		}
 	}

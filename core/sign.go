@@ -226,6 +226,11 @@ func (k SignPublicKey) Equal(other SignPublicKey) bool {
 	return k.Code == other.Code && bytes.Equal(k.Raw, other.Raw)
 }
 
+// IsPostQuantum reports whether the key's algorithm is post-quantum secure.
+func (k SignPublicKey) IsPostQuantum() bool {
+	return k.Code == MhMLDSA65Ed25519Pub
+}
+
 // renamedSigner signs with the same key under a user's new name.
 type renamedSigner struct {
 	Signer
