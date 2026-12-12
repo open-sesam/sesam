@@ -78,7 +78,7 @@ func revertDriverWarning(ctx context.Context, sesamDir string, reverted []core.A
 
 	// git writes REVERT_HEAD only after the drivers ran and exposes nothing
 	// else, so neither the reverted commit nor --no-commit can be told here.
-	lines = append(lines, revertHints(sesamDir, sesamPath, "<commit>", revertUnknown, reverted)...)
+	lines = append(lines, revertHints(sesamDir, sesamPath, "<commit>", revertUnknown, reverted, nil)...)
 
 	var b strings.Builder
 	for _, l := range lines {
@@ -91,8 +91,8 @@ func revertDriverWarning(ctx context.Context, sesamDir string, reverted []core.A
 }
 
 // revertHints lists the entries a revert of rev could not undo and how to
-// record their inverse instead.
-func revertHints(sesamDir, sesamPath, rev string, state revertState, dropped []core.AuditEntrySigned) []string {
+// record their inverse instead. resealed is passed on to undoCommands.
+func revertHints(sesamDir, sesamPath, rev string, state revertState, dropped []core.AuditEntrySigned, resealed []string) []string {
 	rev = short(rev)
 	lines := droppedLines(rev, dropped)
 
@@ -108,7 +108,7 @@ func revertHints(sesamDir, sesamPath, rev string, state revertState, dropped []c
 	}
 
 	lines = append(lines, "  "+restoreVaultCmd(sesamPath))
-	lines = append(lines, indent(undoCommands(sesamDir, sesamPath, rev, dropped))...)
+	lines = append(lines, indent(undoCommands(sesamDir, sesamPath, rev, dropped, resealed))...)
 	lines = append(lines, "  git add "+vaultPathspecs(sesamPath))
 
 	switch state {
@@ -141,7 +141,8 @@ func droppedLines(rev string, dropped []core.AuditEntrySigned) []string {
 
 // undoCommands are the sesam commands that record the inverse of dropped, in
 // reverse order. Placeholders in <> are what the entry does not say.
-func undoCommands(sesamDir, sesamPath, rev string, dropped []core.AuditEntrySigned) []string {
+// resealed are the secrets rev re-sealed (see resealedSecrets), nil if unknown.
+func undoCommands(sesamDir, sesamPath, rev string, dropped []core.AuditEntrySigned, resealed []string) []string {
 	var cmds []string
 	sealed := false
 
@@ -180,15 +181,59 @@ func undoCommands(sesamDir, sesamPath, rev string, dropped []core.AuditEntrySign
 		}
 	}
 
-	if sealed {
+	switch {
+	case !sealed:
+	case resealed == nil:
 		// A seal entry does not name its secrets, and most only re-encrypt.
 		cmds = append(cmds,
 			"# only if "+rev+" changed the content of a secret, restore and seal it:",
 			showOldCmd(sesamPath, rev, "<path>", "<path>")+" && sesam seal <path>",
 		)
+	case len(resealed) > 0:
+		// Re-encrypting alone changes an object too, so this may list more.
+		cmds = append(cmds, "# "+rev+" re-sealed these secrets; restore and seal those whose content it changed:")
+		for _, p := range resealed {
+			dst := DisplayPath(sesamDir, p)
+			cmds = append(cmds, showOldCmd(sesamPath, rev, p, dst)+" && sesam seal "+shellQuote(dst))
+		}
 	}
 
 	return cmds
+}
+
+// resealedSecrets lists the secrets whose object rev changed but neither added
+// nor removed, i.e. what its seal entries covered. Nil when git cannot tell,
+// e.g. for a root commit.
+func resealedSecrets(ctx context.Context, sesamDir, rev string) []string {
+	root, prefix, err := worktreePrefix(ctx, sesamDir)
+	if err != nil {
+		return nil
+	}
+
+	if _, ok := gitProbe(ctx, root, "rev-parse", "--verify", "-q", rev+"^^{commit}"); !ok {
+		return nil
+	}
+
+	objects := filepath.ToSlash(filepath.Join(prefix, core.SesamObjectsDir()))
+	out, err := gitOutputRaw(ctx, root,
+		"diff", "--name-only", "-z", "--no-renames", "--diff-filter=M", rev+"^", rev, "--", objects)
+	if err != nil {
+		return nil
+	}
+
+	resealed := []string{}
+	for p := range strings.SplitSeq(out, "\x00") {
+		rel, err := filepath.Rel(filepath.FromSlash(prefix), filepath.FromSlash(p))
+		if p == "" || err != nil {
+			continue
+		}
+
+		if revealed, ok := core.RevealedPath(rel); ok {
+			resealed = append(resealed, revealed)
+		}
+	}
+
+	return resealed
 }
 
 // restoreVaultCmd puts the vault and every sesam.yml back to HEAD.

@@ -313,6 +313,10 @@ secret had before a commit is in git:
 git show --textconv '<commit>^:.sesam/objects/<path>.sesam' > <path>
 ```
 
+A seal entry does not name its secrets, so `sesam verify` takes them from git:
+every secret whose object the commit changed. That includes secrets it only
+re-encrypted - restoring those is harmless, it seals the same content again.
+
 ```admonish warn
 Fixing a committed revert rewrites history. If it was pushed already, you will
 have to force-push - which a protected branch does not allow. There the

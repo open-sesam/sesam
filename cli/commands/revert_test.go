@@ -26,9 +26,10 @@ func TestUndoCommands(t *testing.T) {
 	sesamDir := t.TempDir()
 
 	tests := []struct {
-		name    string
-		dropped []core.AuditEntrySigned
-		want    []string
+		name     string
+		dropped  []core.AuditEntrySigned
+		resealed []string
+		want     []string
 	}{
 		{
 			name:    "tell is undone by a kill",
@@ -95,6 +96,25 @@ func TestUndoCommands(t *testing.T) {
 			},
 		},
 		{
+			name:     "seal names the secrets git saw re-sealed",
+			dropped:  []core.AuditEntrySigned{entry(t, 4, core.OpSeal, core.DetailSeal{FilesSealed: 2})},
+			resealed: []string{"db/pass", "api key"},
+			want: []string{
+				"# abc re-sealed these secrets; restore and seal those whose content it changed:",
+				"git show --textconv 'abc^:sub/.sesam/objects/db/pass.sesam' > db/pass && sesam seal db/pass",
+				"git show --textconv 'abc^:sub/.sesam/objects/api key.sesam' > 'api key' && sesam seal 'api key'",
+			},
+		},
+		{
+			name: "seal of only added secrets needs nothing",
+			dropped: []core.AuditEntrySigned{
+				entry(t, 4, core.OpSecretAdd, core.DetailSecretAdd{RevealedPath: "s"}),
+				entry(t, 5, core.OpSeal, core.DetailSeal{FilesSealed: 1}),
+			},
+			resealed: []string{},
+			want:     []string{"sesam rm s"},
+		},
+		{
 			name:    "an undecodable entry is skipped",
 			dropped: []core.AuditEntrySigned{{AuditEntry: core.AuditEntry{SeqID: 4, Operation: "future.op"}}},
 			want:    nil,
@@ -103,7 +123,7 @@ func TestUndoCommands(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			require.Equal(t, tt.want, undoCommands(sesamDir, "sub/.sesam", "abc", tt.dropped))
+			require.Equal(t, tt.want, undoCommands(sesamDir, "sub/.sesam", "abc", tt.dropped, tt.resealed))
 		})
 	}
 }
@@ -170,7 +190,7 @@ func TestRevertHints(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			require.Equal(t, tt.want, revertHints(t.TempDir(), ".sesam", "abc", tt.state, dropped))
+			require.Equal(t, tt.want, revertHints(t.TempDir(), ".sesam", "abc", tt.state, dropped, nil))
 		})
 	}
 }

@@ -2002,6 +2002,11 @@ git show --textconv '<commit>^:.sesam/objects/<path>.sesam' > <path>
 .EE
 
 .PP
+A seal entry does not name its secrets, so \fBsesam verify\fR takes them from git:
+every secret whose object the commit changed. That includes secrets it only
+re-encrypted - restoring those is harmless, it seals the same content again.
+
+.PP
 .RS
 
 .PP

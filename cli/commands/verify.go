@@ -88,7 +88,7 @@ func rewrittenHints(ctx context.Context, sesamDir string, e *core.AuditLogRewrit
 
 		lines := append([]string{
 			"`git revert` cannot undo a sesam change: the audit log may only grow, so git removed the entries of " + short(rev) + " instead.",
-		}, revertHints(sesamDir, sesam, rev, state, e.Dropped)...)
+		}, revertHints(sesamDir, sesam, rev, state, e.Dropped, resealedSecrets(ctx, sesamDir, rev))...)
 
 		if !staged && !isHead(ctx, sesamDir, e.Newer) {
 			lines = append(lines,

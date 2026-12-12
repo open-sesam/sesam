@@ -71,5 +71,43 @@ exec sesam verify --truncate
 exec sesam user list
 ! stdout carol
 
+# A seal entry does not name its secrets: the recipe takes them from git, and
+# leaves out a secret the same commit added.
+cp pw1.txt pw
+exec sesam add pw --group admin
+exec git add -A
+exec git commit -m 'add pw'
+
+cp pw2.txt pw
+cp pw1.txt fresh
+exec sesam add fresh --group admin
+exec sesam seal
+exec git add -A
+exec git commit -m 'change pw, add fresh'
+
+exec git revert --no-commit HEAD
+! exec git commit --no-edit
+stderr 're-sealed these secrets'
+stderr 'git show --textconv .[0-9a-f]+\^:.sesam/objects/pw.sesam. > pw && sesam seal pw'
+stderr 'sesam rm fresh'
+! stderr '<path>'
+! stderr 'objects/fresh.sesam'
+
+exec git checkout HEAD -- :/.sesam ':(top,glob)**/sesam.yml'
+exec sesam rm fresh
+exec git show --textconv 'HEAD^:.sesam/objects/pw.sesam'
+cp stdout pw
+exec sesam seal pw
+exec git add :/.sesam ':(top,glob)**/sesam.yml'
+exec git revert --continue
+
+cmp pw pw1.txt
+exec sesam verify --truncate
+! stderr 'truncated'
+
+-- pw1.txt --
+password=one
+-- pw2.txt --
+password=two
 -- extra.txt --
 an unrelated secret
