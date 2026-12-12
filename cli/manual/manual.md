@@ -1590,14 +1590,18 @@ so on. `git` cannot write those, so `sesam` does not stop you from running
 - **Reverting an older vault commit** runs the audit log merge driver. It keeps
   the log as it is and prints the same recipe. The rest of the vault, signing
   keys for instance, is still reverted by `git`, so the change stays in effect
-  until you undo it with `sesam`.
+  until you undo it with `sesam`. The driver cannot tell whether `git` will
+  commit the revert, so it prints one recipe for each case.
 
-For a revert that is already committed, the recipe redoes it on the vault from
-before it:
+The recipe is printed as a block of commands set off by blank lines, ready to
+paste into a shell from any directory of the worktree. For a revert that is
+already committed, it redoes the revert on the vault from before it:
 
 ```shell
 # Keep the revert's other changes staged:
 git reset --soft HEAD^
+# Run from the vault (here at the worktree root):
+cd "$(git rev-parse --show-toplevel)"
 # The vault as it was before the revert:
 git checkout HEAD -- :/.sesam ':(top,glob)**/sesam.yml'
 # The inverse of what the reverted commit recorded:
@@ -1628,8 +1632,10 @@ What each entry needs to be undone:
 | regenerated a signing key   | nothing - a signing key is never rolled back                               |
 | a merge                     | undo the changes it brought in one by one                                  |
 
-`sesam log` shows what groups and keys were in place before. The plaintext a
-secret had before a commit is in git:
+The recipe fills in the groups and keys that were in place before from the
+audit log. Where it cannot, the step is left as a comment to fill in by hand;
+`sesam log` shows the old values. The plaintext a secret had before a commit is
+in git:
 
 ```shell
 git show --textconv '<commit>^:.sesam/objects/<path>.sesam' > <path>
@@ -1638,6 +1644,8 @@ git show --textconv '<commit>^:.sesam/objects/<path>.sesam' > <path>
 A seal entry does not name its secrets, so `sesam verify` takes them from git:
 every secret whose object the commit changed. That includes secrets it only
 re-encrypted - restoring those is harmless, it seals the same content again.
+For a revert of an older commit, later commits may have changed those secrets
+again, so the driver prints these steps as comments to pick from.
 
 > **Warning**
 >

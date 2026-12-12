@@ -124,6 +124,8 @@ func revertDriverWarning(ctx context.Context, sesamDir, originPath string, from 
 		rev:       rev,
 		dropped:   reverted,
 		before:    statesBefore(from, reverted),
+
+		laterCommits: true,
 	}
 
 	if rev != "" {
@@ -219,6 +221,10 @@ type undoRecipe struct {
 
 	// resealed are the secrets rev re-sealed (see resealedSecrets), nil if unknown.
 	resealed []string
+
+	// laterCommits is set when commits after rev may have changed the vault,
+	// so restoring rev's parent could drop their changes too.
+	laterCommits bool
 }
 
 // hints lists the entries a revert could not undo and how to record their
@@ -334,7 +340,17 @@ func (r *undoRecipe) resealCommands(sealed bool) []string {
 		return nil
 	}
 
-	out := []string{"# " + short(r.rev) + " re-sealed these secrets; drop the lines of those whose content it did not change:"}
+	if r.laterCommits {
+		out := []string{"# " + short(r.rev) + " re-sealed these secrets; restore those whose content it changed, unless a later commit changed it again:"}
+		for _, p := range r.resealed {
+			out = append(out, "# "+commentSafe(showOldCmd(r.sesamPath, r.rev, p)+" && sesam seal "+shellQuote(p)))
+		}
+
+		return out
+	}
+
+	// Restoring a secret rev only re-encrypted seals the same content again.
+	out := []string{"# " + short(r.rev) + " re-sealed these secrets; this restores their content from before it:"}
 	for _, p := range r.resealed {
 		out = append(out, showOldCmd(r.sesamPath, r.rev, p)+" && sesam seal "+shellQuote(p))
 	}
@@ -496,14 +512,6 @@ func isHead(ctx context.Context, sesamDir, rev string) bool {
 
 	head, ok := gitProbe(ctx, root, "rev-parse", "HEAD")
 	return ok && head == rev
-}
-
-func indent(lines []string) []string {
-	for i, l := range lines {
-		lines[i] = "  " + l
-	}
-
-	return lines
 }
 
 // shellQuote quotes s for a POSIX shell unless it is plain enough as it is.

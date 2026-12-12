@@ -45,12 +45,13 @@ func TestUndoCommands(t *testing.T) {
 	}}
 
 	tests := []struct {
-		name     string
-		rev      string
-		dropped  []core.AuditEntrySigned
-		before   bool
-		resealed []string
-		want     []string
+		name         string
+		rev          string
+		dropped      []core.AuditEntrySigned
+		before       bool
+		resealed     []string
+		laterCommits bool
+		want         []string
 	}{
 		{
 			name:    "tell is undone by a kick",
@@ -153,9 +154,20 @@ func TestUndoCommands(t *testing.T) {
 			dropped:  []core.AuditEntrySigned{entry(t, 4, core.OpSeal, core.DetailSeal{FilesSealed: 2})},
 			resealed: []string{"db/pass", "api key"},
 			want: []string{
-				"# abc re-sealed these secrets; drop the lines of those whose content it did not change:",
+				"# abc re-sealed these secrets; this restores their content from before it:",
 				"git show --textconv 'abc^:sub/.sesam/objects/db/pass.sesam' > db/pass && sesam seal db/pass",
 				"git show --textconv 'abc^:sub/.sesam/objects/api key.sesam' > 'api key' && sesam seal 'api key'",
+			},
+		},
+		{
+			name:         "seal of an older commit is left to pick",
+			rev:          "abc",
+			dropped:      []core.AuditEntrySigned{entry(t, 4, core.OpSeal, core.DetailSeal{FilesSealed: 1})},
+			resealed:     []string{"db/pass"},
+			laterCommits: true,
+			want: []string{
+				"# abc re-sealed these secrets; restore those whose content it changed, unless a later commit changed it again:",
+				"# git show --textconv 'abc^:sub/.sesam/objects/db/pass.sesam' > db/pass && sesam seal db/pass",
 			},
 		},
 		{
@@ -177,7 +189,7 @@ func TestUndoCommands(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			r := undoRecipe{sesamPath: "sub/.sesam", rev: tt.rev, dropped: tt.dropped, resealed: tt.resealed}
+			r := undoRecipe{sesamPath: "sub/.sesam", rev: tt.rev, dropped: tt.dropped, resealed: tt.resealed, laterCommits: tt.laterCommits}
 			if tt.before {
 				r.before = make([]*core.VerifiedState, len(tt.dropped))
 				for i := range r.before {
