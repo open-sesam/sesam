@@ -31,7 +31,7 @@ func HandleOpen(ctx context.Context, cmd *cli.Command, r *repo.Repo) error {
 		return err
 	}
 
-	if err := r.CheckRevealable(states, paths); err != nil {
+	if err := checkRevealable(states, paths); err != nil {
 		return err
 	}
 
@@ -99,4 +99,22 @@ func printKeptEdits(states repo.SyncStates) {
 		lines,
 		"`sesam seal` keeps your version (`--force-diverged` for diverged ones), `sesam reveal <path>` takes the object (`--force-diverged` for all diverged ones).",
 	)
+}
+
+// checkRevealable refuses if `paths` could not be written by reveal, instead of
+// leaving them alone without a word.
+func checkRevealable(states repo.SyncStates, paths []string) error {
+	for _, p := range paths {
+		state, ok := states[p]
+		switch {
+		case !ok:
+			return fmt.Errorf("%s: not a tracked secret", p)
+		case state == repo.SecretStateUserHasNoAccess:
+			return fmt.Errorf("%s: you have no access to this secret", p)
+		case state == repo.SecretStateNoSealedPath:
+			return fmt.Errorf("%s: never sealed, there is nothing to reveal", p)
+		}
+	}
+
+	return nil
 }
