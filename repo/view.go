@@ -283,24 +283,6 @@ func (v *View) RefreshRevealed(ctx context.Context, states SyncStates, missing b
 	return nil
 }
 
-// CheckRevealable refuses named paths a reveal could not write, instead of
-// leaving them alone without a word.
-func (v *View) CheckRevealable(states SyncStates, paths []string) error {
-	for _, p := range paths {
-		state, ok := states[p]
-		switch {
-		case !ok:
-			return fmt.Errorf("%s: not a tracked secret", p)
-		case state == SecretStateUserHasNoAccess:
-			return fmt.Errorf("%s: you have no access to this secret", p)
-		case state == SecretStateNoSealedPath:
-			return fmt.Errorf("%s: never sealed, there is nothing to reveal", p)
-		}
-	}
-
-	return nil
-}
-
 // RevealModes returns the effective reveal mode of every known secret.
 func (v *View) RevealModes() (map[string]sesamConf.RevealMode, error) {
 	v.mu.Lock()

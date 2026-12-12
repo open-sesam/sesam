@@ -2,19 +2,20 @@ package repo
 
 import (
 	"context"
+	"errors"
 	"fmt"
-	"io"
+	"io/fs"
 	"path/filepath"
 
-	"github.com/sahib/renameio/v2"
 	"opensesam.org/sesam/core"
 	sesamConf "opensesam.org/sesam/repo/config"
 )
 
 // EditSecret reveals one secret to .sesam/tmp, runs edit on that file, copies
 // the result back into the worktree, and seals the repository. seal.Sync also
-// decides whether the plaintext or the object is the current content.
-func (r *Repo) EditSecret(ctx context.Context, revealedPath string, edit func(path string) error, seal SealOpts) error {
+// decides whether the plaintext or the object is the current content. If the
+// edit fails, a plaintext that was not there before is removed again.
+func (r *Repo) EditSecret(ctx context.Context, revealedPath string, edit func(path string) error, seal SealOpts) (err error) {
 	if edit == nil {
 		return fmt.Errorf("missing editor")
 	}
@@ -24,6 +25,14 @@ func (r *Repo) EditSecret(ctx context.Context, revealedPath string, edit func(pa
 		return err
 	}
 	defer func() { _ = r.root.Remove(tmpPath) }()
+	defer func() {
+		if err == nil || before != SecretStateNoRevealedPath {
+			return
+		}
+		if rmErr := r.root.Remove(revealedPath); rmErr != nil && !errors.Is(rmErr, fs.ErrNotExist) {
+			err = errors.Join(err, fmt.Errorf("remove revealed %s: %w", revealedPath, rmErr))
+		}
+	}()
 
 	if err := edit(filepath.Join(r.sesamDir, tmpPath)); err != nil {
 		return err
@@ -121,34 +130,12 @@ func (r *Repo) copyEditedSecret(tmpPath, revealedPath string) error {
 	if r.isClosed() {
 		return ErrClosed
 	}
-	if err := r.root.MkdirAll(filepath.Dir(revealedPath), 0o700); err != nil {
-		return fmt.Errorf("create revealed dir: %w", err)
-	}
 
-	perm := r.vstate.SecretPerm(revealedPath)
 	src, err := r.root.Open(tmpPath)
 	if err != nil {
 		return fmt.Errorf("open edited secret: %w", err)
 	}
 	defer func() { _ = src.Close() }()
 
-	dst, err := renameio.NewPendingFile(
-		revealedPath,
-		renameio.WithRoot(r.root),
-		renameio.WithTempDir(core.SesamTmpDir()),
-		renameio.WithPermissions(perm),
-	)
-	if err != nil {
-		return fmt.Errorf("create revealed file: %w", err)
-	}
-	defer func() { _ = dst.Cleanup() }()
-
-	if _, err := io.Copy(dst, src); err != nil {
-		return fmt.Errorf("copy edited secret: %w", err)
-	}
-	_ = dst.Chmod(perm)
-	if err := dst.CloseAtomicallyReplace(); err != nil {
-		return fmt.Errorf("replace revealed file: %w", err)
-	}
-	return nil
+	return writeRevealedFile(r.root, revealedPath, src, r.vstate.SecretPerm(revealedPath))
 }

@@ -395,13 +395,13 @@ func MergeSecret(ctx context.Context, root *os.Root, ids core.Identities, reveal
 	if errors.Is(err, errBinaryMerge) {
 		// git itself refuses to line-merge binary content. Keep ours as the revealed
 		// value and write both decrypted sides beside it for manual resolution.
-		if err := writeRevealedFile(root, revealedPath+".ours", ourBytes, core.DefaultSecretFileMode.Perm()); err != nil {
+		if err := writeRevealedFile(root, revealedPath+".ours", bytes.NewReader(ourBytes), core.DefaultSecretFileMode.Perm()); err != nil {
 			return res, err
 		}
-		if err := writeRevealedFile(root, revealedPath+".theirs", theirBytes, core.DefaultSecretFileMode.Perm()); err != nil {
+		if err := writeRevealedFile(root, revealedPath+".theirs", bytes.NewReader(theirBytes), core.DefaultSecretFileMode.Perm()); err != nil {
 			return res, err
 		}
-		if err := writeRevealedFile(root, revealedPath, ourBytes, ours.state.SecretPerm(revealedPath)); err != nil {
+		if err := writeRevealedFile(root, revealedPath, bytes.NewReader(ourBytes), ours.state.SecretPerm(revealedPath)); err != nil {
 			return res, err
 		}
 
@@ -416,7 +416,7 @@ func MergeSecret(ctx context.Context, root *os.Root, ids core.Identities, reveal
 	if _, err := io.Copy(buf, mergedReader); err != nil {
 		return res, fmt.Errorf("read merged %s: %w", revealedPath, err)
 	}
-	if err := writeRevealedFile(root, revealedPath, buf.Bytes(), ours.state.SecretPerm(revealedPath)); err != nil {
+	if err := writeRevealedFile(root, revealedPath, buf, ours.state.SecretPerm(revealedPath)); err != nil {
 		return res, err
 	}
 
@@ -487,7 +487,7 @@ func sealMergedSecret(root *os.Root, ids core.Identities, ours *localState, reve
 }
 
 // writeRevealedFile atomically writes data to a revealed (root-relative) path.
-func writeRevealedFile(root *os.Root, relPath string, data []byte, perm fs.FileMode) error {
+func writeRevealedFile(root *os.Root, relPath string, data io.Reader, perm fs.FileMode) error {
 	if err := core.NoSymlinks(root, relPath); err != nil {
 		return fmt.Errorf("refusing to write merged secret: %w", err)
 	}
@@ -508,7 +508,7 @@ func writeRevealedFile(root *os.Root, relPath string, data []byte, perm fs.FileM
 		return fmt.Errorf("create pending file %s: %w", relPath, err)
 	}
 
-	if _, err := fd.Write(data); err != nil {
+	if _, err := io.Copy(fd, data); err != nil {
 		_ = fd.Cleanup()
 		return fmt.Errorf("write %s: %w", relPath, err)
 	}
