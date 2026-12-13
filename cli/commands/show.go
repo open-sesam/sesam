@@ -45,6 +45,12 @@ func HandleShow(ctx context.Context, cmd *cli.Command) error {
 		AskpassRequired: askpassRequired(),
 	})
 	if err != nil {
+		// As git's textconv (a temp file or an in-repo object), an error would
+		// abort the whole git diff/log -p, e.g. in an IDE without SESAM_ID.
+		if filepath.IsAbs(object) || strings.HasSuffix(object, ".sesam") || filepath.Base(object) == "log.jsonl" {
+			_, err := fmt.Fprintf(os.Stdout, "<sesam: cannot decrypt: %v>\n", err)
+			return err
+		}
 		return err
 	}
 
