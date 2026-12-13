@@ -3,7 +3,8 @@ package docgen
 import (
 	"bytes"
 	_ "embed"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"fmt"
 	"sort"
 	"strings"
@@ -55,7 +56,7 @@ func ConfigReference() (string, error) {
 type cfgSchema struct {
 	Title                string                `json:"title"`
 	Description          string                `json:"description"`
-	Type                 json.RawMessage       `json:"type"` // string or []string
+	Type                 jsontext.Value        `json:"type"` // string or []string
 	Properties           map[string]*cfgSchema `json:"properties"`
 	AdditionalProperties cfgAdditional         `json:"additionalProperties"`
 	Items                *cfgSchema            `json:"items"`
@@ -64,7 +65,7 @@ type cfgSchema struct {
 	Ref                  string                `json:"$ref"`
 	Defs                 map[string]*cfgSchema `json:"$defs"`
 	Required             []string              `json:"required"`
-	Default              json.RawMessage       `json:"default"`
+	Default              jsontext.Value        `json:"default"`
 	Minimum              *float64              `json:"minimum"`
 	Maximum              *float64              `json:"maximum"`
 	MinLength            *int                  `json:"minLength"`
@@ -186,7 +187,7 @@ func cfgFormatType(t string, s *cfgSchema) string {
 }
 
 // cfgDefaultStr formats a raw JSON default value as a plain string.
-func cfgDefaultStr(raw json.RawMessage) string {
+func cfgDefaultStr(raw jsontext.Value) string {
 	if len(raw) == 0 {
 		return ""
 	}

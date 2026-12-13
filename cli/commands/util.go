@@ -2,7 +2,6 @@ package commands
 
 import (
 	"context"
-	jsonv1 "encoding/json"
 	jsonv2 "encoding/json/v2"
 	"fmt"
 	"log/slog"
@@ -143,9 +142,9 @@ func resolveGroups(cmd *cli.Command, required bool) (groups []string, additive b
 }
 
 func printJSON(value any) error {
-	// v1 semantics (tags, omitempty), but an empty list is [] rather than
-	// null, so consumers need no null check.
-	raw, err := jsonv2.Marshal(value, jsonv1.DefaultOptionsV1(), jsonv2.FormatNilSliceAsNull(false))
+	// v2 writes an empty list as [] rather than null, so consumers need no
+	// null check. Unlike v1 it does not sort map keys by itself.
+	raw, err := jsonv2.Marshal(value, jsonv2.Deterministic(true))
 	if err != nil {
 		return err
 	}

@@ -2,7 +2,7 @@ package commands
 
 import (
 	"context"
-	"encoding/json"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"io"
@@ -271,7 +271,7 @@ func fetchLatestReleaseTag(ctx context.Context) (string, error) {
 	var payload struct {
 		TagName string `json:"tag_name"`
 	}
-	if err := json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&payload); err != nil {
+	if err := json.UnmarshalRead(io.LimitReader(resp.Body, 1<<20), &payload); err != nil {
 		return "", err
 	}
 	if payload.TagName == "" {

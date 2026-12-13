@@ -2,7 +2,7 @@ package commands
 
 import (
 	"context"
-	"encoding/json"
+	"encoding/json/v2"
 	"fmt"
 	"log/slog"
 	"os"
@@ -405,7 +405,7 @@ func readTheirState(sesamDir, rev string) (*core.VerifiedState, error) {
 	defer func() { _ = fd.Close() }()
 
 	var state core.VerifiedState
-	if err := json.NewDecoder(fd).Decode(&state); err != nil {
+	if err := json.UnmarshalRead(fd, &state); err != nil {
 		return nil, fmt.Errorf("read %s: %w", theirsVStatePath(rev), err)
 	}
 

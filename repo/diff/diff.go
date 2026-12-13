@@ -46,11 +46,11 @@ type Change struct {
 
 	// FileMode is the declared effective mode for secret.add and
 	// secret.change_mode.
-	FileMode core.SecretFileMode `json:"mode,omitempty"`
+	FileMode core.SecretFileMode `json:"mode,omitzero"`
 
 	// OldFileMode is the mode being replaced by Mode, for secret.change_mode.
 	// Informational like Old.
-	OldFileMode core.SecretFileMode `json:"old_mode,omitempty"`
+	OldFileMode core.SecretFileMode `json:"old_mode,omitzero"`
 }
 
 // Diff is the ordered set of changes between the verified and the declared

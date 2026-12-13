@@ -1,6 +1,8 @@
 package commands
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -81,4 +83,25 @@ func TestMergeDriverSummaryNoDecisions(t *testing.T) {
 	// the decision list is omitted entirely.
 	require.Contains(t, out, "sesam: both sides changed the audit log.")
 	require.NotContains(t, out, "automated decisions you might want to review")
+}
+
+// TestTheirStateRoundTrip pins that the parked state reads back as written. A
+// zero mode means "default": written as "0600", it would read back as an
+// explicit mode and look like a mode change to the merge.
+func TestTheirStateRoundTrip(t *testing.T) {
+	sesamDir := t.TempDir()
+	require.NoError(t, os.MkdirAll(filepath.Join(sesamDir, core.SesamTmpDir()), 0o700))
+
+	want := &core.VerifiedState{BaseState: core.BaseState[core.VerifiedUser]{
+		Users: []core.VerifiedUser{},
+		Secrets: []core.SecretAccess{
+			{RevealedPath: "default", AccessGroups: []string{"admin"}},
+			{RevealedPath: "explicit", AccessGroups: []string{"admin"}, FileMode: 0o644},
+		},
+	}}
+	require.NoError(t, writeJSONFile(filepath.Join(sesamDir, theirsVStatePath("abc")), want))
+
+	got, err := readTheirState(sesamDir, "abc")
+	require.NoError(t, err)
+	require.Equal(t, want.Secrets, got.Secrets)
 }
