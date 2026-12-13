@@ -68,6 +68,19 @@ exec sesam verify --all
 ! stderr 'invalid signature'
 ! stderr 'a seal is pending'
 
+# A stale secret: its plaintext matches the committed object, but is older
+# than the sealed one. The seal skips stale secrets, so the regen refreshes it.
+cp base.orig stale.txt
+exec sesam add stale.txt
+exec git add -A
+exec git commit -m 'add stale.txt'
+cp changed.orig stale.txt
+exec sesam seal
+cp base.orig stale.txt
+exec touch -t 200001010000 stale.txt
+exec sesam status
+stdout 'S stale.txt'
+
 # Secrets without plaintext: a manual one never revealed, an auto one deleted.
 # The regen reveals them for its seal and removes them again, so their footers
 # get re-signed and they stay readable.
@@ -79,8 +92,10 @@ exec sesam add deep/auto.txt
 rm manual.txt
 rm deep
 exec sesam user regen-sign-key --all
+! stderr 'not sealed'
 ! exists manual.txt
 ! exists deep
+cmp stale.txt changed.orig
 exec sesam verify --all
 ! stderr 'invalid signature'
 exec sesam reveal manual.txt
@@ -100,3 +115,7 @@ stderr 'exactly one of <user>, --all or --non-pq'
 manual secret
 -- auto.orig --
 auto secret
+-- base.orig --
+base
+-- changed.orig --
+changed

@@ -177,8 +177,9 @@ func HandleUserRegenerateSignKey(ctx context.Context, cmd *cli.Command, r *repo.
 	}
 
 	// New signing keys orphan the footers the old ones signed, and the seal
-	// re-signs only those with plaintext beside them. So the missing
-	// plaintext is revealed for the duration and removed again.
+	// re-signs only those with current plaintext beside them. So stale
+	// plaintext is refreshed, and missing plaintext is revealed for the
+	// duration and removed again.
 	sync := syncOpts(ctx, r.SesamDir())
 	states, err := r.SyncStates(ctx, sync)
 	if err != nil {
@@ -187,7 +188,7 @@ func HandleUserRegenerateSignKey(ctx context.Context, cmd *cli.Command, r *repo.
 
 	sync.Paths = states.Paths(repo.SecretStateNoRevealedPath)
 	defer removeRevealed(ctx, r, sync)
-	if err := r.RevealPaths(ctx, sync.Paths); err != nil {
+	if err := r.RevealPaths(ctx, states.Paths(repo.SecretStateNoRevealedPath, repo.SecretStateStale)); err != nil {
 		return fmt.Errorf("reveal secrets before regenerating signing keys: %w", err)
 	}
 
