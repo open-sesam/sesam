@@ -147,7 +147,7 @@ Deeper support for \fBenv\fR files.
 \fB--help, -h\fP: show help
 
 .PP
-\fB--identity, -i\fP="": Path to the age identity (can be given several times) [$SESAM_ID, $SESAM_IDENTITY]
+\fB--identity, -i\fP="": Path to an age identity; repeat or separate by commas to add more, e.g. old keys for git history [$SESAM_ID, $SESAM_IDENTITY]
 
 .PP
 \fB--lock-timeout\fP="": Repository lock wait timeout (e.g. 5s, 30s, 2m) [$SESAM_LOCK_TIMEOUT] (default: 5s)
@@ -743,6 +743,16 @@ then you never need to specify the identity path again:
 
 .PP
 (\fBSESAM_IDENTITY\fR works too.)
+
+.PP
+If you ever replace your key, keep the old one in the list, separated by a comma:
+
+.PP
+\fBexport SESAM_ID=~/.ssh/new-key,~/.ssh/old-key\fR
+
+.PP
+Old versions of the secrets in git history stay encrypted to the old key, so
+without it \fBgit log -p\fR shows a placeholder instead of their content.
 
 .PP
 The rest of this guide assumes that you've exported this environment variable.
@@ -1411,7 +1421,9 @@ age-keygen -pq -o ~/.config/sesam/identity.age
 A repository can switch user by user. Add a post-quantum key for a user (with
 \fBsesam tell <user> --recipient <key>\fR, or in \fBsesam.yml\fR and \fBsesam config apply\fR) and
 remove the old one. Note that we allow this for migration purposes, while the
-\fBage\fR CLI does not allow it.
+\fBage\fR CLI does not allow it. Keep the old key in your \fBSESAM_ID\fR
+(\fBSESAM_ID=new-key,old-key\fR), since older versions in git history are encrypted
+to it only.
 
 .PP
 .RS
@@ -1658,11 +1670,13 @@ Beside the changed plaintext, it will also show you a JSON representation of how
 
 .PP
 Remember that \fBgit\fR sees only the files in \fB\&.sesam/objects\fR, so that path will
-appear in \fBgit\fR output instead of the actual revealed path. If you do not have access
-to a file, then the diff output will be empty.
+appear in \fBgit\fR output instead of the actual revealed path. A secret you cannot
+decrypt shows a placeholder like \fB<sesam: not a recipient of this secret>\fR\&.
 
 .PP
-Files you don't have access to will not be shown.
+That includes old versions encrypted to a key you have replaced since, so keep
+your old keys in \fBSESAM_ID\fR, separated by commas:
+\fBSESAM_ID=~/.ssh/new-key,~/.ssh/old-key\fR\&.
 
 .SS Hooks
 \fBgit >= 2.54.0\fR supports setting multiple hooks for a single

@@ -12,10 +12,12 @@ Try for example committing your secrets and then run `git log -p` to see how sec
 Beside the changed plaintext, it will also show you a JSON representation of how the audit log changed.
 
 Remember that `git` sees only the files in `.sesam/objects`, so that path will
-appear in `git` output instead of the actual revealed path. If you do not have access
-to a file, then the diff output will be empty.
+appear in `git` output instead of the actual revealed path. A secret you cannot
+decrypt shows a placeholder like `<sesam: not a recipient of this secret>`.
 
-Files you don't have access to will not be shown.
+That includes old versions encrypted to a key you have replaced since, so keep
+your old keys in `SESAM_ID`, separated by commas:
+`SESAM_ID=~/.ssh/new-key,~/.ssh/old-key`.
 
 ## Hooks
 

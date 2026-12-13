@@ -54,7 +54,7 @@ sesam [GLOBAL OPTIONS] [command [COMMAND OPTIONS]] [ARGUMENTS...]
 
 **--help, -h**: show help
 
-**--identity, -i**="": Path to the age identity (can be given several times) \[$SESAM_ID, $SESAM_IDENTITY\]
+**--identity, -i**="": Path to an age identity; repeat or separate by commas to add more, e.g. old keys for git history \[$SESAM_ID, $SESAM_IDENTITY\]
 
 **--lock-timeout**="": Repository lock wait timeout (e.g. 5s, 30s, 2m) \[$SESAM_LOCK_TIMEOUT\] (default: 5s)
 

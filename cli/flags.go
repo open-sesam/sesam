@@ -77,7 +77,7 @@ var flagsGeneral = []cli.Flag{
 	&cli.StringSliceFlag{
 		Name:    "identity",
 		Aliases: []string{"i"},
-		Usage:   "Path to the age identity (can be given several times)",
+		Usage:   "Path to an age identity; repeat or separate by commas to add more, e.g. old keys for git history",
 		Sources: cli.EnvVars("SESAM_ID", "SESAM_IDENTITY"),
 	},
 	&cli.StringFlag{

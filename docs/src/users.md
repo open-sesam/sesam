@@ -66,7 +66,9 @@ age-keygen -pq -o ~/.config/sesam/identity.age
 A repository can switch user by user. Add a post-quantum key for a user (with
 `sesam tell <user> --recipient <key>`, or in `sesam.yml` and `sesam config apply`) and
 remove the old one. Note that we allow this for migration purposes, while the
-`age` CLI does not allow it.
+`age` CLI does not allow it. Keep the old key in your `SESAM_ID`
+(`SESAM_ID=new-key,old-key`), since older versions in git history are encrypted
+to it only.
 
 ```admonish warning
 Until the last non-pq key is gone, every secret is still only as safe as that

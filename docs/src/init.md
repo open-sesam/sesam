@@ -46,6 +46,13 @@ then you never need to specify the identity path again:
 
 (`SESAM_IDENTITY` works too.)
 
+If you ever replace your key, keep the old one in the list, separated by a comma:
+
+`export SESAM_ID=~/.ssh/new-key,~/.ssh/old-key`
+
+Old versions of the secrets in git history stay encrypted to the old key, so
+without it `git log -p` shows a placeholder instead of their content.
+
 The rest of this guide assumes that you've exported this environment variable.
 ```
 

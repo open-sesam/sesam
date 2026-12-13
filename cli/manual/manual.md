@@ -112,7 +112,7 @@ built another tool.
 
 **--help, -h**: show help
 
-**--identity, -i**="": Path to the age identity (can be given several times) \[$SESAM_ID, $SESAM_IDENTITY\]
+**--identity, -i**="": Path to an age identity; repeat or separate by commas to add more, e.g. old keys for git history \[$SESAM_ID, $SESAM_IDENTITY\]
 
 **--lock-timeout**="": Repository lock wait timeout (e.g. 5s, 30s, 2m) \[$SESAM_LOCK_TIMEOUT\] (default: 5s)
 
@@ -592,6 +592,13 @@ This command will do the following:
 > `export SESAM_ID=~/.ssh/whatever-key-you-want`
 >
 > (`SESAM_IDENTITY` works too.)
+>
+> If you ever replace your key, keep the old one in the list, separated by a comma:
+>
+> `export SESAM_ID=~/.ssh/new-key,~/.ssh/old-key`
+>
+> Old versions of the secrets in git history stay encrypted to the old key, so
+> without it `git log -p` shows a placeholder instead of their content.
 >
 > The rest of this guide assumes that you've exported this environment variable.
 
@@ -1148,7 +1155,9 @@ age-keygen -pq -o ~/.config/sesam/identity.age
 A repository can switch user by user. Add a post-quantum key for a user (with
 `sesam tell <user> --recipient <key>`, or in `sesam.yml` and `sesam config apply`) and
 remove the old one. Note that we allow this for migration purposes, while the
-`age` CLI does not allow it.
+`age` CLI does not allow it. Keep the old key in your `SESAM_ID`
+(`SESAM_ID=new-key,old-key`), since older versions in git history are encrypted
+to it only.
 
 > **Warning**
 >
@@ -1350,10 +1359,12 @@ Try for example committing your secrets and then run `git log -p` to see how sec
 Beside the changed plaintext, it will also show you a JSON representation of how the audit log changed.
 
 Remember that `git` sees only the files in `.sesam/objects`, so that path will
-appear in `git` output instead of the actual revealed path. If you do not have access
-to a file, then the diff output will be empty.
+appear in `git` output instead of the actual revealed path. A secret you cannot
+decrypt shows a placeholder like `<sesam: not a recipient of this secret>`.
 
-Files you don't have access to will not be shown.
+That includes old versions encrypted to a key you have replaced since, so keep
+your old keys in `SESAM_ID`, separated by commas:
+`SESAM_ID=~/.ssh/new-key,~/.ssh/old-key`.
 
 ### Hooks
 
