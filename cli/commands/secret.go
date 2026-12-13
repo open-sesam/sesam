@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	"path/filepath"
 
 	"github.com/urfave/cli/v3"
 	"opensesam.org/sesam/core"
@@ -146,6 +147,12 @@ func HandleMove(ctx context.Context, cmd *cli.Command, r *repo.Repo) error {
 
 	if oldRevealedPath == "" || newRevealedPath == "" {
 		return fmt.Errorf("need <old> and <new>")
+	}
+
+	// A trailing slash means "into this directory", as with mv(1); resolve it
+	// before toRepoPaths cleans the slash away.
+	if os.IsPathSeparator(newRevealedPath[len(newRevealedPath)-1]) {
+		newRevealedPath = filepath.Join(newRevealedPath, filepath.Base(oldRevealedPath))
 	}
 
 	paths, err := toRepoPaths(r.SesamDir(), []string{oldRevealedPath, newRevealedPath})
