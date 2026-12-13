@@ -373,8 +373,7 @@ func (sm *SecretManager) sealOrPreserve(revealedPath string, all bool, advice Se
 
 // resealObject re-encrypts the object of a secret without plaintext on disk
 // for its current recipients. The object is verified first, so a reseal never
-// signs content its sealer was not allowed to write; an object that does not
-// verify is kept as it is.
+// signs content its sealer was not allowed to write.
 func (sm *SecretManager) resealObject(revealedPath, dest string, footer *secretFooter) (*secretFooter, error) {
 	// Buffered in .sesam/tmp, not streamed, otherwise big secrets could knock us out.
 	tmpPath := filepath.Join(sesamTmpDir(sm.base), "reseal-"+rand.Text())
@@ -396,14 +395,7 @@ func (sm *SecretManager) resealObject(revealedPath, dest string, footer *secretF
 		return footer, nil
 	}
 	if err != nil {
-		// Keeping the object is what a seal without this reseal did; failing
-		// would block every seal, e.g. a plugin identity without a TTY in a hook.
-		slog.Warn(
-			"seal: cannot reseal object without plaintext, it stays readable for its old recipients",
-			slog.String("path", revealedPath),
-			slog.Any("err", err),
-		)
-		return footer, nil
+		return nil, fmt.Errorf("verify object before reseal: %w", err)
 	}
 
 	if _, err := plain.Seek(0, io.SeekStart); err != nil {
