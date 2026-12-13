@@ -702,8 +702,9 @@ func gitConfigCheck(ctx context.Context, env doctorEnv) DoctorCheck {
 		once.Do(func() { checks, loadErr = repo.CheckGitConfig(ctx, env.sesamDir) })
 	}
 
-	// Every entry is optional: each has an init flag to opt out of it.
-	entry := func(path, initFlag string) DoctorCheck {
+	// Every entry is optional: each has an init flag to opt out of it. purpose
+	// says what it is for, missing what breaks without it.
+	entry := func(path, initFlag, purpose, missing string) DoctorCheck {
 		return &genericCheck{name: path, run: func() DoctorDiagnosis {
 			load()
 			if loadErr != nil {
@@ -715,10 +716,10 @@ func gitConfigCheck(ctx context.Context, env doctorEnv) DoctorCheck {
 				}
 				switch {
 				case c.OK:
-					return docHealthy("set as expected")
+					return docHealthy("set - " + purpose)
 				case c.Actual == "":
 					return docWarn(
-						"not set - this optional part is not installed",
+						"not set - "+missing,
 						fmt.Sprintf("run »sesam init --%s« to enable it", initFlag),
 					)
 				default:
@@ -745,10 +746,23 @@ func gitConfigCheck(ctx context.Context, env doctorEnv) DoctorCheck {
 			return docHealthy("sesam git drivers (each checked below)")
 		},
 		subChecks: []DoctorCheck{
-			entry("merge.sesam-merge.name", "install-merge"),
-			entry("merge.sesam-merge.driver", "install-merge"),
-			entry("diff.sesam-diff.textconv", "install-diff"),
-			entry("alias.sesam", "install-alias"),
+			// .gitattributes names these drivers either way; git falls back to
+			// its own text merge for one that is not configured.
+			entry("merge.sesam-merge-secret.driver", "install-merge",
+				"merges secrets by their plaintext",
+				"git merges secrets as ciphertext, so every change made on both sides conflicts"),
+			entry("merge.sesam-merge-log.driver", "install-merge",
+				"merges the audit log",
+				"git merges the audit log as text, which leaves it unreadable after concurrent changes"),
+			entry("merge.sesam-ours.driver", "install-merge",
+				"keeps our sesam.yml and signing keys on merge",
+				"git merges sesam.yml and the signing keys itself instead of keeping ours"),
+			entry("diff.sesam-diff.textconv", "install-diff",
+				"shows decrypted diffs",
+				"»git diff« and »git log -p« show ciphertext"),
+			entry("alias.sesam", "install-alias",
+				"»git sesam« runs sesam",
+				"»git sesam« does not work"),
 		},
 	}
 }

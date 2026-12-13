@@ -52,6 +52,16 @@ exec sesam doctor
 stdout 'sesam init --install-diff'
 stdout 'sesam init --install-alias'
 
+# Every merge driver .gitattributes names is checked under its real key: git
+# would text-merge the audit log without its driver.
+exec sesam doctor
+stdout 'merge.sesam-merge-secret.driver: set'
+stdout 'merge.sesam-ours.driver: set'
+exec git config --local --unset merge.sesam-merge-log.driver
+exec sesam doctor
+stdout 'merge.sesam-merge-log.driver: not set - git merges the audit log as text'
+stdout 'sesam init --install-merge'
+
 # No user needs an age plugin to be encrypted for yet.
 exec sesam doctor
 stdout 'recipient-plugins: no recipient needs an age plugin to encrypt'

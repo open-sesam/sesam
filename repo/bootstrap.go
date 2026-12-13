@@ -241,7 +241,7 @@ func clearGitIgnore(sesamDir string) error {
 // gitConfigEntry is one git-config key sesam manages, together with the value
 // `sesam init` installs for it.
 type gitConfigEntry struct {
-	display    string // dotted path, e.g. "merge.sesam-merge.driver"
+	display    string // dotted path, e.g. "merge.sesam-merge-secret.driver"
 	section    string
 	subsection string // empty for plain sections such as "alias"
 	option     string
@@ -327,11 +327,11 @@ func expectedGitConfig(ctx context.Context, r *core.Git, sesamDir string) ([]git
 	}
 
 	baseEntries := []gitConfigEntry{
-		{"merge.sesam-merge.name", "merge", "sesam-merge-secret" + suffix, "name", "sesam-secret merge driver", true},
-		{"merge.sesam-merge.driver", "merge", "sesam-merge-secret" + suffix, "driver", mergeSecretCmd, true},
-		{"merge.sesam-merge.name", "merge", "sesam-merge-log" + suffix, "name", "sesam-audit-log merge driver", false},
-		{"merge.sesam-merge.driver", "merge", "sesam-merge-log" + suffix, "driver", mergeLogCmd, false},
-		{"merge.sesam-ours.driver", "merge", "sesam-ours" + suffix, "driver", "true", false},
+		{"merge.sesam-merge-secret.name", "merge", "sesam-merge-secret" + suffix, "name", "sesam-secret merge driver", false},
+		{"merge.sesam-merge-secret.driver", "merge", "sesam-merge-secret" + suffix, "driver", mergeSecretCmd, true},
+		{"merge.sesam-merge-log.name", "merge", "sesam-merge-log" + suffix, "name", "sesam-audit-log merge driver", false},
+		{"merge.sesam-merge-log.driver", "merge", "sesam-merge-log" + suffix, "driver", mergeLogCmd, true},
+		{"merge.sesam-ours.driver", "merge", "sesam-ours" + suffix, "driver", "true", true},
 		{"diff.sesam-diff.textconv", "diff", "sesam-diff" + suffix, "textconv", textconvCmd, true},
 		{"alias.sesam", "alias", "", "sesam", gitAliasCmd, true},
 	}
