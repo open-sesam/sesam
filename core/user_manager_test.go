@@ -138,6 +138,16 @@ func TestUserKillSuccess(t *testing.T) {
 	require.False(t, exists)
 }
 
+func TestUserKillSelf(t *testing.T) {
+	um, _ := buildTestUserManager(t)
+	self := um.signer.UserName()
+
+	err := um.UserKill(self)
+	require.ErrorContains(t, err, "cannot remove yourself")
+	_, exists := um.state.UserExists(self)
+	require.True(t, exists)
+}
+
 func TestUserKillNonAdmin(t *testing.T) {
 	sesamDir := testRepo(t)
 	admin := newTestUser(t, "admin")

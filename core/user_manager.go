@@ -130,6 +130,13 @@ func (um *UserManager) UserKill(user string) error {
 		return fmt.Errorf("need to be admin for killing users")
 	}
 
+	// The remover signs the entry and the reseal after it, which a removed
+	// user no longer can: the repo would be left with a pending seal nobody
+	// holding this identity can finish.
+	if user == um.signer.UserName() {
+		return fmt.Errorf("cannot remove yourself (%s) - another admin has to do it", user)
+	}
+
 	wasPQ := AllRecipients(um.state.keyring).AllPostQuantum()
 	if err := um.state.FeedEntry(
 		um.signer,
