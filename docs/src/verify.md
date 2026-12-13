@@ -119,6 +119,17 @@ keyring and flags any public key that maps to more than one user.
 
 This will be run on `sesam verify --key-reuse`
 
+### Post-quantum check
+
+Lists the users that still hold non-post-quantum signing keys or
+recipients, with the command that migrates them. See
+[Post-quantum keys](users.md#post-quantum-keys).
+
+This will be run on `sesam verify --post-quantum`
+
+It only warns, but does not fail the verify for now. This may change in future
+versions, depending on the state of cryptography at that point in time.
+
 ### Config check
 
 Check that `sesam.yml` does not declare a change that already arrived committed
@@ -132,4 +143,4 @@ This will be run on `sesam verify --config`
 
 `sesam verify` without a check selected runs all of the above at once, except
 the config check. `sesam verify --all` runs the config check too. Both exit
-non-zero if any check other than the key source check fails.
+non-zero if any check other than the key source and post-quantum checks fails.

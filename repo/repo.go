@@ -669,6 +669,10 @@ type VerifyOptions struct {
 	// audit log. Off in hooks: it costs a decryption (a touch or KMS request
 	// for plugin identities).
 	SignKey bool
+
+	// PostQuantum reports users still holding classic signing keys or
+	// recipients. It only warns: classic repositories stay valid.
+	PostQuantum bool
 }
 
 // VerifyReport carries the per-check outcome from Verify.
@@ -686,6 +690,11 @@ type VerifyReport struct {
 	// config committed at HEAD would already carry out on its own. Verify only
 	// reports it: applying (or not) is still the applier's call, force or otherwise.
 	CommittedConfigChanges []diff.Change `json:"committed_config_changes,omitempty"`
+
+	// ClassicSignKeyUsers and ClassicRecipientUsers are not post-quantum yet.
+	// They do not affect OK().
+	ClassicSignKeyUsers   []string `json:"non_pq_sign_key_users,omitempty"`
+	ClassicRecipientUsers []string `json:"non_pq_recipient_users,omitempty"`
 }
 
 // OK reports whether every requested check passed.

@@ -20,6 +20,11 @@ stdout '## System'
 stdout '## Git'
 stdout '## Summary'
 
+# The test identities are classic, the signing keys sesam generates are hybrid.
+stdout 'quantum-risk: non-pq keys held by admin'
+stdout 'age-keygen -pq'
+stdout 'every signing key is hybrid'
+
 # The clipboard check reports what `sesam show --clip` would actually pick.
 # With the env overrides in place it must name them rather than probe the
 # system, which is also how it stays green on a headless CI box.

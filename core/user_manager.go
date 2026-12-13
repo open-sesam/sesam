@@ -6,7 +6,9 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"os"
+	"slices"
 )
 
 type UserManager struct {
@@ -83,13 +85,6 @@ func (um *UserManager) UserTell(
 		return err
 	}
 
-	// audit key needs to be accessible by all recipients, including the new user.
-	// FeedEntry hasn't run yet so the new user isn't in the keyring; add explicitly.
-	allRecps := append(AllRecipients(um.state.keyring), recps...)
-	if err := um.log.WriteAuditKey(allRecps); err != nil {
-		return err
-	}
-
 	newUserSigner, err := GenerateSignKeyAt(
 		um.root,
 		um.base,
@@ -100,10 +95,7 @@ func (um *UserManager) UserTell(
 		return fmt.Errorf("failed to generate signing key: %w", err)
 	}
 
-	newUserSignKeyStr := MulticodeEncode(
-		newUserSigner.PublicKey(),
-		MhEd25519Pub,
-	)
+	newUserSignKeyStr := newUserSigner.PublicKey().String()
 	if err := um.state.FeedEntry(
 		um.signer,
 		newAuditEntry(um.signer.UserName(), &DetailUserTell{
@@ -113,10 +105,12 @@ func (um *UserManager) UserTell(
 			SignPubKey: newUserSignKeyStr,
 		}),
 	); err != nil {
+		_ = um.root.Remove(signKeyPath(um.base, user))
 		return err
 	}
 
-	return nil
+	// audit key needs to be accessible by all recipients, including the new user.
+	return um.writeAuditKey()
 }
 
 func (um *UserManager) ShowUser(user string, dst io.Writer) (bool, error) {
@@ -136,6 +130,7 @@ func (um *UserManager) UserKill(user string) error {
 		return fmt.Errorf("need to be admin for killing users")
 	}
 
+	wasPQ := AllRecipients(um.state.keyring).AllPostQuantum()
 	if err := um.state.FeedEntry(
 		um.signer,
 		newAuditEntry(um.signer.UserName(), &DetailUserKill{
@@ -150,9 +145,24 @@ func (um *UserManager) UserKill(user string) error {
 	}
 
 	// audit log needs to be re-encrypted with a fresh key to keep out the deleted user.
-	allRecps := AllRecipients(um.state.keyring)
-	if err := um.log.RotateKey(um.signer, allRecps); err != nil {
+	return um.rotateAuditKey(wasPQ)
+}
+
+// writeAuditKey re-encrypts the audit key to all recipients in the keyring.
+func (um *UserManager) writeAuditKey() error {
+	return um.log.WriteAuditKey(AllRecipients(um.state.keyring))
+}
+
+// rotateAuditKey gives the audit log a fresh key after recipients left. wasPQ
+// tells whether all recipients were post-quantum before they left.
+func (um *UserManager) rotateAuditKey(wasPQ bool) error {
+	recps := AllRecipients(um.state.keyring)
+	if err := um.log.RotateKey(um.signer, recps); err != nil {
 		return err
+	}
+
+	if !wasPQ && recps.AllPostQuantum() {
+		slog.Warn("switched to post-quantum keys: older versions of the secrets in git history stay encrypted to the non-pq keys, so rotate the secret values")
 	}
 
 	return nil
@@ -227,6 +237,21 @@ func (um *UserManager) UserAddRecipient(ctx context.Context, user string, pubKey
 		return err
 	}
 
+	// Re-adding known keys must not rotate the sign key: that would only
+	// invalidate the footers this user signed. A changed source is still logged.
+	var newKeys, newSource bool
+	if vu, ok := um.state.UserExists(user); ok {
+		for _, recp := range recps {
+			idx := slices.IndexFunc(vu.Recps, func(r *Recipient) bool { return r.Equal(recp) })
+			newKeys = newKeys || idx < 0
+			newSource = newSource || (idx >= 0 && vu.Recps[idx].Source != recp.Source)
+		}
+		if !newKeys && !newSource {
+			slog.Info("user already has these keys", slog.String("user", user))
+			return nil
+		}
+	}
+
 	if err := um.state.FeedEntry(
 		um.signer,
 		newAuditEntry(um.signer.UserName(), &DetailUserAddRecipients{
@@ -237,9 +262,12 @@ func (um *UserManager) UserAddRecipient(ctx context.Context, user string, pubKey
 		return err
 	}
 
+	if !newKeys {
+		return nil
+	}
+
 	// make sure new recipients can also decrypt the log.
-	allRecps := AllRecipients(um.state.keyring)
-	if err := um.log.WriteAuditKey(allRecps); err != nil {
+	if err := um.writeAuditKey(); err != nil {
 		return err
 	}
 
@@ -266,6 +294,7 @@ func (um *UserManager) UserRmRecipient(ctx context.Context, user string, pubKeyS
 		return fmt.Errorf("no recipients to remove from %s", user)
 	}
 
+	wasPQ := AllRecipients(um.state.keyring).AllPostQuantum()
 	if err := um.state.FeedEntry(
 		um.signer,
 		newAuditEntry(um.signer.UserName(), &DetailUserRmRecipients{
@@ -276,8 +305,7 @@ func (um *UserManager) UserRmRecipient(ctx context.Context, user string, pubKeyS
 		return err
 	}
 
-	allRecps := AllRecipients(um.state.keyring)
-	if err := um.log.RotateKey(um.signer, allRecps); err != nil {
+	if err := um.rotateAuditKey(wasPQ); err != nil {
 		return err
 	}
 
@@ -300,6 +328,13 @@ func (um *UserManager) UserRegenerateSignKey(user string) error {
 	}
 
 	newRecps := um.state.keyring.Recipients([]string{user})
+	if !newRecps.AllPostQuantum() {
+		slog.Warn(
+			"the signing key file is encrypted to non-pq recipients, so it is only as quantum-safe as those",
+			slog.String("user", user),
+		)
+	}
+
 	signer, err := GenerateSignKeyAt(
 		um.root,
 		um.base,
@@ -310,7 +345,7 @@ func (um *UserManager) UserRegenerateSignKey(user string) error {
 		return fmt.Errorf("failed to generate signing key: %w", err)
 	}
 
-	signKeyStr := MulticodeEncode(signer.PublicKey(), MhEd25519Pub)
+	signKeyStr := signer.PublicKey().String()
 
 	if err := um.state.FeedEntry(
 		um.signer,
@@ -343,7 +378,7 @@ func InitAdminUser(root *os.Root, user string, recps Recipients) (Signer, *Audit
 		return nil, nil, fmt.Errorf("failed to generate signing key: %w", err)
 	}
 
-	signKeyStr := MulticodeEncode(signer.PublicKey(), MhEd25519Pub)
+	signKeyStr := signer.PublicKey().String()
 	auditLog, err := InitAuditLog(root, signer, recps, DetailUserTell{
 		User:       signer.UserName(),
 		Groups:     []string{"admin"},

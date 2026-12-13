@@ -19,7 +19,7 @@ stderr 'History: ok'
 env SESAM_ID=$BOB_KEY
 exec sesam verify --history
 stderr 'History: ok'
-stderr 'History: only checked down to commit [0-9a-f]+ - your identity cannot read the logs before'
+stderr 'History: only checked down to commit [0-9a-f]+ - your identity cannot read the logs before.*'
 
 # The pre-commit hook runs the same walk but keeps quiet about it.
 exec sesam reveal

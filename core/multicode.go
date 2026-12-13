@@ -20,6 +20,12 @@ const (
 	MhEd25519Pub  = uint64(0xed)   // ed25519-pub key
 	MhEd25519Priv = uint64(0x1300) // ed25519-priv key
 	MhEdDSA       = uint64(0xd0ed) // EdDSA signature
+
+	// shortcut: private-use codes, multicodec has no composite ML-DSA entry
+	// yet; switch to registered codes once there are some.
+	MhMLDSA65Ed25519Pub  = uint64(0x300001) // ML-DSA-65 + Ed25519 public key
+	MhMLDSA65Ed25519Priv = uint64(0x300002) // ML-DSA-65 + Ed25519 seeds
+	MhMLDSA65Ed25519Sig  = uint64(0x300003) // ML-DSA-65 + Ed25519 signature
 )
 
 // defaultHashCode is the algorithm used for all newly written hashes.

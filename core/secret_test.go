@@ -1,8 +1,10 @@
 package core
 
 import (
+	"bytes"
 	"crypto/ed25519"
 	"crypto/rand"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -123,6 +125,71 @@ func TestVerifyLegacySHA3Object(t *testing.T) {
 	require.True(t, ok, "legacy SHA3-256 ciphertext hash must still verify")
 }
 
+func TestReadFooterVersion(t *testing.T) {
+	tests := []struct {
+		name    string
+		version int
+		wantErr string
+	}{
+		{name: "v1", version: 1},
+		{name: "current", version: footerFormatVersion},
+		{name: "newer", version: footerFormatVersion + 1, wantErr: "please upgrade sesam"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			obj := fmt.Sprintf("ciphertext\n{\"path\":\"x\",\"version\":%d}", tt.version)
+			_, footer, err := readFooter(strings.NewReader(obj))
+			if tt.wantErr != "" {
+				require.ErrorContains(t, err, tt.wantErr)
+				return
+			}
+
+			require.NoError(t, err)
+			require.Equal(t, tt.version, footer.Version)
+		})
+	}
+}
+
+// TestRevealFooterV1 pins that objects sealed by older sesam (footer v1,
+// Ed25519 signature) still reveal and are not resealed just for their version.
+// The version field is not signed, so rewriting it yields a genuine v1 object.
+func TestRevealFooterV1(t *testing.T) {
+	mgr := testSecretManager(t)
+	path := testSecret(t, mgr, "secrets/v1", "old-secret")
+
+	_, err := sealSecret(mgr, path, mgr.recipientsFor(path), mgr.cryptPath(path), "testuser")
+	require.NoError(t, err)
+
+	objPath := filepath.Join(mgr.SesamDir, mgr.cryptPath(path))
+	obj, err := os.ReadFile(objPath)
+	require.NoError(t, err)
+	current := fmt.Sprintf(`"version":%d}`, footerFormatVersion)
+	require.True(t, bytes.HasSuffix(obj, []byte(current)))
+	obj = append(bytes.TrimSuffix(obj, []byte(current)), `"version":1}`...)
+	require.NoError(t, os.WriteFile(objPath, obj, 0o600))
+
+	fd, err := os.Open(objPath)
+	require.NoError(t, err)
+	defer func() { _ = fd.Close() }()
+	_, footer, err := readFooter(fd)
+	require.NoError(t, err)
+	require.Equal(t, 1, footer.Version)
+	_, code, err := multicodeDecode(footer.Signature)
+	require.NoError(t, err)
+	require.Equal(t, uint64(MhEdDSA), code, "v1 footers carry Ed25519 signatures")
+
+	outdated, err := mgr.footerOutdated(footer, path)
+	require.NoError(t, err)
+	require.False(t, outdated, "a v1 footer alone is no reason to reseal")
+
+	require.NoError(t, os.Remove(filepath.Join(mgr.SesamDir, path)))
+	require.NoError(t, revealSecret(mgr, path))
+	got, err := os.ReadFile(filepath.Join(mgr.SesamDir, path))
+	require.NoError(t, err)
+	require.Equal(t, "old-secret", string(got))
+}
+
 func TestSealRevealTableDriven(t *testing.T) {
 	cases := []struct {
 		name    string
@@ -213,7 +280,7 @@ func TestRevealDetectsBadSignature(t *testing.T) {
 	_, otherPriv, _ := ed25519.GenerateKey(rand.Reader)
 	otherPub := otherPriv.Public().(ed25519.PublicKey)
 	mgr.Keyring = EmptyKeyring()
-	mgr.Keyring.SetSignPubKey("testuser", otherPub)
+	mgr.Keyring.SetSignPubKey("testuser", SignPublicKey{Code: MhEd25519Pub, Raw: otherPub})
 
 	err = revealSecret(mgr, secret)
 	require.Error(t, err, "reveal should detect signature from wrong key")
@@ -580,14 +647,14 @@ func TestSealRevealFooterSizeLimit(t *testing.T) {
 	u := newTestUser(t, "u")
 	dir := t.TempDir()
 
-	for n := 3500; ; n++ {
+	for n := maxFooterSize - 600; ; n++ {
 		path := strings.Repeat("a", n)
 		fd, err := os.Create(filepath.Join(dir, "obj"))
 		require.NoError(t, err)
 
 		_, err = SealStream(strings.NewReader("x"), fd, path, Recipients{u.Recipient}, nil, u.Signer, "u")
 		if err != nil {
-			require.ErrorContains(t, err, "footer bigger than page")
+			require.ErrorContains(t, err, "footer bigger than")
 			require.NoError(t, fd.Close())
 			return
 		}
