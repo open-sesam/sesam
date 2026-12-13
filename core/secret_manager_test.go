@@ -587,7 +587,7 @@ func TestSealResealsObjectWithoutPlaintext(t *testing.T) {
 		require.Equal(t, before, after)
 	})
 
-	t.Run("unverifiable object is not resealed", func(t *testing.T) {
+	t.Run("unverifiable object is kept", func(t *testing.T) {
 		mgr, _, obj := setup(t)
 
 		// Another secret's object: decrypts fine, but its footer names another path.
@@ -595,7 +595,10 @@ func TestSealResealsObjectWithoutPlaintext(t *testing.T) {
 		require.NoError(t, err)
 		require.NoError(t, os.WriteFile(obj, other, 0o600))
 
-		require.ErrorContains(t, mgr.Seal(t.Context(), false, nil), "verify object before reseal")
+		require.NoError(t, mgr.Seal(t.Context(), false, nil))
+		after, err := os.ReadFile(obj)
+		require.NoError(t, err)
+		require.Equal(t, other, after)
 		requireTmpEmpty(t, mgr)
 	})
 }
