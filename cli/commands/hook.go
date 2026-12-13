@@ -11,6 +11,7 @@ import (
 
 	"github.com/urfave/cli/v3"
 	"opensesam.org/sesam/repo"
+	sesamConf "opensesam.org/sesam/repo/config"
 )
 
 // silentWithRepo opens the repo like WithRepo but silently no-ops when the
@@ -48,6 +49,7 @@ func silentWithRepo(verifyMode repo.VerifyMode, action RepoAction) cli.ActionFun
 		r, err := repo.Load(ctx, sesamDir, cmd.StringSlice("identity"), repo.RepoOpts{
 			Interactive:     true,
 			LockTimeout:     cmd.Duration("lock-timeout"),
+			RevealOverride:  sesamConf.RevealMode(cmd.String("reveal-override")),
 			AskpassProgram:  cmd.String("askpass"),
 			AskpassRequired: askpassRequired(),
 			VerifyMode:      verifyMode,
@@ -106,7 +108,7 @@ func HandleHookPreCommit(ctx context.Context, cmd *cli.Command) error {
 			return divergedError(diverged, kind)
 		}
 
-		if err := refreshStale(ctx, r, states, false); err != nil {
+		if err := r.RefreshRevealed(ctx, states, false); err != nil {
 			return err
 		}
 
@@ -243,7 +245,7 @@ func HandleHookPostCheckout(ctx context.Context, cmd *cli.Command) error {
 			if err != nil {
 				slog.Warn("failed to clean up previous revealed secrets", slog.Any("err", err))
 			}
-			if err := refreshStale(ctx, r, states, true); err != nil {
+			if err := r.RefreshRevealed(ctx, states, true); err != nil {
 				slog.Warn("failed to reveal secrets after checkout", slog.Any("err", err))
 			}
 			return nil
@@ -254,7 +256,7 @@ func HandleHookPostCheckout(ctx context.Context, cmd *cli.Command) error {
 		// stale. Take the checked-out object where the plaintext is still the
 		// previous version, then seal to record it in the log so the repo is
 		// consistent again (a no-op when nothing drifted).
-		if err := refreshStale(ctx, r, states, true); err != nil {
+		if err := r.RefreshRevealed(ctx, states, true); err != nil {
 			slog.Warn("failed to reveal secrets after checkout", slog.Any("err", err))
 		}
 		if err := r.Update(func(s *repo.Stage) error {
@@ -331,7 +333,7 @@ func HandleHookPostMerge(ctx context.Context, cmd *cli.Command) error {
 		// driver's, waiting to be resolved). Only the untouched one is refreshed.
 		printKeptEdits(states)
 
-		if err := refreshStale(ctx, r, states, true); err != nil {
+		if err := r.RefreshRevealed(ctx, states, true); err != nil {
 			slog.Warn("failed to reveal secrets after merge", slog.Any("err", err))
 		}
 

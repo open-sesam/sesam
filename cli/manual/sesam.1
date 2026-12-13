@@ -21,6 +21,7 @@ sesam
 [--no-color]
 [--no-pager]
 [--quiet|-q]
+[--reveal-override]=[value]
 [--sesam-dir|-r|--repo]=[value]
 [--verbose|-v]
 [--verify-mode]=[value]
@@ -159,6 +160,9 @@ Deeper support for \fBenv\fR files.
 
 .PP
 \fB--quiet, -q\fP: Print less log output
+
+.PP
+\fB--reveal-override\fP="": Reveal mode for every secret, overriding sesam.yml: auto or manual (e.g. on CI machines) [$SESAM_REVEAL]
 
 .PP
 \fB--sesam-dir, -r, --repo\fP="": Directory where .sesam lives [$SESAM_DIR] (default: ".")
@@ -320,6 +324,9 @@ Add a secret file or directory at \fBPATH\fR
 
 .PP
 \fB--no-seal\fP: Do not run 'sesam seal' afterwards - useful when batching
+
+.PP
+\fB--reveal\fP="": When the secret is revealed to disk: auto (by every reveal and the git hooks) or manual (only when named); defaults to defaults.reveal from sesam.yml, else auto
 
 .PP
 \fB--seal-all, --all\fP: Seal every secret from its plaintext as it is, stale and diverged ones included

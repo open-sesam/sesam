@@ -389,3 +389,50 @@ func TestDiscover(t *testing.T) {
 		})
 	}
 }
+
+func TestSecretRevealModes(t *testing.T) {
+	tcs := []struct {
+		name    string
+		body    string
+		path    string
+		want    RevealMode
+		wantErr bool
+	}{
+		{name: "nothing declared", body: "secrets:\n  - path: a\n", path: "a", want: RevealModeAuto},
+		{name: "default only", body: "defaults:\n  reveal: manual\nsecrets:\n  - path: a\n", path: "a", want: RevealModeManual},
+		{name: "own beats default", body: "defaults:\n  reveal: manual\nsecrets:\n  - path: a\n    reveal: auto\n", path: "a", want: RevealModeAuto},
+		{name: "undeclared secret takes the default", body: "defaults:\n  reveal: manual\nsecrets: []\n", path: "b", want: RevealModeManual},
+		{name: "invalid default", body: "defaults:\n  reveal: sometimes\nsecrets: []\n", path: "a", wantErr: true},
+		{name: "invalid own", body: "secrets:\n  - path: a\n    reveal: sometimes\n", path: "a", wantErr: true},
+	}
+
+	for _, tc := range tcs {
+		t.Run(tc.name, func(t *testing.T) {
+			cr, err := loadConfig(t, writeConfig(t, tc.body))
+			if tc.wantErr {
+				// The schema refuses it on load.
+				require.ErrorContains(t, err, "/reveal")
+				return
+			}
+
+			require.NoError(t, err)
+			got, err := cr.SecretRevealModes([]string{tc.path})
+			require.NoError(t, err)
+			require.Equal(t, map[string]RevealMode{tc.path: tc.want}, got)
+		})
+	}
+
+	t.Run("nested file", func(t *testing.T) {
+		main := writeConfig(t, "defaults:\n  reveal: manual\nsecrets: []\n")
+		dir := filepath.Dir(main)
+		require.NoError(t, os.MkdirAll(filepath.Join(dir, "sub"), 0o755))
+		require.NoError(t, os.WriteFile(filepath.Join(dir, "sub", "sesam.yml"), []byte("secrets:\n  - path: k\n    reveal: auto\n  - path: j\n"), 0o644))
+
+		cr, err := loadConfig(t, main)
+		require.NoError(t, err)
+
+		got, err := cr.SecretRevealModes([]string{"sub/k", "sub/j"})
+		require.NoError(t, err)
+		require.Equal(t, map[string]RevealMode{"sub/k": RevealModeAuto, "sub/j": RevealModeManual}, got)
+	})
+}

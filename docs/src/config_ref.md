@@ -62,6 +62,41 @@ of the configured mode.
 
 `defaults:` is only allowed in the main `sesam.yml`.
 
+## Reveal modes
+
+`reveal` decides when a secret's plaintext is written to disk.
+`defaults.reveal` sets it for every secret. If a has its own `reveal`, then it
+takes priority over it:
+
+```yaml
+defaults:
+  reveal: manual
+
+secrets:
+  - path: prod/signing.key  # gets manual from defaults
+  - path: .env
+    reveal: auto
+```
+
+
+| Mode     | `sesam reveal`, `--all`, hooks | `sesam reveal <path>` |
+|----------|--------------------------------|-----------------------|
+| `auto`   | reveals                        | reveals               |
+| `manual` | refreshes only if on disk      | reveals               |
+
+
+`auto` is the default. A manual secret is written to disk only when you name
+it; after that the hooks keep it fresh like any other, until you delete it or
+run `sesam clean`. `sesam show`, `sesam run` and `sesam edit` work in either
+mode; `edit` on a manual secret leaves no plaintext behind it did not find.
+
+It applies on the next reveal, without `sesam apply`.
+
+`SESAM_REVEAL` (or `--reveal-override`) replaces the reveal mode of every
+secret on one machine, whatever `sesam.yml` says. On a CI runner,
+`SESAM_REVEAL=manual` keeps hooks and a bare `sesam reveal` from writing
+anything new, while `sesam reveal <path>` still fetches the file a step needs.
+
 ## Validation
 
 Beyond the schema, which checks the shape of each file, `sesam` checks the
@@ -180,6 +215,7 @@ List of secret definitions. Paths are relative to the directory of the sesam.yml
 | `desc` | `string (non-empty)` | no | Description of the secret |
 | `access` | `array of string (non-empty)` | no | Groups or users allowed to reveal this secret. Defaults to admin only when omitted. |
 | `mode` | `integer or string` | no | File mode this secret is revealed with. Takes priority over defaults.mode. |
+| `reveal` | `string` | no | When this secret is revealed to disk. Takes priority over defaults.reveal. |
 | `rotate` | `array` | no | Rotation steps replacing this secret with a fresh one. Not implemented yet, see the Rotation page. |
 | `swap` | `array of object` | no | Commands propagating a rotated secret to where it is used. Not implemented yet, see the Rotation page. |
 
