@@ -247,7 +247,7 @@ var flagsReveal = []cli.Flag{
 	&cli.BoolFlag{
 		Name:    "all",
 		Aliases: []string{"a"},
-		Usage:   "Reveal every secret, overwriting plaintext you edited",
+		Usage:   "Reveal every secret, overwriting plaintext you edited (manual secrets only when already revealed)",
 	},
 	&cli.BoolFlag{
 		Name:  "force-diverged",

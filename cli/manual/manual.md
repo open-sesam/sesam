@@ -316,7 +316,7 @@ Encrypt and sign changed secrets, and the given ones in any case
 
 Decrypt all secrets available to the current user, and the given ones over your edits
 
-**--all, -a**: Reveal every secret, overwriting plaintext you edited
+**--all, -a**: Reveal every secret, overwriting plaintext you edited (manual secrets only when already revealed)
 
 **--force-diverged**: Also reveal diverged secrets, overwriting your edits with the object's version
 
