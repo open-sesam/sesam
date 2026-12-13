@@ -26,7 +26,8 @@ stdout '\+  - name: carol'
 stdout '\+      - github:carol'
 stdout '\+  - path: db.env'
 
-exec sesam config diff --json
+# --json reports the same way: 1 when there is anything to apply.
+! exec sesam config diff --json
 stdout '"op": "user.tell"'
 stdout '"user": "carol"'
 
