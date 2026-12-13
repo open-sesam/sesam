@@ -173,19 +173,23 @@ var flagsGeneral = []cli.Flag{
 var flagsInit = []cli.Flag{
 	&cli.BoolFlag{
 		Name:  "install-hooks",
-		Usage: "Install pre-commit and post-checkout git hooks (needs git >= 2.54.0)",
+		Value: true,
+		Usage: "Install the pre-commit, post-checkout, pre-merge-commit and post-merge git hooks (needs git >= 2.54.0; on by default, =false to skip)",
 	},
 	&cli.BoolFlag{
 		Name:  "install-merge",
-		Usage: "Install merge support in repo git config",
+		Value: true,
+		Usage: "Install merge support in repo git config (on by default, =false to skip)",
 	},
 	&cli.BoolFlag{
 		Name:  "install-diff",
-		Usage: "Install diff support in repo git config",
+		Value: true,
+		Usage: "Install diff support in repo git config (on by default, =false to skip)",
 	},
 	&cli.BoolFlag{
 		Name:  "install-alias",
-		Usage: "Make it possible to call sesam as »git sesam«",
+		Value: true,
+		Usage: "Make it possible to call sesam as »git sesam« (on by default, =false to skip)",
 	},
 	&cli.BoolFlag{
 		Name:  "no-readme",

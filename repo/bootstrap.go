@@ -390,7 +390,7 @@ func ensureGitConfig(ctx context.Context, r *core.Git, sesamDir string, opts Rep
 		{opts.GitConfigOpts.InstallMerge, "  • Installing merge driver…", "merge."},
 		{opts.GitConfigOpts.InstallDiff, "  • Installing diff driver…", "diff."},
 		{opts.GitConfigOpts.InstallAlias, "  • Making sure sesam can be called as »git sesam«…", "alias.sesam"},
-		{opts.GitConfigOpts.InstallHooks, "  • Installing pre-commit+post-checkout hooks…", "hook."},
+		{opts.GitConfigOpts.InstallHooks, "  • Installing git hooks…", "hook."},
 	}
 	for _, step := range steps {
 		if !step.enabled {
