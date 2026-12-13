@@ -44,6 +44,8 @@ func TestToRepoPath(t *testing.T) {
 		want     string
 		wantErr  bool
 	}{
+		{name: "empty arg", cwd: "/repo", arg: "", wantErr: true},
+		{name: "empty arg with cwd outside", cwd: "/outside", arg: "", wantErr: true},
 		{name: "abs inside", cwd: "/repo", arg: "/repo/sub/local", want: "sub/local"},
 		{name: "abs equals root", cwd: "/repo", arg: "/repo", want: "."},
 		{name: "abs outside", cwd: "/repo", arg: "/etc/passwd", wantErr: true},
