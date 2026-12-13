@@ -111,6 +111,20 @@ stderr 'exactly one of <user>, --all or --non-pq'
 ! exec sesam user regen-sign-key --all --non-pq
 stderr 'exactly one of <user>, --all or --non-pq'
 
+# A secret that cannot be revealed stops the regen before any key changes: its
+# footer could not be re-signed. Here another secret's object took its place,
+# which only loads without the disk check.
+rm manual.txt
+cp .sesam/objects/stale.txt.sesam .sesam/objects/manual.txt.sesam
+env SESAM_VERIFY_MODE=no-disk
+exec sesam log
+cp stdout before.log
+! exec sesam user regen-sign-key --all
+stderr 'failed to reveal manual.txt'
+stderr 'remove it with »sesam rm«'
+exec sesam log
+cmp stdout before.log
+
 -- manual.orig --
 manual secret
 -- auto.orig --

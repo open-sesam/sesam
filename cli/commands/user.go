@@ -189,7 +189,7 @@ func HandleUserRegenerateSignKey(ctx context.Context, cmd *cli.Command, r *repo.
 	sync.Paths = states.Paths(repo.SecretStateNoRevealedPath)
 	defer removeRevealed(ctx, r, sync)
 	if err := r.RevealPaths(ctx, states.Paths(repo.SecretStateNoRevealedPath, repo.SecretStateStale)); err != nil {
-		return fmt.Errorf("reveal secrets before regenerating signing keys: %w", err)
+		return fmt.Errorf("reveal secrets before regenerating signing keys: %w - the regen re-signs every secret, so fix this one or remove it with »sesam rm«", err)
 	}
 
 	return r.Update(func(s *repo.Stage) error {
