@@ -175,9 +175,10 @@ we assume 'sesam show path/to/secret' as convenience.`,
 						Action: commands.HandleHookPreCommit,
 					},
 					{
-						Name:   "post-checkout",
-						Usage:  "Execute the post-checkout hook - meant to be run by git!",
-						Action: commands.HandleHookPostCheckout,
+						Name:      "post-checkout",
+						Usage:     "Execute the post-checkout hook - meant to be run by git!",
+						ArgsUsage: "<previous-head> <new-head> <branch-checkout>",
+						Action:    commands.HandleHookPostCheckout,
 					},
 					{
 						Name:   "pre-merge-commit",
@@ -185,9 +186,10 @@ we assume 'sesam show path/to/secret' as convenience.`,
 						Action: commands.HandleHookPreMergeCommit,
 					},
 					{
-						Name:   "post-merge",
-						Usage:  "Execute the post-merge hook - meant to be run by git!",
-						Action: commands.HandleHookPostMerge,
+						Name:      "post-merge",
+						Usage:     "Execute the post-merge hook - meant to be run by git!",
+						ArgsUsage: "<squash>",
+						Action:    commands.HandleHookPostMerge,
 					},
 					{
 						Name:   "install",
@@ -290,6 +292,7 @@ we assume 'sesam show path/to/secret' as convenience.`,
 				Action:        commands.WithRepo(commands.HandleStatus),
 				Flags:         flagsStatus,
 				ShellComplete: completeFlags,
+				ArgsUsage:     "[-- <git diff option>...]",
 				Usage:         "Show overview over repo state (revealed, sealed, unmanaged, ...)",
 			},
 			{
@@ -458,10 +461,11 @@ we assume 'sesam show path/to/secret' as convenience.`,
 						Action: commands.WithRepo(commands.HandleConfigApply),
 					},
 					{
-						Name:   "diff",
-						Flags:  flagsConfigDiff,
-						Usage:  "Show the diff between config and actual state (extra args are passed to git)",
-						Action: commands.WithRepo(commands.HandleConfigDiff),
+						Name:      "diff",
+						Flags:     flagsConfigDiff,
+						ArgsUsage: "[-- <git diff option>...]",
+						Usage:     "Show the diff between config and actual state (extra args are passed to git)",
+						Action:    commands.WithRepo(commands.HandleConfigDiff),
 					},
 					{
 						Name:   "print",
@@ -524,12 +528,7 @@ we assume 'sesam show path/to/secret' as convenience.`,
 		},
 	}
 
-	strictArgs(app.Commands, "", map[string]bool{
-		"add": true, "rm": true, "edit": true, "seal": true, "open": true,
-		"run": true, "status": true, "config diff": true, "help": true,
-		// git calls these with whatever arguments it has for them.
-		"hook": true, "merge": true,
-	})
+	strictArgs(app.Commands)
 	app.Commands = append(app.Commands, docgenCommands()...)
 
 	var activeProfile *profileState
@@ -610,25 +609,20 @@ func hasArgumentSeparator(args, commandArgs []string) bool {
 	return false
 }
 
-// strictArgs makes every command refuse positional arguments it does not
-// declare, instead of silently ignoring a stray path. Commands named in
-// takesArgs (by their path below the root, e.g. "config diff") read
-// cmd.Args() themselves; a name exempts its whole subtree.
-func strictArgs(cmds []*cli.Command, prefix string, takesArgs map[string]bool) {
+// strictArgs makes every command refuse positional arguments beyond its
+// declared Arguments, instead of silently ignoring a stray path. A command
+// with ArgsUsage reads cmd.Args() itself.
+func strictArgs(cmds []*cli.Command) {
 	for _, c := range cmds {
-		name := strings.TrimSpace(prefix + " " + c.Name)
-		if takesArgs[name] {
-			continue
-		}
-		strictArgs(c.Commands, name, takesArgs)
+		strictArgs(c.Commands)
 
 		action := c.Action
-		if action == nil {
+		if action == nil || c.ArgsUsage != "" {
 			continue
 		}
 		c.Action = func(ctx context.Context, cmd *cli.Command) error {
 			if cmd.Args().Present() {
-				return fmt.Errorf("unexpected argument »%s« (see »sesam %s --help«)", cmd.Args().First(), name)
+				return fmt.Errorf("unexpected argument »%s« (see »%s --help«)", cmd.Args().First(), cmd.FullName())
 			}
 			return action(ctx, cmd)
 		}

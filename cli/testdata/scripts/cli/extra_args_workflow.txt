@@ -18,6 +18,10 @@ stdout 'admin'
 ! exec sesam show README.md bogus
 stderr 'unexpected argument »bogus«'
 
+# Subcommands of a command whose others git calls with arguments, too.
+! exec sesam hook install bogus
+stderr 'unexpected argument »bogus« \(see »sesam hook install --help«\)'
+
 # Declared and variadic arguments still work, as does the show shorthand.
 exec sesam ls .
 stdout 'README.md'
