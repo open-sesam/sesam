@@ -277,7 +277,8 @@ var flagsRm = []cli.Flag{
 		Aliases: []string{"f"},
 		Usage:   "Delete the plaintext even when it has unsealed changes",
 	},
-	flagNoSeal,
+	// No flagNoSeal: an unsealed remove leaves an object-less secret that
+	// fails verification until a no-disk seal.
 	flagSeal,
 }
 

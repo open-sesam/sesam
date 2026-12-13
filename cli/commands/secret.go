@@ -80,7 +80,6 @@ func HandleRemove(ctx context.Context, cmd *cli.Command, r *repo.Repo) error {
 	}
 
 	force := cmd.Bool("force")
-	noSeal := cmd.Bool("no-seal")
 
 	// Only the plaintext of the removed secrets: the argument may be a
 	// directory that also holds files sesam does not manage.
@@ -126,9 +125,6 @@ func HandleRemove(ctx context.Context, cmd *cli.Command, r *repo.Repo) error {
 	if err := r.Update(func(s *repo.Stage) error {
 		if err := s.SecretRemove(paths); err != nil {
 			return err
-		}
-		if noSeal {
-			return nil
 		}
 		return sealStage(ctx, cmd, r, s)
 	}); err != nil {
