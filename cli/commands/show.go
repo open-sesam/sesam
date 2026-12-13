@@ -24,6 +24,18 @@ import (
 // dispatch tries the cheap paths first (audit log, then secret) and only
 // loads a full Repo for the last-resort user lookup.
 func HandleShow(ctx context.Context, cmd *cli.Command) error {
+	err := showObject(ctx, cmd)
+	if err == nil || !cmd.Bool("textconv") {
+		return err
+	}
+
+	// As git's textconv, an error would abort the whole git diff/log -p, e.g.
+	// without SESAM_ID or for history encrypted to a replaced key.
+	_, err = fmt.Fprintf(os.Stdout, "<sesam: cannot decrypt: %v>\n", err)
+	return err
+}
+
+func showObject(ctx context.Context, cmd *cli.Command) error {
 	identityPaths := cmd.StringSlice("identity")
 	object := cmd.StringArg("object")
 	textconv := cmd.Bool("textconv")
@@ -45,12 +57,6 @@ func HandleShow(ctx context.Context, cmd *cli.Command) error {
 		AskpassRequired: askpassRequired(),
 	})
 	if err != nil {
-		// As git's textconv, an error would abort the whole git diff/log -p,
-		// e.g. in an IDE without SESAM_ID.
-		if textconv {
-			_, err := fmt.Fprintf(os.Stdout, "<sesam: cannot decrypt: %v>\n", err)
-			return err
-		}
 		return err
 	}
 
@@ -117,7 +123,8 @@ func HandleShow(ctx context.Context, cmd *cli.Command) error {
 	if ok {
 		var noMatch *age.NoIdentityMatchError
 		if textconv && errors.As(showErr, &noMatch) {
-			// textconv: an error would abort the whole git diff/log -p.
+			// Without the path HandleShow's placeholder would carry, both
+			// sides of a diff match.
 			_, err := fmt.Fprintln(out, "<sesam: not a recipient of this secret>")
 			return err
 		}
