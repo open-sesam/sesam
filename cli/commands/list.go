@@ -50,7 +50,7 @@ func HandleListSecrets(ctx context.Context, cmd *cli.Command, r *repo.Repo) erro
 			dashify(secret.Config.Description),
 		})
 	}
-	t.AppendFooter([]any{"", "", "", fmt.Sprintf("%d secrets", len(secrets))})
+	t.AppendFooter([]any{"", "", "", "", fmt.Sprintf("%d secrets", len(secrets))})
 
 	return page(ctx, os.Stdout, t.Render()+"\n", usePager(cmd))
 }
