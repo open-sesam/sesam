@@ -44,8 +44,6 @@ then you never need to specify the identity path again:
 
 `export SESAM_ID=~/.ssh/whatever-key-you-want`
 
-(`SESAM_IDENTITY` works too.)
-
 If you ever replace your key, keep the old one in the list, separated by a comma:
 
 `export SESAM_ID=~/.ssh/new-key,~/.ssh/old-key`
