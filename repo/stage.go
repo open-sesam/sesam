@@ -657,7 +657,8 @@ func (s *Stage) SecretRemove(revealedPaths []string) error {
 		}
 		for _, secret := range targets {
 			rel := secret.RevealedPath
-			if err := cfg.SecretRemove(rel); err != nil {
+			// A hand edit may have dropped the entry already: same intent.
+			if err := cfg.SecretRemove(rel); err != nil && !errors.Is(err, sesamConf.ErrNoSuchSecret) {
 				return fmt.Errorf("failed to remove secret %q from config: %w", rel, err)
 			}
 			if err := s.secret.SecretRemove(rel); err != nil {

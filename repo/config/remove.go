@@ -32,7 +32,7 @@ func (c *Config) SecretRemove(path string) error {
 	}
 
 	if found == nil {
-		return fmt.Errorf("no secret found for %q", path)
+		return fmt.Errorf("%w for %q", ErrNoSuchSecret, path)
 	}
 
 	// Cut the secret's node from its source file's AST. Save only re-renders
