@@ -103,6 +103,17 @@ func sealSecret(
 	}
 	defer closeLogged(rd)
 
+	return sealReaderTo(sm, rd, revealedPath, recipients, destPath, sealedByUser)
+}
+
+// sealReaderTo is sealSecret with the plaintext read from rd.
+func sealReaderTo(
+	sm *SecretManager,
+	rd io.Reader,
+	revealedPath string,
+	recipients Recipients,
+	destPath, sealedByUser string,
+) (*secretFooter, error) {
 	if err := sm.root.MkdirAll(filepath.Dir(destPath), 0o700); err != nil {
 		return nil, err
 	}
@@ -307,12 +318,12 @@ func readFooter(fd io.ReadSeeker) (io.ReadSeeker, *secretFooter, error) {
 
 // revealSecret decrypts the secret at `revealedPath` and verifies its
 // detached signature. No error is only returned if the reveal has been
-// fully successful.
+// fully successful. The plaintext gets the secret's mode.
 func revealSecret(sm *SecretManager, revealedPath string) error {
-	return revealSecretToPath(sm, revealedPath, revealedPath)
+	return revealSecretToPath(sm, revealedPath, revealedPath, sm.State.SecretPerm(revealedPath))
 }
 
-func revealSecretToPath(sm *SecretManager, revealedPath, dstPath string) error {
+func revealSecretToPath(sm *SecretManager, revealedPath, dstPath string, perm fs.FileMode) error {
 	if err := NoSymlinks(sm.root, dstPath); err != nil {
 		return fmt.Errorf("refusing to reveal: %w", err)
 	}
@@ -322,7 +333,7 @@ func revealSecretToPath(sm *SecretManager, revealedPath, dstPath string) error {
 	}
 
 	// Write revealed file to a temp file first, so we can get rid of it later easily:
-	dstFd, err := renameio.NewPendingFile(dstPath, renameio.WithRoot(sm.root), renameio.WithTempDir(sesamTmpDir(sm.base)), renameio.WithPermissions(0o600))
+	dstFd, err := renameio.NewPendingFile(dstPath, renameio.WithRoot(sm.root), renameio.WithTempDir(sesamTmpDir(sm.base)), renameio.WithPermissions(perm))
 	if err != nil {
 		return fmt.Errorf("failed to create revealed file: %w", err)
 	}
@@ -336,14 +347,8 @@ func revealSecretToPath(sm *SecretManager, revealedPath, dstPath string) error {
 		return err
 	}
 
-	// TODO: Seal and reveal should carry over permissions and other attrs from the original file.
-	// Git can only differentiate between executable and normal files, not between 0600 and 0644.
-	// So default to 0600 to avoid troubles with ssh keys for now?
-	//
-	// Ideas:
-	// - Either give each secret in the config a permission param
-	// - or store the original permission in the audit log, which is then used to restore it.
-	_ = dstFd.Chmod(0o600)
+	// Chmod explicitly: the declared mode is meant literally, not filtered by the umask.
+	_ = dstFd.Chmod(perm)
 	return dstFd.CloseAtomicallyReplace()
 }
 

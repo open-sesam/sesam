@@ -298,10 +298,10 @@ func (c *Config) loadFile(path string) (*FileSource, error) {
 	return &FileSource{Path: path, RootNode: file.Docs[0].Body}, nil
 }
 
-// primedDecoder returns a decoder whose anchor table is already populated from
+// decoderWithAnchors returns a decoder whose anchor table is already populated from
 // src's whole document.
 // Anchors that are declared at the root of the file could not be read otherwise.
-func primedDecoder(src *FileSource) (*yaml.Decoder, error) {
+func decoderWithAnchors(src *FileSource) (*yaml.Decoder, error) {
 	dec := yaml.NewDecoder(bytes.NewReader(nil))
 	if src.RootNode == nil {
 		return dec, nil
@@ -356,7 +356,7 @@ func fileSecrets(src *FileSource) ([]secretEntry, error) {
 		return nil, fmt.Errorf("%s: missing secrets: key", src.Path)
 	}
 
-	dec, err := primedDecoder(src)
+	dec, err := decoderWithAnchors(src)
 	if err != nil {
 		return nil, err
 	}
@@ -426,7 +426,7 @@ func (c *Config) Users() ([]User, error) {
 		return nil, nil //nolint:nilerr // absent users: key means no users
 	}
 
-	dec, err := primedDecoder(c.MainFile)
+	dec, err := decoderWithAnchors(c.MainFile)
 	if err != nil {
 		return nil, err
 	}
@@ -457,7 +457,7 @@ func (c *Config) Groups() (map[string][]string, error) {
 		return map[string][]string{}, nil //nolint:nilerr // absent groups: key is not an error
 	}
 
-	dec, err := primedDecoder(c.MainFile)
+	dec, err := decoderWithAnchors(c.MainFile)
 	if err != nil {
 		return nil, err
 	}
@@ -467,6 +467,112 @@ func (c *Config) Groups() (map[string][]string, error) {
 		return nil, fmt.Errorf("%s: decoding groups: %w", c.MainFile.Path, err)
 	}
 	return groups, nil
+}
+
+// Defaults returns the defaults: of the main file. A main file without one
+// yields the zero Defaults.
+func (c *Config) Defaults() (Defaults, error) {
+	mv, err := findRootValue(c.MainFile.RootNode, "defaults")
+	if err != nil {
+		return Defaults{}, nil //nolint:nilerr // absent defaults: key means no defaults
+	}
+
+	dec, err := decoderWithAnchors(c.MainFile)
+	if err != nil {
+		return Defaults{}, err
+	}
+
+	var d Defaults
+	if err := dec.DecodeFromNode(mv.Value, &d); err != nil {
+		return Defaults{}, fmt.Errorf("%s: decoding defaults: %w", c.MainFile.Path, err)
+	}
+
+	return d, nil
+}
+
+// DefaultFileMode returns the mode a secret without its own mode: gets, in
+// canonical form (see core.SecretFileMode.Canonical).
+func (c *Config) DefaultFileMode() (core.SecretFileMode, error) {
+	d, err := c.Defaults()
+	if err != nil {
+		return 0, err
+	}
+
+	return core.SecretFileMode(d.FileMode).Canonical(), nil
+}
+
+// SecretFileMode returns the effective mode of the secret at the sesam-relative
+// rel: its own mode: when declared, the default otherwise - also for a secret
+// the config does not declare (yet).
+func (c *Config) SecretFileMode(rel string) (core.SecretFileMode, error) {
+	def, err := c.DefaultFileMode()
+	if err != nil {
+		return 0, err
+	}
+
+	entries, err := c.secretEntries()
+	if err != nil {
+		return 0, err
+	}
+
+	rel = filepath.Clean(rel)
+	for _, e := range entries {
+		if filepath.Clean(revealedPath(e)) == rel && e.secret.FileMode != 0 {
+			return core.SecretFileMode(e.secret.FileMode).Canonical(), nil
+		}
+	}
+
+	return def, nil
+}
+
+// DefaultRevealMode returns the reveal mode of a secret without its own
+// reveal:, falling back to auto.
+func (c *Config) DefaultRevealMode() (RevealMode, error) {
+	d, err := c.Defaults()
+	if err != nil {
+		return "", err
+	}
+
+	if d.RevealMode == "" {
+		return RevealModeAuto, nil
+	}
+
+	return d.RevealMode, nil
+}
+
+// SecretRevealModes returns the effective reveal mode of the secrets at the
+// sesam-relative rels: their own reveal: when declared, the default otherwise.
+// The result is keyed by the cleaned paths.
+func (c *Config) SecretRevealModes(rels []string) (map[string]RevealMode, error) {
+	def, err := c.DefaultRevealMode()
+	if err != nil {
+		return nil, err
+	}
+
+	entries, err := c.secretEntries()
+	if err != nil {
+		return nil, err
+	}
+
+	declared := make(map[string]RevealMode, len(entries))
+	for _, e := range entries {
+		p := filepath.Clean(revealedPath(e))
+		if _, ok := declared[p]; !ok && e.secret.RevealMode != "" {
+			declared[p] = e.secret.RevealMode
+		}
+	}
+
+	modes := make(map[string]RevealMode, len(rels))
+	for _, rel := range rels {
+		rel = filepath.Clean(rel)
+		mode, ok := declared[rel]
+		if !ok {
+			mode = def
+		}
+		modes[rel] = mode
+	}
+
+	return modes, nil
 }
 
 // Merged returns the config as one document: sub-configs are flattened into
@@ -479,6 +585,11 @@ func (c *Config) Merged() (*Document, error) {
 	}
 
 	groups, err := c.Groups()
+	if err != nil {
+		return nil, err
+	}
+
+	defaults, err := c.Defaults()
 	if err != nil {
 		return nil, err
 	}
@@ -503,7 +614,12 @@ func (c *Config) Merged() (*Document, error) {
 		groups = map[string][]string{}
 	}
 
-	return &Document{Users: users, Groups: groups, Secrets: secrets}, nil
+	doc := &Document{Users: users, Groups: groups, Secrets: secrets}
+	if defaults != (Defaults{}) {
+		doc.Defaults = &defaults
+	}
+
+	return doc, nil
 }
 
 // EnsureSecretsKey adds an empty secrets: key to the main file if it has none.
@@ -590,7 +706,7 @@ func ownSecrets(src *FileSource) ([]Secret, error) {
 		return nil, nil //nolint:nilerr
 	}
 
-	dec, err := primedDecoder(src)
+	dec, err := decoderWithAnchors(src)
 	if err != nil {
 		return nil, err
 	}

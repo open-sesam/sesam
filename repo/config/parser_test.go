@@ -58,7 +58,7 @@ func TestSecretAdd_RelativeConfigPathSameDir(t *testing.T) {
 	cr, err := loadConfig(t, filepath.Join(dir, "sesam.yml"))
 	require.NoError(t, err)
 
-	require.NoError(t, cr.SecretAdd("somefile.txt", false, []string{"group1"}))
+	require.NoError(t, onlyErr(cr.SecretAdd("somefile.txt", false, []string{"group1"})))
 	require.NoError(t, cr.Save())
 	require.Equal(t, []string{"existing.txt", "somefile.txt"}, resolvedPaths(t, filepath.Join(dir, "sesam.yml")))
 }
@@ -142,6 +142,13 @@ func TestSchema_MatchesStructs(t *testing.T) {
 		{"swap unknown field", "secrets:\n  - path: a\n    swap:\n      - cmd: x\n        bogus: y\n", false},
 		{"swap without cmd", "secrets:\n  - path: a\n    swap:\n      - {}\n", false},
 		{"unknown secret field", "secrets:\n  - path: a\n    bogus: 1\n", false},
+		{"secret mode", "secrets:\n  - path: a\n    mode: 0644\n", true},
+		{"quoted secret mode", "secrets:\n  - path: a\n    mode: \"0o644\"\n", true},
+		{"secret mode as words", "secrets:\n  - path: a\n    mode: rw-r--r--\n", false},
+
+		// defaults: holds only the keys it documents.
+		{"defaults mode", "defaults:\n  mode: 0640\nsecrets: []\n", true},
+		{"defaults unknown field", "defaults:\n  access:\n    - g1\nsecrets: []\n", false},
 
 		// Only the root tolerates x- keys, so anchors have somewhere to live.
 		{"toplevel x- key", "x-anchors:\n  access:\n    - g1\nsecrets:\n  - path: a\n", true},
@@ -172,6 +179,8 @@ func TestSchema_MatchesStructs(t *testing.T) {
 			_, err = cr.Users()
 			require.NoError(t, err)
 			_, err = cr.Secrets()
+			require.NoError(t, err)
+			_, err = cr.Defaults()
 			require.NoError(t, err)
 		})
 	}
@@ -300,7 +309,7 @@ func TestCreate_PrunesUnusedSubs(t *testing.T) {
 
 	cr, err := Create(root, "sesam.yml", []string{filepath.Join("keep", "sesam.yml"), filepath.Join("drop", "sesam.yml")})
 	require.NoError(t, err)
-	require.NoError(t, cr.SecretAdd(filepath.Join("keep", "x.txt"), false, nil))
+	require.NoError(t, onlyErr(cr.SecretAdd(filepath.Join("keep", "x.txt"), false, nil)))
 	require.NoError(t, cr.EnsureSecretsKey())
 	require.NoError(t, cr.Prune())
 	require.NoError(t, cr.Save())
@@ -379,4 +388,51 @@ func TestDiscover(t *testing.T) {
 			require.Equal(t, want, paths)
 		})
 	}
+}
+
+func TestSecretRevealModes(t *testing.T) {
+	tcs := []struct {
+		name    string
+		body    string
+		path    string
+		want    RevealMode
+		wantErr bool
+	}{
+		{name: "nothing declared", body: "secrets:\n  - path: a\n", path: "a", want: RevealModeAuto},
+		{name: "default only", body: "defaults:\n  reveal: manual\nsecrets:\n  - path: a\n", path: "a", want: RevealModeManual},
+		{name: "own beats default", body: "defaults:\n  reveal: manual\nsecrets:\n  - path: a\n    reveal: auto\n", path: "a", want: RevealModeAuto},
+		{name: "undeclared secret takes the default", body: "defaults:\n  reveal: manual\nsecrets: []\n", path: "b", want: RevealModeManual},
+		{name: "invalid default", body: "defaults:\n  reveal: sometimes\nsecrets: []\n", path: "a", wantErr: true},
+		{name: "invalid own", body: "secrets:\n  - path: a\n    reveal: sometimes\n", path: "a", wantErr: true},
+	}
+
+	for _, tc := range tcs {
+		t.Run(tc.name, func(t *testing.T) {
+			cr, err := loadConfig(t, writeConfig(t, tc.body))
+			if tc.wantErr {
+				// The schema refuses it on load.
+				require.ErrorContains(t, err, "/reveal")
+				return
+			}
+
+			require.NoError(t, err)
+			got, err := cr.SecretRevealModes([]string{tc.path})
+			require.NoError(t, err)
+			require.Equal(t, map[string]RevealMode{tc.path: tc.want}, got)
+		})
+	}
+
+	t.Run("nested file", func(t *testing.T) {
+		main := writeConfig(t, "defaults:\n  reveal: manual\nsecrets: []\n")
+		dir := filepath.Dir(main)
+		require.NoError(t, os.MkdirAll(filepath.Join(dir, "sub"), 0o755))
+		require.NoError(t, os.WriteFile(filepath.Join(dir, "sub", "sesam.yml"), []byte("secrets:\n  - path: k\n    reveal: auto\n  - path: j\n"), 0o644))
+
+		cr, err := loadConfig(t, main)
+		require.NoError(t, err)
+
+		got, err := cr.SecretRevealModes([]string{"sub/k", "sub/j"})
+		require.NoError(t, err)
+		require.Equal(t, map[string]RevealMode{"sub/k": RevealModeAuto, "sub/j": RevealModeManual}, got)
+	})
 }

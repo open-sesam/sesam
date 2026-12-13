@@ -21,7 +21,7 @@ func buildConfig(t *testing.T, nested bool, files ...string) (string, string) {
 	for _, f := range files {
 		p := filepath.Join(dir, f)
 		touch(t, p)
-		require.NoError(t, cr.SecretAdd(f, nested, []string{"group1"}))
+		require.NoError(t, onlyErr(cr.SecretAdd(f, nested, []string{"group1"})))
 	}
 	require.NoError(t, cr.Save())
 

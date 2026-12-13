@@ -30,9 +30,73 @@ verify`.
 
 Every `sesam.yml` below the main one is part of the config; there is nothing
 to reference. A sub-config only declares `secrets:`, with paths relative to its
-own directory; `users:` and `groups:` are only read from the main file.
+own directory; `users:`, `groups:` and `defaults:` are only read from the main file.
 Directories that hold their own `.sesam` - a separate sesam repository - are
 skipped, along with everything beneath them.
+
+## File modes
+
+Revealed secrets are written with mode `0600` unless configured otherwise.
+`defaults.mode` in the main `sesam.yml` changes that for every secret, and a
+secret's own `mode` takes priority over it:
+
+```yaml
+defaults:
+  mode: 0640
+
+secrets:
+  - path: docker/registry.env
+    mode: 0644          # readable by the container user
+  - path: deploy.key    # gets 0640 from defaults
+```
+
+Modes are written in octal with a leading zero (`0644` or `0o644`), quoted or
+not. Only the permission bits are allowed, and the owner must be able to\
+read the file.
+
+The mode is part of the audit log like the access list: `sesam apply` records a
+change to it, and a reveal (as well as the git hooks) applies the recorded mode
+to plaintext already on disk. Directories sesam creates for a secret stay
+`0700`. A scratch copy, e.g. the one `sesam edit` hands to your editor, is
+always `0600`. Neither `umask` nor the platform's defaults are applied on top
+of the configured mode.
+
+`defaults:` is only allowed in the main `sesam.yml`.
+
+## Reveal modes
+
+`reveal` decides when a secret's plaintext is written to disk.
+`defaults.reveal` sets it for every secret. If a has its own `reveal`, then it
+takes priority over it:
+
+```yaml
+defaults:
+  reveal: manual
+
+secrets:
+  - path: prod/signing.key  # gets manual from defaults
+  - path: .env
+    reveal: auto
+```
+
+
+| Mode     | `sesam reveal`, `--all`, hooks | `sesam reveal <path>` |
+|----------|--------------------------------|-----------------------|
+| `auto`   | reveals                        | reveals               |
+| `manual` | refreshes only if on disk      | reveals               |
+
+
+`auto` is the default. A manual secret is written to disk only when you name
+it; after that the hooks keep it fresh like any other, until you delete it or
+run `sesam clean`. `sesam show`, `sesam run` and `sesam edit` work in either
+mode; `edit` on a manual secret leaves no plaintext behind it did not find.
+
+It applies on the next reveal, without `sesam apply`.
+
+`SESAM_REVEAL` (or `--reveal-override`) replaces the reveal mode of every
+secret on one machine, whatever `sesam.yml` says. On a CI runner,
+`SESAM_REVEAL=manual` keeps hooks and a bare `sesam reveal` from writing
+anything new, while `sesam reveal <path>` still fetches the file a step needs.
 
 ## Validation
 
@@ -78,7 +142,6 @@ secrets:
     <<: *default-access
 ```
   
-
 For less often-used snippets it is sometimes useful to just reference another part directly:
 
 ```yaml
@@ -110,6 +173,7 @@ Read up on [YAML anchors](https://en.wikipedia.org/wiki/YAML#Advanced_components
 {{ if and $prop.Items $prop.Items.OneOf -}}
 {{ range $prop.Items.OneOf -}}
 {{ $variant := . }}
+
 ### {{ $variant.Description }}
 
 | Field | Type | Required | Description |
@@ -128,8 +192,9 @@ Read up on [YAML anchors](https://en.wikipedia.org/wiki/YAML#Advanced_components
 Each value is `{{ typeStr $prop.AdditionalProperties.Schema }}`.
 
 {{ else -}}
+
 | | |
-|---|---|
+| --- | --- |
 | **Type** | `{{ typeStr $prop }}` |
 | **Required** | no |
 {{- if $prop.Default }}
@@ -143,6 +208,7 @@ Each value is `{{ typeStr $prop.AdditionalProperties.Schema }}`.
 ---
 
 {{ end -}}
+
 ## Complete example
 
 ```yaml

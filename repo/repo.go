@@ -109,6 +109,10 @@ type RepoOpts struct {
 	// (init file history, truncation) are skipped and git-only operations
 	// fail with ErrNoGit.
 	AllowNoGit bool
+
+	// RevealOverride, when set, replaces the reveal mode of every secret,
+	// whatever sesam.yml declares (e.g. SESAM_REVEAL on a CI machine).
+	RevealOverride sesamConf.RevealMode
 }
 
 type GitConfigOpts struct {
@@ -381,7 +385,7 @@ func Init(ctx context.Context, sesamDir string, idPaths []string, opts RepoInitO
 		return nil, err
 	}
 
-	if _, err := r.secret.SecretAdd("README.md", []string{"admin"}, false); err != nil {
+	if _, err := r.secret.SecretAdd("README.md", []string{"admin"}, 0, false); err != nil {
 		return nil, fmt.Errorf("failed to create README secret: %w", err)
 	}
 
@@ -631,6 +635,9 @@ func (r *Repo) Close() error {
 type SecretInfo struct {
 	core.SecretAccess
 	Config sesamConf.Secret `json:"config"`
+
+	// RevealMode is the secret's effective reveal mode.
+	RevealMode sesamConf.RevealMode `json:"reveal"`
 }
 
 // VerifyOptions selects which verification checks Verify should run.
@@ -821,6 +828,10 @@ const (
 	// recipients changed since it was sealed (a user told into its group). A
 	// seal re-encrypts it.
 	SecretStateRecipientsChanged
+
+	// SecretStateFileModeChanged: plaintext and object agree, but the plaintext
+	// has other permissions than the secret's mode. A reveal applies the mode.
+	SecretStateFileModeChanged
 )
 
 func (s SecretState) String() string {
@@ -846,6 +857,8 @@ func (s SecretState) String() string {
 		desc = "diverged"
 	case SecretStateRecipientsChanged:
 		desc = "recipients_changed"
+	case SecretStateFileModeChanged:
+		desc = "mode_changed"
 	default:
 		desc = "undefined"
 	}

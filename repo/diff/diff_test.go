@@ -227,6 +227,31 @@ func TestDeltaSecrets(t *testing.T) {
 			declared: ptr(declaredSecret("db.env", "admin", "dev")),
 		},
 		{
+			name: "new secret carries its mode",
+			declared: &core.SecretAccess{
+				RevealedPath: "db.env", AccessGroups: []string{"admin"}, FileMode: 0o644,
+			},
+			want: []Change{{
+				Op:       core.OpSecretAdd,
+				Path:     "db.env",
+				Groups:   []string{},
+				FileMode: 0o644,
+			}},
+		},
+		{
+			name:   "changed mode",
+			secret: ptr(verifiedSecret("db.env", "dev")),
+			declared: &core.SecretAccess{
+				RevealedPath: "db.env", AccessGroups: []string{"admin", "dev"}, FileMode: 0o640,
+			},
+			want: []Change{{
+				Op:          core.OpSecretChangeFileMode,
+				Path:        "db.env",
+				FileMode:    0o640,
+				OldFileMode: 0,
+			}},
+		},
+		{
 			name:     "dropping access to admin only",
 			secret:   ptr(verifiedSecret("db.env", "dev")),
 			declared: ptr(declaredSecret("db.env")),
@@ -471,7 +496,7 @@ func applyTo(t *testing.T, vstate *core.VerifiedState, c Change) {
 			return slices.Contains(c.Keys, r.String())
 		})
 	case core.OpSecretAdd:
-		vstate.Secrets = append(vstate.Secrets, core.SecretAccess{RevealedPath: c.Path, AccessGroups: normalized(append(slices.Clone(c.Groups), "admin"))})
+		vstate.Secrets = append(vstate.Secrets, core.SecretAccess{RevealedPath: c.Path, AccessGroups: normalized(append(slices.Clone(c.Groups), "admin")), FileMode: c.FileMode})
 	case core.OpSecretRemove:
 		vstate.Secrets = slices.DeleteFunc(vstate.Secrets, func(s core.SecretAccess) bool {
 			return s.RevealedPath == c.Path
@@ -480,6 +505,10 @@ func applyTo(t *testing.T, vstate *core.VerifiedState, c Change) {
 		secret, ok := vstate.SecretExists(c.Path)
 		require.True(t, ok)
 		secret.AccessGroups = normalized(append(slices.Clone(c.Groups), "admin"))
+	case core.OpSecretChangeFileMode:
+		secret, ok := vstate.SecretExists(c.Path)
+		require.True(t, ok)
+		secret.FileMode = c.FileMode
 	default:
 		t.Fatalf("unexpected core.Operation: %#v", c.Op)
 	}
@@ -513,8 +542,8 @@ func TestDeltaConverges(t *testing.T) {
 		},
 		Secrets: []core.SecretAccess{
 			// "admin" spelled out on one, left implicit on the other.
-			declaredSecret("db.env", "admin", "ops"),
-			declaredSecret("new.env", "dev"),
+			{RevealedPath: "db.env", AccessGroups: []string{"admin", "ops"}, FileMode: 0o640},
+			{RevealedPath: "new.env", AccessGroups: []string{"admin", "dev"}, FileMode: 0o644},
 		},
 	}
 
@@ -612,6 +641,18 @@ func TestChangeConflicts(t *testing.T) {
 			want: true,
 		},
 		{
+			name: "the same mode conflicts",
+			a:    Change{Op: core.OpSecretChangeFileMode, Path: "db.env", FileMode: 0o644},
+			b:    Change{Op: core.OpSecretChangeFileMode, Path: "db.env", FileMode: 0o644},
+			want: true,
+		},
+		{
+			name: "another mode does not conflict",
+			a:    Change{Op: core.OpSecretChangeFileMode, Path: "db.env", FileMode: 0o644},
+			b:    Change{Op: core.OpSecretChangeFileMode, Path: "db.env", FileMode: 0o640},
+			want: false,
+		},
+		{
 			name: "no-payload ops conflict on Op+Path alone",
 			a:    Change{Op: core.OpSecretRemove, Path: "db.env"},
 			b:    Change{Op: core.OpSecretRemove, Path: "db.env"},
@@ -648,6 +689,14 @@ func TestChangeString(t *testing.T) {
 		{
 			change: Change{Op: core.OpSecretChangeAccess, Path: "db.env", Groups: []string{}, Old: []string{"dev"}},
 			want:   "~ secret db.env access: dev -> -",
+		},
+		{
+			change: Change{Op: core.OpSecretAdd, Path: "db.env", Groups: []string{"dev"}, FileMode: 0o644},
+			want:   "+ secret db.env (access: dev, mode: 0644)",
+		},
+		{
+			change: Change{Op: core.OpSecretChangeFileMode, Path: "db.env", FileMode: 0o644},
+			want:   "~ secret db.env mode: 0600 -> 0644",
 		},
 	}
 

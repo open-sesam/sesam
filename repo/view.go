@@ -192,10 +192,16 @@ func (v *View) ListSecrets(paths []string) ([]SecretInfo, error) {
 		cfgSecrets[filepath.FromSlash(s.Path)] = s
 	}
 
+	revealModes, err := v.revealModes()
+	if err != nil {
+		return nil, err
+	}
+
 	combinedInfo := func(vs core.SecretAccess) SecretInfo {
 		return SecretInfo{
 			SecretAccess: vs,
 			Config:       cfgSecrets[filepath.Clean(vs.RevealedPath)],
+			RevealMode:   revealModes[vs.RevealedPath],
 		}
 	}
 
@@ -217,7 +223,8 @@ func (v *View) ListSecrets(paths []string) ([]SecretInfo, error) {
 }
 
 // RevealAll writes out every secret the user can read, whatever the plaintext
-// holds. The selective variant is RevealPaths fed by SyncStates.
+// holds. Manual secrets are only overwritten when already on disk. The
+// selective variant is RevealPaths fed by SyncStates.
 func (v *View) RevealAll(ctx context.Context) error {
 	v.mu.Lock()
 	defer v.mu.Unlock()
@@ -226,11 +233,111 @@ func (v *View) RevealAll(ctx context.Context) error {
 		return ErrClosed
 	}
 
-	if err := v.secret.RevealAll(ctx); err != nil {
+	modes, err := v.revealModes()
+	if err != nil {
+		return err
+	}
+
+	var paths []string
+	for p, mode := range modes {
+		if mode == sesamConf.RevealModeManual && !v.isRevealed(p) {
+			continue
+		}
+		paths = append(paths, p)
+	}
+
+	if err := v.secret.RevealPaths(ctx, paths); err != nil {
 		return fmt.Errorf("failed to reveal secrets: %w", err)
 	}
 
+	return v.syncFileModes()
+}
+
+// RefreshRevealed is the implicit reveal of hooks and a bare `sesam reveal`:
+// it reveals the stale plaintext and, with missing, the plaintext that is not
+// there, except for manual secrets. It updates states to match, so a Seal
+// handed them only checks recipients.
+func (v *View) RefreshRevealed(ctx context.Context, states SyncStates, missing bool) error {
+	modes, err := v.RevealModes()
+	if err != nil {
+		return err
+	}
+
+	paths := states.Paths(SecretStateStale)
+	if missing {
+		for _, p := range states.Paths(SecretStateNoRevealedPath) {
+			if modes[p] != sesamConf.RevealModeManual {
+				paths = append(paths, p)
+			}
+		}
+	}
+
+	if err := v.RevealPaths(ctx, paths); err != nil {
+		return err
+	}
+
+	for _, p := range paths {
+		states[p] = SecretStateInSync
+	}
+
 	return nil
+}
+
+// RevealModes returns the effective reveal mode of every known secret.
+func (v *View) RevealModes() (map[string]sesamConf.RevealMode, error) {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+
+	if v.isClosed() {
+		return nil, ErrClosed
+	}
+
+	return v.revealModes()
+}
+
+func (v *View) revealModes() (map[string]sesamConf.RevealMode, error) {
+	paths := make([]string, 0, len(v.vstate.Secrets))
+	for _, s := range v.vstate.Secrets {
+		paths = append(paths, s.RevealedPath)
+	}
+
+	if v.opts.RevealOverride != "" {
+		return allRevealModes(paths, v.opts.RevealOverride), nil
+	}
+
+	cfg, err := v.cfg()
+	var modes map[string]sesamConf.RevealMode
+	if err == nil {
+		modes, err = cfg.SecretRevealModes(paths)
+	}
+	if err == nil {
+		return modes, nil
+	}
+
+	// A missing config declares nothing, so the default applies.
+	if errors.Is(err, fs.ErrNotExist) {
+		return allRevealModes(paths, sesamConf.RevealModeAuto), nil
+	}
+
+	// A broken config (e.g. conflict markers after a merge): manual creates
+	// nothing, so status still works and other checks report the damage.
+	slog.Warn("cannot read reveal modes, treating every secret as manual", slog.Any("err", err))
+	return allRevealModes(paths, sesamConf.RevealModeManual), nil
+}
+
+func allRevealModes(paths []string, mode sesamConf.RevealMode) map[string]sesamConf.RevealMode {
+	modes := make(map[string]sesamConf.RevealMode, len(paths))
+	for _, p := range paths {
+		modes[p] = mode
+	}
+
+	return modes
+}
+
+// isRevealed reports whether a regular file sits at the revealed path.
+func (v *View) isRevealed(revealedPath string) bool {
+	info, err := v.root.Lstat(revealedPath)
+	return err == nil && info.Mode().IsRegular()
 }
 
 // RevealPaths writes out the named secrets from their objects, whatever their
@@ -246,6 +353,30 @@ func (v *View) RevealPaths(ctx context.Context, paths []string) error {
 	if err := v.secret.RevealPaths(ctx, paths); err != nil {
 		return fmt.Errorf("failed to reveal secrets: %w", err)
 	}
+
+	// The plaintext left alone may still carry a mode changed since its reveal.
+	return v.syncFileModes()
+}
+
+// SyncFileModes chmods the plaintext on disk to the mode each secret declares. The
+// reveals do this already; it is for callers that change modes without one.
+func (v *View) SyncFileModes() error {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+
+	if v.isClosed() {
+		return ErrClosed
+	}
+
+	return v.syncFileModes()
+}
+
+// syncFileModes is SyncFileModes without the lock.
+func (v *View) syncFileModes() error {
+	if err := v.secret.SyncFileModes(); err != nil {
+		return fmt.Errorf("failed to apply secret modes: %w", err)
+	}
+
 	return nil
 }
 
@@ -838,6 +969,14 @@ func (v *View) Status(ctx context.Context, opts StatusOpts) (*Status, error) {
 			state = SecretStateConflicted
 		}
 
+		// Only reported when nothing else is pending: a reveal fixes the mode anyway.
+		if state == SecretStateInSync {
+			info, err := v.root.Lstat(revealedPath)
+			if err == nil && info.Mode().Perm() != secret.FileMode.Perm() {
+				state = SecretStateFileModeChanged
+			}
+		}
+
 		sff := StatusForFile{
 			RevealedPath: revealedPath,
 			State:        state,
@@ -969,7 +1108,7 @@ func (v *View) statusToDiffDir(status *Status) (diffDir string, err error) {
 			if err := renameio.WriteFile(sealTmpPath, desc, 0o600); err != nil {
 				return "", fmt.Errorf("failed write sealed state file: %w", err)
 			}
-		case SecretStateInSync:
+		case SecretStateInSync, SecretStateFileModeChanged:
 			// no need to write same files.
 		default:
 			//nolint:gosec
@@ -999,7 +1138,7 @@ func (v *View) statusToDiffDir(status *Status) (diffDir string, err error) {
 			if err := renameio.WriteFile(plainTmpPath, []byte(desc), 0o600); err != nil {
 				return "", fmt.Errorf("failed write revealed state file: %w", err)
 			}
-		case SecretStateInSync:
+		case SecretStateInSync, SecretStateFileModeChanged:
 			// no need to write same files.
 		default:
 			if err := os.Link(filepath.Join(v.sesamDir, file.RevealedPath), plainTmpPath); err != nil {

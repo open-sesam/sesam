@@ -107,6 +107,26 @@ secrets:
 				{RevealedPath: "sub/b.txt", AccessGroups: []string{"admin"}},
 			},
 		},
+		{
+			name: "a secret's mode takes priority over defaults",
+			body: `
+defaults:
+  mode: 0640
+secrets:
+  - path: default.txt
+  - path: own.txt
+    mode: 0644
+  - path: private.txt
+    mode: 0600
+`,
+			users: []StateUser{},
+			secrets: []core.SecretAccess{
+				{RevealedPath: "default.txt", AccessGroups: []string{"admin"}, FileMode: 0o640},
+				{RevealedPath: "own.txt", AccessGroups: []string{"admin"}, FileMode: 0o644},
+				// The default mode is canonically zero, whoever declared it.
+				{RevealedPath: "private.txt", AccessGroups: []string{"admin"}},
+			},
+		},
 	}
 
 	for _, tc := range tests {
