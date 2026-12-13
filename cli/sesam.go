@@ -524,6 +524,12 @@ we assume 'sesam show path/to/secret' as convenience.`,
 		},
 	}
 
+	strictArgs(app.Commands, "", map[string]bool{
+		"add": true, "rm": true, "edit": true, "seal": true, "open": true,
+		"run": true, "status": true, "config diff": true, "help": true,
+		// git calls these with whatever arguments it has for them.
+		"hook": true, "merge": true,
+	})
 	app.Commands = append(app.Commands, docgenCommands()...)
 
 	var activeProfile *profileState
@@ -602,4 +608,29 @@ func hasArgumentSeparator(args, commandArgs []string) bool {
 		}
 	}
 	return false
+}
+
+// strictArgs makes every command refuse positional arguments it does not
+// declare, instead of silently ignoring a stray path. Commands named in
+// takesArgs (by their path below the root, e.g. "config diff") read
+// cmd.Args() themselves; a name exempts its whole subtree.
+func strictArgs(cmds []*cli.Command, prefix string, takesArgs map[string]bool) {
+	for _, c := range cmds {
+		name := strings.TrimSpace(prefix + " " + c.Name)
+		if takesArgs[name] {
+			continue
+		}
+		strictArgs(c.Commands, name, takesArgs)
+
+		action := c.Action
+		if action == nil {
+			continue
+		}
+		c.Action = func(ctx context.Context, cmd *cli.Command) error {
+			if cmd.Args().Present() {
+				return fmt.Errorf("unexpected argument »%s« (see »sesam %s --help«)", cmd.Args().First(), name)
+			}
+			return action(ctx, cmd)
+		}
+	}
 }

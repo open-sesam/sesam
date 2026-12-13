@@ -27,6 +27,10 @@ import (
 // --force` would refuse the declaration.
 func HandleConfigDiff(ctx context.Context, cmd *cli.Command, r *repo.Repo) error {
 	json := cmd.Bool("json")
+	diffArgs, err := gitDiffOptions(cmd)
+	if err != nil {
+		return err
+	}
 
 	changes, err := r.ConfigDiff(ctx, repo.ConfigDiffOpts{
 		WriteDiffDir: !json,
@@ -50,7 +54,7 @@ func HandleConfigDiff(ctx context.Context, cmd *cli.Command, r *repo.Repo) error
 		ctx,
 		changes.DiffDir,
 		[]string{repo.VerifiedTreeDir + "/", repo.DeclaredTreeDir + "/"},
-		cmd.Args().Slice(),
+		diffArgs,
 	)
 }
 

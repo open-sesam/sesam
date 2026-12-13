@@ -20,6 +20,18 @@ func printDirectoryDiff(ctx context.Context, status *repo.Status, extraGitArgs [
 	return runGitDiff(ctx, status.DiffDir, []string{"sealed/", "revealed/"}, extraGitArgs)
 }
 
+// gitDiffOptions returns the extra arguments for `git diff --no-index`. Only
+// options pass: git cannot limit a diff of two directories to a path.
+func gitDiffOptions(cmd *cli.Command) ([]string, error) {
+	args := cmd.Args().Slice()
+	for _, arg := range args {
+		if !strings.HasPrefix(arg, "-") {
+			return nil, fmt.Errorf("unexpected argument »%s«: only git diff options can be passed on", arg)
+		}
+	}
+	return args, nil
+}
+
 // runGitDiff shows two trees inside diffDir with `git diff --no-index`,
 // removing diffDir afterwards. targets are the paths to compare, relative to
 // diffDir.
@@ -252,6 +264,15 @@ func printStatusTree(w *strings.Builder, sesamDir string, status *repo.Status, a
 func HandleStatus(ctx context.Context, cmd *cli.Command, r *repo.Repo) error {
 	diff := cmd.Bool("diff")
 	json := cmd.Bool("json")
+
+	if !diff && cmd.Args().Present() {
+		return fmt.Errorf("unexpected argument »%s« (extra args are only for --diff)", cmd.Args().First())
+	}
+	diffArgs, err := gitDiffOptions(cmd)
+	if err != nil {
+		return err
+	}
+
 	status, err := r.Status(ctx, repo.StatusOpts{
 		// JSON output has no diff and nobody would remove the decrypted copies.
 		WriteDiffDirs: diff && !json,
@@ -269,7 +290,7 @@ func HandleStatus(ctx context.Context, cmd *cli.Command, r *repo.Repo) error {
 	}
 
 	if diff {
-		return printDirectoryDiff(ctx, status, cmd.Args().Slice())
+		return printDirectoryDiff(ctx, status, diffArgs)
 	}
 
 	var text strings.Builder

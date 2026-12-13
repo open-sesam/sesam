@@ -56,6 +56,10 @@ cd ..
 stdout 'sesam.yml'
 ! stdout '  - name: bob'
 
+# A path is not passed on: git cannot narrow a diff of two directories.
+! exec sesam config diff sesam.yml
+stderr 'unexpected argument »sesam.yml«: only git diff options'
+
 # A declaration that could never be applied is still just a diff: dropping
 # the last admin would leave nobody who could change anything afterwards...
 envsubst no_admin.yml
