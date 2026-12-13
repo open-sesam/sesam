@@ -188,16 +188,16 @@ Initialize sesam in the current repository
 \fB--help, -h\fP: show help
 
 .PP
-\fB--install-alias\fP: Make it possible to call sesam as »git sesam«
+\fB--install-alias\fP: Make it possible to call sesam as »git sesam« (on by default, =false to skip)
 
 .PP
-\fB--install-diff\fP: Install diff support in repo git config
+\fB--install-diff\fP: Install diff support in repo git config (on by default, =false to skip)
 
 .PP
-\fB--install-hooks\fP: Install pre-commit and post-checkout git hooks (needs git >= 2.54.0)
+\fB--install-hooks\fP: Install the pre-commit, post-checkout, pre-merge-commit and post-merge git hooks (needs git >= 2.54.0; on by default, =false to skip)
 
 .PP
-\fB--install-merge\fP: Install merge support in repo git config
+\fB--install-merge\fP: Install merge support in repo git config (on by default, =false to skip)
 
 .PP
 \fB--no-readme\fP: Do not create the example README.md secret
@@ -348,9 +348,6 @@ Remove a secret file or directory, plaintext included
 
 .PP
 \fB--help, -h\fP: show help
-
-.PP
-\fB--no-seal\fP: Do not run 'sesam seal' afterwards - useful when batching
 
 .PP
 \fB--seal-all, --all\fP: Seal every secret from its plaintext as it is, stale and diverged ones included
@@ -710,7 +707,7 @@ Create \fB\&.sesam/\fR in the current directory.
 .IP \(bu 2
 Create a default config file in \fBsesam.yml\fR\&. It is a declarative config describing the state we want in our repo.
 .IP \(bu 2
-Create or append \fB\&.gitignore\fR to ignore everything, but \fB\&.sesam/\fR and \fB\&.sesam.yml\fR\&. This is to protect revealed secret so they \fBnever get accidentally added to git\fP\&.
+Create or append \fB\&.gitignore\fR to ignore everything, but \fB\&.sesam/\fR and \fBsesam.yml\fR\&. This is to protect revealed secret so they \fBnever get accidentally added to git\fP\&.
 .IP \(bu 2
 Create or append \fB\&.gitattributes\fR that tells \fBgit\fR what to do with the encrypted files.
 .IP \(bu 2
@@ -742,7 +739,10 @@ specifying almost all command line flags as environment variable. If you place t
 then you never need to specify the identity path again:
 
 .PP
-\fBexport SESAM_IDENTITY=~/.ssh/whatever-key-you-want\fR
+\fBexport SESAM_ID=~/.ssh/whatever-key-you-want\fR
+
+.PP
+(\fBSESAM_IDENTITY\fR works too.)
 
 .PP
 The rest of this guide assumes that you've exported this environment variable.
@@ -808,15 +808,20 @@ sesam id --json
   "groups": [
     "admin"
   ],
-  "sign_pub_key": [
-    "7QEg5yp1mHH3sy/3AOhBIaNNbZPh7cVlifod+04wzutudko="
-  ],
+  "sign_pub_key": "7QEg5yp1mHH3sy/3AOhBIaNNbZPh7cVlifod+04wzutudko=",
   "recipients": [
     {
       "key": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIN5VzGK/HxjYdIjBnRi6Nq7/0ydsKpX3uk1gu/ywUDJj",
       "source": "manual"
     }
-  ]
+  ],
+  "config": {
+    "name": "bob",
+    "desc": "default admin user",
+    "key": [
+      "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIN5VzGK/HxjYdIjBnRi6Nq7/0ydsKpX3uk1gu/ywUDJj"
+    ]
+  }
 }
 .EE
 
@@ -886,7 +891,7 @@ We have support for shell completion for most popular shells thanks to the urfav
 # Choose your shell:
 source <(sesam completion bash)
 source <(sesam completion zsh)
-source <(sesam completion fish)
+sesam completion fish | source
 .EE
 
 .PP
@@ -1135,8 +1140,8 @@ Note that this will overwrite the existing groups. If you would rather like to a
 If you need to see which files were modified but not yet sealed you can use \fBsesam status\fR:
 
 .EX
-# with --all you will only see the modified files,
-# without it only those that changed in some way.
+# without --all you will only see the files that changed in some way,
+# with it the in-sync ones as well.
 sesam status --all
 \&.
 ├─ M README.md (admin)
@@ -1175,6 +1180,8 @@ versions \fBgit\fR holds:
 \fBP\fR mode changed: the content is the same, but the file's permissions differ from its mode. \fBsesam reveal\fR sets them back.
 .IP \(bu 2
 \fBU\fR conflicted: a merge left conflict markers in the plaintext. You need to clear them up.
+.IP \(bu 2
+\fB?\fR unmanaged: a file in the sesam directory that is not a secret (only shown with \fB--all\fR).
 
 .SS Removing secrets
 To stop managing secrets and delete their plaintext:
@@ -1225,19 +1232,19 @@ be back with the old path.
 .SS Listing secrets
 .EX
 sesam ls
-╭───────────────────────────────────────────────────────────────╮
-│                            Secrets                            │
-├─────────────────────────────────┬───────────────┬─────────────┤
-│ Path                            │ Access Groups │ Description │
-├─────────────────────────────────┼───────────────┼─────────────┤
-│ README.md                       │ admin         │ —           │
-├─────────────────────────────────┼───────────────┼─────────────┤
-│ dir/of/secrets/some_file        │ admin         │ —           │
-├─────────────────────────────────┼───────────────┼─────────────┤
-│ dir/of/secrets/sub/another_file │ admin         │ —           │
-├─────────────────────────────────┼───────────────┼─────────────┤
-│                                 │               │ 3 secrets   │
-╰─────────────────────────────────┴───────────────┴─────────────╯
+╭───────────────────────────────────────────────────────────────────────────────────────╮
+│                                        Secrets                                        │
+├─────────────────────────────────┬───────────────┬───────────┬───────────┬─────────────┤
+│ Path                            │ Access Groups │ File mode │ Reveal    │ Description │
+├─────────────────────────────────┼───────────────┼───────────┼───────────┼─────────────┤
+│ README.md                       │ admin         │ 0600      │ auto      │ —           │
+├─────────────────────────────────┼───────────────┼───────────┼───────────┼─────────────┤
+│ dir/of/secrets/some_file        │ admin         │ 0600      │ auto      │ —           │
+├─────────────────────────────────┼───────────────┼───────────┼───────────┼─────────────┤
+│ dir/of/secrets/sub/another_file │ admin         │ 0600      │ auto      │ —           │
+├─────────────────────────────────┼───────────────┼───────────┼───────────┼─────────────┤
+│                                 │               │           │ 3 secrets │             │
+╰─────────────────────────────────┴───────────────┴───────────┴───────────┴─────────────╯
 .EE
 
 .PP
@@ -1368,7 +1375,7 @@ deployment. We can do so by adding some more users and a new group:
 +    - name: peter
 +      desc: Peter Lustig
 +      key:
-+        - file://keys/peter.txt
++        - file://keys/peter.pub
    groups:
      admin:
        - bob
@@ -1402,7 +1409,7 @@ age-keygen -pq -o ~/.config/sesam/identity.age
 
 .PP
 A repository can switch user by user. Add a post-quantum key for a user (with
-\fBsesam user add-recipient\fR, or in \fBsesam.yml\fR and \fBsesam config apply\fR) and
+\fBsesam tell <user> --recipient <key>\fR, or in \fBsesam.yml\fR and \fBsesam config apply\fR) and
 remove the old one. Note that we allow this for migration purposes, while the
 \fBage\fR CLI does not allow it.
 
@@ -1473,7 +1480,7 @@ not someone with access to her mailbox registered it. Alice can watch the log
 for keys she did not register with \fBage-keylookup -all alice@example.com\fR\&.
 
 .PP
-As with forge ids, \fBsesam verify --forge-check\fR re-fetches the key and
+As with forge ids, \fBsesam verify --key-sources\fR re-fetches the key and
 reports changes.
 
 .SS Applying a changed config
@@ -1481,9 +1488,9 @@ Once we've changed the config we can use this command, which should be familiar 
 
 .EX
 sesam apply
-+ user alice (groups: deployment, keys: github:alice)
-+ user peter (groups: deployment, keys: file://keys/peter.pub)
-applied 2 changes
++ told alice into deployment
++ told peter into deployment
+ℹ applied 2 changes
 .EE
 
 .PP
@@ -1669,7 +1676,8 @@ any point later.
 
 .PP
 If you have an older version of \fBgit\fR you can still hook up those by calling
-\fBsesam hook pre-commit\fR or \fBsesam hook post-checkout\fR on the equally named hook.
+\fBsesam hook pre-commit\fR, \fBsesam hook post-checkout\fR, \fBsesam hook pre-merge-commit\fR
+and \fBsesam hook post-merge\fR from the equally named hook, passing on git's arguments.
 Use either a hook manager of your choice or directly work with \fB\&.git/hooks\fR\&.
 
 .PP
@@ -1976,7 +1984,7 @@ investigation on why the state could not be verified.
 .PP
 On every seal we will also compute a \fIroot hash\fP, i.e. a hash that is built
 from the signed footer of every sealed secret. We attach this \fIroot hash\fP to each
-seal entry (e.g. the \fBFiCsnuSN\fR above) and verify by default that the latest root
+seal entry (shown by \fBsesam log --full\fR) and verify by default that the latest root
 hash is still valid. If it is not, it means you have a mismatch between what the
 audit log says should be stored and what is actually on disk.
 
@@ -2266,8 +2274,10 @@ sesam --lock-timeout 30s open
 .EE
 
 .PP
-If a process was killed hard and left the lock behind, remove \fB\&.sesam.lock\fR
-manually \fBafter\fP making sure nothing else is running.
+There is nothing to clean up after a crash: the lock is held by the running
+process and the operating system releases it when that process exits, even
+after \fBkill -9\fR\&. Leave \fB\&.sesam.lock\fR alone - deleting it while a process still
+holds it would let a second process in.
 
 .SS I removed a user with \fBkick\fR but they can still read secrets
 This is expected and it is sadly just a fact of life.
@@ -2383,7 +2393,7 @@ ask an admin to run it for you.
 Alternatively, if you're on a feature branch you can also resort to rebasing your branch
 on the state you want to merge with.
 
-.SS I ran \fBsesam uninstall\fR and now re-\fBinit\fR fails with "init file check: … has uncommitted changes"
+.SS I ran \fBsesam uninstall\fR and now re-\fBinit\fR fails with "init file check: .sesam/audit/init on disk differs from its committed content"
 This is because the verification logic of \fBsesam\fR asserts that
 \fB\&.sesam/audit/init\fR always contains the very same content for the life-time of
 a \fBgit\fR repository. This is designed in that way to avoid history rewrites.

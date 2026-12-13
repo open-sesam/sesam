@@ -142,13 +142,13 @@ Initialize sesam in the current repository
 
 **--help, -h**: show help
 
-**--install-alias**: Make it possible to call sesam as »git sesam«
+**--install-alias**: Make it possible to call sesam as »git sesam« (on by default, =false to skip)
 
-**--install-diff**: Install diff support in repo git config
+**--install-diff**: Install diff support in repo git config (on by default, =false to skip)
 
-**--install-hooks**: Install pre-commit and post-checkout git hooks (needs git >= 2.54.0)
+**--install-hooks**: Install the pre-commit, post-checkout, pre-merge-commit and post-merge git hooks (needs git >= 2.54.0; on by default, =false to skip)
 
-**--install-merge**: Install merge support in repo git config
+**--install-merge**: Install merge support in repo git config (on by default, =false to skip)
 
 **--no-readme**: Do not create the example README.md secret
 
@@ -275,8 +275,6 @@ Remove a secret file or directory, plaintext included
 **--force, -f**: Delete the plaintext even when it has unsealed changes
 
 **--help, -h**: show help
-
-**--no-seal**: Do not run 'sesam seal' afterwards - useful when batching
 
 **--seal-all, --all**: Seal every secret from its plaintext as it is, stale and diverged ones included
 
@@ -572,7 +570,7 @@ This command will do the following:
 
 - Create `.sesam/` in the current directory.
 - Create a default config file in `sesam.yml`. It is a declarative config describing the state we want in our repo.
-- Create or append `.gitignore` to ignore everything, but `.sesam/` and `.sesam.yml`. This is to protect revealed secret so they **never get accidentally added to git**.
+- Create or append `.gitignore` to ignore everything, but `.sesam/` and `sesam.yml`. This is to protect revealed secret so they **never get accidentally added to git**.
 - Create or append `.gitattributes` that tells `git` what to do with the encrypted files.
 - It will also setup hooks for you by default (see here for more info).
 - It will also create a first secret: `README.md`. Read it for a very condensed version of this tutorial.
@@ -591,7 +589,9 @@ This command will do the following:
 > specifying almost all command line flags as environment variable. If you place this in your `.bashrc` (or whatever you use),
 > then you never need to specify the identity path again:
 >
-> `export SESAM_IDENTITY=~/.ssh/whatever-key-you-want`
+> `export SESAM_ID=~/.ssh/whatever-key-you-want`
+>
+> (`SESAM_IDENTITY` works too.)
 >
 > The rest of this guide assumes that you've exported this environment variable.
 
@@ -642,15 +642,20 @@ sesam id --json
   "groups": [
     "admin"
   ],
-  "sign_pub_key": [
-    "7QEg5yp1mHH3sy/3AOhBIaNNbZPh7cVlifod+04wzutudko="
-  ],
+  "sign_pub_key": "7QEg5yp1mHH3sy/3AOhBIaNNbZPh7cVlifod+04wzutudko=",
   "recipients": [
     {
       "key": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIN5VzGK/HxjYdIjBnRi6Nq7/0ydsKpX3uk1gu/ywUDJj",
       "source": "manual"
     }
-  ]
+  ],
+  "config": {
+    "name": "bob",
+    "desc": "default admin user",
+    "key": [
+      "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIN5VzGK/HxjYdIjBnRi6Nq7/0ydsKpX3uk1gu/ywUDJj"
+    ]
+  }
 }
 ```
 
@@ -704,7 +709,7 @@ We have support for shell completion for most popular shells thanks to the [urfa
 # Choose your shell:
 source <(sesam completion bash)
 source <(sesam completion zsh)
-source <(sesam completion fish)
+sesam completion fish | source
 ```
 
 This will enable it only for the current shell. Put it in your shell config (`.bashrc`, `.zshrc`, ...) to make it permanent.
@@ -906,8 +911,8 @@ Note that this will overwrite the existing groups. If you would rather like to a
 If you need to see which files were modified but not yet sealed you can use `sesam status`:
 
 ```bash
-# with --all you will only see the modified files,
-# without it only those that changed in some way.
+# without --all you will only see the files that changed in some way,
+# with it the in-sync ones as well.
 sesam status --all
 .
 ├─ M README.md (admin)
@@ -935,6 +940,7 @@ versions `git` holds:
 - `R` recipients changed: the content is the same, but who may read it changed, needs a seal.
 - `P` mode changed: the content is the same, but the file's permissions differ from its mode. `sesam reveal` sets them back.
 - `U` conflicted: a merge left conflict markers in the plaintext. You need to clear them up.
+- `?` unmanaged: a file in the sesam directory that is not a secret (only shown with `--all`).
 
 ### Removing secrets
 
@@ -973,19 +979,19 @@ sesam mv old_name new_name
 
 ```bash
 sesam ls
-╭───────────────────────────────────────────────────────────────╮
-│                            Secrets                            │
-├─────────────────────────────────┬───────────────┬─────────────┤
-│ Path                            │ Access Groups │ Description │
-├─────────────────────────────────┼───────────────┼─────────────┤
-│ README.md                       │ admin         │ —           │
-├─────────────────────────────────┼───────────────┼─────────────┤
-│ dir/of/secrets/some_file        │ admin         │ —           │
-├─────────────────────────────────┼───────────────┼─────────────┤
-│ dir/of/secrets/sub/another_file │ admin         │ —           │
-├─────────────────────────────────┼───────────────┼─────────────┤
-│                                 │               │ 3 secrets   │
-╰─────────────────────────────────┴───────────────┴─────────────╯
+╭───────────────────────────────────────────────────────────────────────────────────────╮
+│                                        Secrets                                        │
+├─────────────────────────────────┬───────────────┬───────────┬───────────┬─────────────┤
+│ Path                            │ Access Groups │ File mode │ Reveal    │ Description │
+├─────────────────────────────────┼───────────────┼───────────┼───────────┼─────────────┤
+│ README.md                       │ admin         │ 0600      │ auto      │ —           │
+├─────────────────────────────────┼───────────────┼───────────┼───────────┼─────────────┤
+│ dir/of/secrets/some_file        │ admin         │ 0600      │ auto      │ —           │
+├─────────────────────────────────┼───────────────┼───────────┼───────────┼─────────────┤
+│ dir/of/secrets/sub/another_file │ admin         │ 0600      │ auto      │ —           │
+├─────────────────────────────────┼───────────────┼───────────┼───────────┼─────────────┤
+│                                 │               │           │ 3 secrets │             │
+╰─────────────────────────────────┴───────────────┴───────────┴───────────┴─────────────╯
 ```
 
 You can also use the ``--json`` switch to print it in a more scriptable way.
@@ -1109,7 +1115,7 @@ deployment. We can do so by adding some more users and a new group:
 +    - name: peter
 +      desc: Peter Lustig
 +      key:
-+        - file://keys/peter.txt
++        - file://keys/peter.pub
    groups:
      admin:
        - bob
@@ -1140,7 +1146,7 @@ age-keygen -pq -o ~/.config/sesam/identity.age
 ```
 
 A repository can switch user by user. Add a post-quantum key for a user (with
-`sesam user add-recipient`, or in `sesam.yml` and `sesam config apply`) and
+`sesam tell <user> --recipient <key>`, or in `sesam.yml` and `sesam config apply`) and
 remove the old one. Note that we allow this for migration purposes, while the
 `age` CLI does not allow it.
 
@@ -1193,7 +1199,7 @@ proof cannot show is that the key is alice's *current* one, or that alice and
 not someone with access to her mailbox registered it. Alice can watch the log
 for keys she did not register with `age-keylookup -all alice@example.com`.
 
-As with forge ids, `sesam verify --forge-check` re-fetches the key and
+As with forge ids, `sesam verify --key-sources` re-fetches the key and
 reports changes.
 
 ### Applying a changed config
@@ -1202,9 +1208,9 @@ Once we've changed the config we can use this command, which should be familiar 
 
 ```bash
 sesam apply
-+ user alice (groups: deployment, keys: github:alice)
-+ user peter (groups: deployment, keys: file://keys/peter.pub)
-applied 2 changes
++ told alice into deployment
++ told peter into deployment
+ℹ applied 2 changes
 ```
 
 Every step is recorded in the audit log.
@@ -1360,7 +1366,8 @@ command. You can also call `sesam hook install` or `sesam hook uninstall` at
 any point later.
 
 If you have an older version of `git` you can still hook up those by calling
-`sesam hook pre-commit` or `sesam hook post-checkout` on the equally named hook.
+`sesam hook pre-commit`, `sesam hook post-checkout`, `sesam hook pre-merge-commit`
+and `sesam hook post-merge` from the equally named hook, passing on git's arguments.
 Use either a hook manager of your choice or directly work with `.git/hooks`.
 
 Keep in mind that hooks are always per-repo! They need to be set up freshly for
@@ -1615,7 +1622,7 @@ investigation on why the state could not be verified.
 
 On every seal we will also compute a *root hash*, i.e. a hash that is built
 from the signed footer of every sealed secret. We attach this *root hash* to each
-seal entry (e.g. the `FiCsnuSN` above) and verify by default that the latest root
+seal entry (shown by `sesam log --full`) and verify by default that the latest root
 hash is still valid. If it is not, it means you have a mismatch between what the
 audit log says should be stored and what is actually on disk.
 
@@ -1858,8 +1865,10 @@ Wait for it, or raise the timeout:
 sesam --lock-timeout 30s open
 ```
 
-If a process was killed hard and left the lock behind, remove `.sesam.lock`
-manually **after** making sure nothing else is running.
+There is nothing to clean up after a crash: the lock is held by the running
+process and the operating system releases it when that process exits, even
+after `kill -9`. Leave `.sesam.lock` alone - deleting it while a process still
+holds it would let a second process in.
 
 ### I removed a user with `kick` but they can still read secrets
 
@@ -1961,7 +1970,7 @@ ask an admin to run it for you.
 Alternatively, if you're on a feature branch you can also resort to rebasing your branch
 on the state you want to merge with.
 
-### I ran `sesam uninstall` and now re-`init` fails with "init file check: … has uncommitted changes"
+### I ran `sesam uninstall` and now re-`init` fails with "init file check: .sesam/audit/init on disk differs from its committed content"
 
 This is because the verification logic of `sesam` asserts that
 `.sesam/audit/init` always contains the very same content for the life-time of

@@ -85,13 +85,13 @@ Initialize sesam in the current repository
 
 **--help, -h**: show help
 
-**--install-alias**: Make it possible to call sesam as »git sesam«
+**--install-alias**: Make it possible to call sesam as »git sesam« (on by default, =false to skip)
 
-**--install-diff**: Install diff support in repo git config
+**--install-diff**: Install diff support in repo git config (on by default, =false to skip)
 
-**--install-hooks**: Install pre-commit and post-checkout git hooks (needs git >= 2.54.0)
+**--install-hooks**: Install the pre-commit, post-checkout, pre-merge-commit and post-merge git hooks (needs git >= 2.54.0; on by default, =false to skip)
 
-**--install-merge**: Install merge support in repo git config
+**--install-merge**: Install merge support in repo git config (on by default, =false to skip)
 
 **--no-readme**: Do not create the example README.md secret
 
@@ -218,8 +218,6 @@ Remove a secret file or directory, plaintext included
 **--force, -f**: Delete the plaintext even when it has unsealed changes
 
 **--help, -h**: show help
-
-**--no-seal**: Do not run 'sesam seal' afterwards - useful when batching
 
 **--seal-all, --all**: Seal every secret from its plaintext as it is, stale and diverged ones included
 
