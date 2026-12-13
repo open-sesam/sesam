@@ -15,7 +15,7 @@ exec sesam init --user admin --sesam-dir sub
 # --sesam-dir=sub so the binary resolves the nested .sesam/ when git invokes it
 # from the worktree root.
 exec git config --local diff.sesam-diff-sub.textconv
-stdout '^sesam --sesam-dir=sub show$'
+stdout '^sesam --sesam-dir=sub show --textconv$'
 # The unsuffixed subsection must NOT exist for a nested repo.
 ! exec git config --local diff.sesam-diff.textconv
 

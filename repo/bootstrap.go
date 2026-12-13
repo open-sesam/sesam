@@ -291,7 +291,7 @@ func expectedGitConfig(ctx context.Context, r *core.Git, sesamDir string) ([]git
 		return nil, err
 	}
 
-	textconvCmd, err := sesamCmd(r, sesamDir, "show")
+	textconvCmd, err := sesamCmd(r, sesamDir, "show", "--textconv")
 	if err != nil {
 		return nil, err
 	}

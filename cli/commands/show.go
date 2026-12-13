@@ -8,7 +8,6 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"strings"
 
 	"filippo.io/age"
 	"github.com/urfave/cli/v3"
@@ -27,6 +26,7 @@ import (
 func HandleShow(ctx context.Context, cmd *cli.Command) error {
 	identityPaths := cmd.StringSlice("identity")
 	object := cmd.StringArg("object")
+	textconv := cmd.Bool("textconv")
 
 	// Nothing to show. That is either a bare `sesam`, which the root hands to
 	// show as its default command, or an explicit `sesam show`. The root's own
@@ -45,9 +45,9 @@ func HandleShow(ctx context.Context, cmd *cli.Command) error {
 		AskpassRequired: askpassRequired(),
 	})
 	if err != nil {
-		// As git's textconv (a temp file or an in-repo object), an error would
-		// abort the whole git diff/log -p, e.g. in an IDE without SESAM_ID.
-		if filepath.IsAbs(object) || strings.HasSuffix(object, ".sesam") || filepath.Base(object) == "log.jsonl" {
+		// As git's textconv, an error would abort the whole git diff/log -p,
+		// e.g. in an IDE without SESAM_ID.
+		if textconv {
 			_, err := fmt.Fprintf(os.Stdout, "<sesam: cannot decrypt: %v>\n", err)
 			return err
 		}
@@ -116,9 +116,6 @@ func HandleShow(ctx context.Context, cmd *cli.Command) error {
 	ok, showErr := core.ShowSecret(root, ids, showPath, out)
 	if ok {
 		var noMatch *age.NoIdentityMatchError
-		// Objects are what git's textconv hands over: a temp copy for one side,
-		// the in-repo object for the worktree side of `git diff`.
-		textconv := filepath.IsAbs(showPath) || strings.HasSuffix(showPath, ".sesam")
 		if textconv && errors.As(showErr, &noMatch) {
 			// textconv: an error would abort the whole git diff/log -p.
 			_, err := fmt.Fprintln(out, "<sesam: not a recipient of this secret>")

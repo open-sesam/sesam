@@ -399,6 +399,11 @@ func showFlags(hidden bool) []cli.Flag {
 			Value:   45 * time.Second,
 			Hidden:  hidden,
 		},
+		&cli.BoolFlag{
+			Name:   "textconv",
+			Usage:  "Run as git's textconv: print a placeholder instead of failing on unreadable objects",
+			Hidden: true,
+		},
 	}
 }
 
