@@ -436,3 +436,51 @@ func TestSecretRevealModes(t *testing.T) {
 		require.Equal(t, map[string]RevealMode{"sub/k": RevealModeAuto, "sub/j": RevealModeManual}, got)
 	})
 }
+
+func TestValidate_PointsAtLine(t *testing.T) {
+	tests := []struct {
+		name string
+		yaml string
+		want string
+	}{
+		{
+			name: "unknown field in a secret",
+			yaml: "secrets:\n  - path: a\n  - path: b\n    bogus: 1\n",
+			want: "sesam.yml:3: at /secrets/1: additional properties 'bogus' not allowed",
+		},
+		{
+			name: "bad value",
+			yaml: "defaults:\n  mode: 0640\nsecrets:\n  - path: a\n    reveal: sometimes\n",
+			want: "sesam.yml:5: at /secrets/0/reveal: value must be one of 'auto', 'manual'",
+		},
+		{
+			name: "through an anchor",
+			yaml: "secrets:\n  - &s\n    path: a\n    reveal: never\n",
+			want: "sesam.yml:4: at /secrets/0/reveal:",
+		},
+		{
+			name: "unknown top-level key",
+			yaml: "secrets: []\nbogus: 1\n",
+			want: "sesam.yml:1: at /: additional properties 'bogus' not allowed",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			main := filepath.Join(t.TempDir(), "sesam.yml")
+			require.NoError(t, os.WriteFile(main, []byte(tt.yaml), 0o644))
+
+			_, err := loadConfig(t, main)
+			require.ErrorContains(t, err, tt.want)
+		})
+	}
+}
+
+func TestYamlLine_Unfollowable(t *testing.T) {
+	require.Zero(t, yamlLine(nil, []string{"secrets"}))
+
+	src := fileSourceFromYAML(t, "sesam.yml", "secrets:\n  - path: a\n")
+	require.Zero(t, yamlLine(src.RootNode, []string{"secrets", "5"}))
+	require.Zero(t, yamlLine(src.RootNode, []string{"nope"}))
+	require.Equal(t, 2, yamlLine(src.RootNode, []string{"secrets", "0", "path"}))
+}
