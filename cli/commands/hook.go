@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"os"
 	"strings"
 
@@ -110,6 +111,10 @@ func HandleHookPreCommit(ctx context.Context, cmd *cli.Command) error {
 
 		if err := r.RefreshRevealed(ctx, states, false); err != nil {
 			return err
+		}
+
+		if merging {
+			revealIncoming(ctx, r, states)
 		}
 
 		if err := r.Update(func(s *repo.Stage) error {
@@ -352,6 +357,31 @@ func HandleHookPostMerge(ctx context.Context, cmd *cli.Command) error {
 
 		return nil
 	})(ctx, cmd)
+}
+
+// revealIncoming reveals the secrets a merge brought in, as post-merge would:
+// a merge that stopped on a conflict is finished by `git commit`, and git runs
+// no post-merge for it. Like there, a failure only warns.
+func revealIncoming(ctx context.Context, r *repo.Repo, states repo.SyncStates) {
+	paths, err := stagedSecretPaths(ctx, r.SesamDir())
+	if err != nil {
+		slog.Warn("failed to list merged secrets", slog.Any("err", err))
+		return
+	}
+
+	incoming := repo.SyncStates{}
+	for _, p := range paths {
+		if states[p] == repo.SecretStateNoRevealedPath {
+			incoming[p] = states[p]
+		}
+	}
+
+	if err := r.RefreshRevealed(ctx, incoming, true); err != nil {
+		slog.Warn("failed to reveal secrets after merge", slog.Any("err", err))
+		return
+	}
+
+	maps.Copy(states, incoming)
 }
 
 // HandleHookPreMergeCommit runs when git is about to auto-commit a clean merge.
