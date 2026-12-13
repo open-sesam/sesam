@@ -24,7 +24,7 @@ This command will do the following:
 
 - Create `.sesam/` in the current directory.
 - Create a default config file in `sesam.yml`. It is a declarative config describing the state we want in our repo.
-- Create or append `.gitignore` to ignore everything, but `.sesam/` and `.sesam.yml`. This is to protect revealed secret so they **never get accidentally added to git**.
+- Create or append `.gitignore` to ignore everything, but `.sesam/` and `sesam.yml`. This is to protect revealed secret so they **never get accidentally added to git**.
 - Create or append `.gitattributes` that tells `git` what to do with the encrypted files.
 - It will also setup hooks for you by default (see [here](./git_integration.md) for more info).
 - It will also create a first secret: `README.md`. Read it for a very condensed version of this tutorial.
@@ -42,7 +42,9 @@ The `--identity` option has to be passed to most `sesam` commands. Typing this o
 specifying almost all command line flags as environment variable. If you place this in your `.bashrc` (or whatever you use),
 then you never need to specify the identity path again:
 
-`export SESAM_IDENTITY=~/.ssh/whatever-key-you-want`
+`export SESAM_ID=~/.ssh/whatever-key-you-want`
+
+(`SESAM_IDENTITY` works too.)
 
 The rest of this guide assumes that you've exported this environment variable.
 ```
@@ -94,15 +96,20 @@ sesam id --json
   "groups": [
     "admin"
   ],
-  "sign_pub_key": [
-    "7QEg5yp1mHH3sy/3AOhBIaNNbZPh7cVlifod+04wzutudko="
-  ],
+  "sign_pub_key": "7QEg5yp1mHH3sy/3AOhBIaNNbZPh7cVlifod+04wzutudko=",
   "recipients": [
     {
       "key": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIN5VzGK/HxjYdIjBnRi6Nq7/0ydsKpX3uk1gu/ywUDJj",
       "source": "manual"
     }
-  ]
+  ],
+  "config": {
+    "name": "bob",
+    "desc": "default admin user",
+    "key": [
+      "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIN5VzGK/HxjYdIjBnRi6Nq7/0ydsKpX3uk1gu/ywUDJj"
+    ]
+  }
 }
 ```
 
@@ -156,7 +163,7 @@ We have support for shell completion for most popular shells thanks to the [urfa
 # Choose your shell:
 source <(sesam completion bash)
 source <(sesam completion zsh)
-source <(sesam completion fish)
+sesam completion fish | source
 ```
 
 This will enable it only for the current shell. Put it in your shell config (`.bashrc`, `.zshrc`, ...) to make it permanent.

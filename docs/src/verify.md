@@ -53,7 +53,7 @@ investigation on why the state could not be verified.
 
 On every seal we will also compute a *root hash*, i.e. a hash that is built
 from the signed footer of every sealed secret. We attach this *root hash* to each
-seal entry (e.g. the `FiCsnuSN` above) and verify by default that the latest root
+seal entry (shown by `sesam log --full`) and verify by default that the latest root
 hash is still valid. If it is not, it means you have a mismatch between what the
 audit log says should be stored and what is actually on disk.
 

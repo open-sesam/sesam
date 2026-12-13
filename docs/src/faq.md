@@ -164,7 +164,7 @@ ask an admin to run it for you.
 Alternatively, if you're on a feature branch you can also resort to rebasing your branch
 on the state you want to merge with.
 
-## I ran `sesam uninstall` and now re-`init` fails with "init file check: … has uncommitted changes"
+## I ran `sesam uninstall` and now re-`init` fails with "init file check: .sesam/audit/init on disk differs from its committed content"
 
 This is because the verification logic of `sesam` asserts that
 `.sesam/audit/init` always contains the very same content for the life-time of

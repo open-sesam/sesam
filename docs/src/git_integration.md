@@ -28,7 +28,8 @@ command. You can also call `sesam hook install` or `sesam hook uninstall` at
 any point later.
 
 If you have an older version of `git` you can still hook up those by calling
-`sesam hook pre-commit` or `sesam hook post-checkout` on the equally named hook.
+`sesam hook pre-commit`, `sesam hook post-checkout`, `sesam hook pre-merge-commit`
+and `sesam hook post-merge` from the equally named hook, passing on git's arguments.
 Use either a hook manager of your choice or directly work with `.git/hooks`.
 
 Keep in mind that hooks are always per-repo! They need to be set up freshly for
@@ -241,7 +242,7 @@ This is the set-up for you via `.gitattributes` and the `sesam-merge-*` entries 
                            │    └────────────────────────┘                      │                                                                                           
                            │                                                    │                                                                                           
  ┌─────────────────────┐   │    ┌────────────────────────┐   semantic merge     │ ┌──────────────────┐                     ┌────────────────┐      ┌────────────────┐       
- │ git merge <theirs>  ┼───┼────► sesam merge audit      ├──►without user   ────┼►│pre-merge-commit  ├───►merge review────►│ git commit[...]├─────►│ pre-commit-hook│       
+ │ git merge <theirs>  ┼───┼────► sesam merge log        ├──►without user   ────┼►│pre-merge-commit  ├───►merge review────►│ git commit[...]├─────►│ pre-commit-hook│       
  └─────────────────────┘   │    └────────────────────────┘                      │ └──────────────────┘    by user          └────────────────┘      └────────────────┘       
                            │                                                    │  (fail on purpose)                                                                        
                            │    ┌────────────────────────┐                      │                                                                                           
