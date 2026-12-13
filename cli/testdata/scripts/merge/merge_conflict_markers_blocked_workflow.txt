@@ -36,10 +36,16 @@ grep '^>>>>>>> ' db.txt
 exec sesam status
 stdout 'db.txt'
 stdout 'conflicted'
+# git refuses to commit while it lists the object as unmerged - before any
+# hook runs - so the hint says to add it.
+stdout 'then »git add .sesam«'
+stdout 'and finish with »git commit«'
 
 # Finalizing without resolving the markers is refused - the seal would bake them
 # into the ciphertext, and git itself can't catch it.
 exec git add -A
+exec sesam status
+! stdout 'git add'
 ! exec git commit --no-edit
 stderr 'unresolved conflicts in this merge'
 stderr 'resolve the conflict markers'

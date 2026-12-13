@@ -295,7 +295,13 @@ func HandleStatus(ctx context.Context, cmd *cli.Command, r *repo.Repo) error {
 
 	var text strings.Builder
 	printStatusTree(&text, r.SesamDir(), status, cmd.Bool("all"), cmd.Bool("no-access"), cmd.Bool("users"))
-	printMergeHint(&text, mergeState(ctx, cmd.String("sesam-dir")), status)
+	// Objects git still lists as conflicted block finishing the operation, and
+	// git checks that before any hook could stage them for the user.
+	var unmergedDir string
+	if out, _ := gitOutput(ctx, r.SesamDir(), "ls-files", "--unmerged", "--", ".sesam"); out != "" {
+		unmergedDir = DisplayPath(r.SesamDir(), ".sesam")
+	}
+	printMergeHint(&text, mergeState(ctx, cmd.String("sesam-dir")), status, unmergedDir)
 	return page(ctx, os.Stdout, text.String(), usePager(cmd))
 }
 
@@ -313,7 +319,7 @@ func countState(status *repo.Status, state repo.SecretState) int {
 // printMergeHint names the half-finished git operation and how to finish it.
 // git status shows none of sesam's share of the work: revealed files are
 // gitignored.
-func printMergeHint(w *strings.Builder, kind mergeKind, status *repo.Status) {
+func printMergeHint(w *strings.Builder, kind mergeKind, status *repo.Status, unmergedDir string) {
 	if !kind.InProgress() {
 		return
 	}
@@ -344,6 +350,9 @@ func printMergeHint(w *strings.Builder, kind mergeKind, status *repo.Status) {
 	}
 
 	if cont := kind.ContinueCmd(); cont != "" {
+		if unmergedDir != "" {
+			fmt.Fprintf(w, "then »git add %s« (git still lists objects in it as conflicted)\n", unmergedDir)
+		}
 		fmt.Fprintf(w, "and finish with »%s«\n", cont)
 	} else {
 		fmt.Fprintf(w, "and »git add« them (a conflicted »git stash pop« ends up here)\n")
