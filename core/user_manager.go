@@ -335,8 +335,7 @@ func (um *UserManager) UserRegenerateSignKey(user string) error {
 	}
 
 	newRecps := um.state.keyring.Recipients([]string{user})
-	// Only worth saying in a repo that is moving to pq keys: in a classic one
-	// every recipient change would repeat it.
+	// Only worth saying in a repo that is moving to pq keys
 	pqRepo := slices.ContainsFunc(AllRecipients(um.state.keyring), (*Recipient).IsPostQuantum)
 	if pqRepo && !newRecps.AllPostQuantum() {
 		slog.Warn(

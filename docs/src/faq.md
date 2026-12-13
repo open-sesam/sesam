@@ -59,10 +59,9 @@ Wait for it, or raise the timeout:
 sesam --lock-timeout 30s open
 ```
 
-There is nothing to clean up after a crash: the lock is held by the running
+There is nothing to clean up after a crash. The lock is held by the running
 process and the operating system releases it when that process exits, even
-after `kill -9`. Leave `.sesam.lock` alone - deleting it while a process still
-holds it would let a second process in.
+after `kill -9`. There is no need to delete `.sesam.lock`.
 
 ## I removed a user with `kick` but they can still read secrets
 

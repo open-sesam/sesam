@@ -2285,10 +2285,9 @@ sesam --lock-timeout 30s open
 .EE
 
 .PP
-There is nothing to clean up after a crash: the lock is held by the running
+There is nothing to clean up after a crash. The lock is held by the running
 process and the operating system releases it when that process exits, even
-after \fBkill -9\fR\&. Leave \fB\&.sesam.lock\fR alone - deleting it while a process still
-holds it would let a second process in.
+after \fBkill -9\fR\&. There is no need to delete \fB\&.sesam.lock\fR\&.
 
 .SS I removed a user with \fBkick\fR but they can still read secrets
 This is expected and it is sadly just a fact of life.
