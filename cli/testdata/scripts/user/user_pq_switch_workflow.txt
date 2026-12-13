@@ -22,6 +22,10 @@ exec sesam verify
 stderr 'Post-quantum: non-pq keys left'
 ! stderr 'signing keys'
 stderr 'recipients: bob'
+
+# Mid-migration, a signing key file encrypted to classic keys is worth a note.
+exec sesam user regen-sign-key bob
+stderr 'only as quantum-safe as those'
 env SESAM_ID=$BOB_KEY
 exec sesam verify
 

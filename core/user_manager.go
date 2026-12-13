@@ -335,7 +335,10 @@ func (um *UserManager) UserRegenerateSignKey(user string) error {
 	}
 
 	newRecps := um.state.keyring.Recipients([]string{user})
-	if !newRecps.AllPostQuantum() {
+	// Only worth saying in a repo that is moving to pq keys: in a classic one
+	// every recipient change would repeat it.
+	pqRepo := slices.ContainsFunc(AllRecipients(um.state.keyring), (*Recipient).IsPostQuantum)
+	if pqRepo && !newRecps.AllPostQuantum() {
 		slog.Warn(
 			"the signing key file is encrypted to non-pq recipients, so it is only as quantum-safe as those",
 			slog.String("user", user),

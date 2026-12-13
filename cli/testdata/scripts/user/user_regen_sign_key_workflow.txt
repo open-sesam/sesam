@@ -14,10 +14,11 @@ exec git commit -m 'init sesam'
 exec sesam tell bob --recipient $BOB_PUBKEY --group admin
 exists .sesam/signkeys/bob.age
 
-# Regenerate bob's signing key. His recipient is classic, which caps how
-# quantum-safe the new (hybrid) signing key file is.
+# Regenerate bob's signing key. His recipient is classic, but so is every
+# other one here, so there is no pq migration to warn about (see
+# user_pq_switch_workflow for the mixed case).
 exec sesam user regen-sign-key bob
-stderr 'only as quantum-safe as those'
+! stderr 'quantum-safe'
 exec sesam user regen-sign-key --help
 ! stdout '.*--user.*'
 
