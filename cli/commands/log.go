@@ -325,8 +325,8 @@ func renderFlatLog(out *termenv.Output, entries []*core.AuditEntrySigned, full b
 		t.AppendRow(table.Row{
 			out.String("#" + strconv.FormatUint(e.SeqID, 10)).Foreground(dim).String(),
 			out.String(line.glyph).Foreground(line.color).String(),
-			out.String(formatLogTime(e.Time, full)).Foreground(timeColor).String(),
-			out.String(e.ChangedBy).Foreground(userColor).String(),
+			out.String(formatLogTime(e.Time.Local(), full)).Foreground(timeColor).String(),
+			out.String(logAuthor(e)).Foreground(userColor).String(),
 			line.desc,
 		})
 
