@@ -38,6 +38,10 @@ var ErrNoGit = errors.New("no git repository")
 // ErrNoSesamDir is returned when a repo is loaded from a directory without .sesam.
 var ErrNoSesamDir = errors.New("no sesam repository")
 
+// ErrLocked is returned when another process holds the repository lock for
+// longer than the lock timeout.
+var ErrLocked = errors.New("repository is locked by another sesam process")
+
 // resolveSesamDirAndGit resolves the sesam repository root and opens the git
 // repository close to it.
 //

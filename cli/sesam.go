@@ -569,6 +569,9 @@ we assume 'sesam show path/to/secret' as convenience.`,
 		}
 		return fmt.Errorf("%w (use --allow-no-git if that's ok)", err)
 	}
+	if errors.Is(err, repo.ErrLocked) {
+		return fmt.Errorf("%w - wait for it to finish, or raise --lock-timeout", err)
+	}
 	if errors.Is(err, repo.ErrNoSesamDir) {
 		return fmt.Errorf("%w - did you run »sesam init« or mean to pass --sesam-dir?", err)
 	}

@@ -18,13 +18,10 @@ func TestAcquireRepoLock_BlocksWhileHeld(t *testing.T) {
 	t.Cleanup(func() { _ = held.Unlock() })
 
 	// A second acquire on the same path with a tight timeout must fail
-	// because the first one still holds it. The exact wording depends on
-	// the flock backend (deadline exceeded vs "locked by another process"),
-	// so we only assert the prefix wrapping that this package adds.
+	// because the first one still holds it.
 	second, err := acquireRepoLock(t.Context(), lockPath, 200*time.Millisecond)
-	require.Error(t, err)
+	require.ErrorIs(t, err, ErrLocked)
 	require.Nil(t, second)
-	require.Contains(t, err.Error(), "acquire repository lock")
 }
 
 func TestAcquireRepoLock_SucceedsAfterRelease(t *testing.T) {
