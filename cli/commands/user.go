@@ -223,7 +223,7 @@ func HandleUserRegenerateSignKey(ctx context.Context, cmd *cli.Command, r *repo.
 }
 
 // removeRevealed deletes the plaintext at sync.Paths, revealed only for the
-// duration of a command, and the directories created for it.
+// duration of a command, and the directories above it that end up empty.
 func removeRevealed(ctx context.Context, r *repo.Repo, sync repo.SyncOpts) {
 	if len(sync.Paths) == 0 {
 		return
