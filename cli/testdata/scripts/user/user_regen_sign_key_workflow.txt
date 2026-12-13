@@ -82,8 +82,9 @@ exec sesam status
 stdout 'S stale.txt'
 
 # Secrets without plaintext: a manual one never revealed, an auto one deleted.
-# The regen reveals them for its seal and removes them again, so their footers
-# get re-signed and they stay readable.
+# The regen reveals them for its seal, so their footers get re-signed and they
+# stay readable. The manual one is hidden again; the auto one stays, as after
+# any hook.
 cp manual.orig manual.txt
 exec sesam add --reveal manual manual.txt
 mkdir deep
@@ -94,14 +95,12 @@ rm deep
 exec sesam user regen-sign-key --all
 ! stderr 'not sealed'
 ! exists manual.txt
-! exists deep
+cmp deep/auto.txt auto.orig
 cmp stale.txt changed.orig
 exec sesam verify --all
 ! stderr 'invalid signature'
 exec sesam reveal manual.txt
 cmp manual.txt manual.orig
-exec sesam reveal
-cmp deep/auto.txt auto.orig
 
 # Exactly one of <user>, --all and --non-pq.
 ! exec sesam user regen-sign-key

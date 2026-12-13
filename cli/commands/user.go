@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"log/slog"
 	"os"
-	"path/filepath"
 	"slices"
 	"strings"
 
@@ -177,17 +176,18 @@ func HandleUserRegenerateSignKey(ctx context.Context, cmd *cli.Command, r *repo.
 	}
 
 	// New signing keys orphan the footers the old ones signed, and the seal
-	// re-signs only those with current plaintext beside them. So stale
-	// plaintext is refreshed, and missing plaintext is revealed for the
-	// duration and removed again.
-	sync := syncOpts(ctx, r.SesamDir())
-	states, err := r.SyncStates(ctx, sync)
+	// re-signs only those with current plaintext beside them. So stale and
+	// missing plaintext is revealed first, and manual secrets hidden again.
+	states, err := r.SyncStates(ctx, syncOpts(ctx, r.SesamDir()))
 	if err != nil {
 		return err
 	}
 
-	sync.Paths = states.Paths(repo.SecretStateNoRevealedPath)
-	defer removeRevealed(ctx, r, sync)
+	defer func() {
+		if err := r.HideManual(ctx, states.Paths(repo.SecretStateNoRevealedPath)); err != nil {
+			slog.Warn("failed to hide manual secrets again, see »sesam clean«", slog.Any("err", err))
+		}
+	}()
 	if err := r.RevealPaths(ctx, states.Paths(repo.SecretStateNoRevealedPath, repo.SecretStateStale)); err != nil {
 		return fmt.Errorf("reveal secrets before regenerating signing keys: %w - the regen re-signs every secret, so fix this one or remove it with »sesam rm«", err)
 	}
@@ -220,24 +220,4 @@ func HandleUserRegenerateSignKey(ctx context.Context, cmd *cli.Command, r *repo.
 		}
 		return sealStage(ctx, cmd, r, s)
 	})
-}
-
-// removeRevealed deletes the plaintext at sync.Paths, revealed only for the
-// duration of a command, and the directories above it that end up empty.
-func removeRevealed(ctx context.Context, r *repo.Repo, sync repo.SyncOpts) {
-	if len(sync.Paths) == 0 {
-		return
-	}
-
-	_, err := r.Clean(ctx, repo.CleanOpts{
-		Sync: sync,
-		CheckFunc: func(path string) (bool, error) {
-			return slices.ContainsFunc(sync.Paths, func(p string) bool {
-				return p == path || strings.HasPrefix(p, path+string(filepath.Separator))
-			}), nil
-		},
-	})
-	if err != nil {
-		slog.Warn("failed to remove plaintext revealed for the command, see »sesam clean«", slog.Any("err", err))
-	}
 }
