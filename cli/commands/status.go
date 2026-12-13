@@ -91,6 +91,8 @@ func glyphFor(state repo.SecretState) (glyph, color string) {
 		return "S", "#00AAFF" // stale - the object moved on, reveal takes it
 	case repo.SecretStateRecipientsChanged:
 		return "R", colorYellow // recipients changed - needs reseal
+	case repo.SecretStateFileModeChanged:
+		return "P", colorYellow // permissions differ from the mode - needs reveal
 	case repo.SecretStateNoSealedPath:
 		return "A", colorGreen // added - never sealed
 	case repo.SecretStateNoRevealedPath:
@@ -112,6 +114,7 @@ var footerOrder = []repo.SecretState{
 	repo.SecretStateDiverged,
 	repo.SecretStateNotInSync,
 	repo.SecretStateRecipientsChanged,
+	repo.SecretStateFileModeChanged,
 	repo.SecretStateStale,
 	repo.SecretStateNoSealedPath,
 	repo.SecretStateNoRevealedPath,

@@ -165,6 +165,7 @@ versions `git` holds:
 - `S` stale: the object moved on (a pull, checkout or merge) and the revealed file is the old version. `sesam reveal` takes it; `sesam seal` leaves it alone unless it is explicitly specified (`sesam seal <path>`) or `--force-stale` is given.
 - `!` diverged: both at once, seen during a merge or by the hooks. Pick a side with `sesam reveal --force-diverged` or `sesam seal --force-diverged`, or per secret with `sesam reveal <path>` / `sesam seal <path>`.
 - `R` recipients changed: the content is the same, but who may read it changed, needs a seal.
+- `P` mode changed: the content is the same, but the file's permissions differ from its mode. `sesam reveal` sets them back.
 - `U` conflicted: a merge left conflict markers in the plaintext. You need to clear them up.
 
 ## Removing secrets

@@ -74,7 +74,7 @@ func TestConfigApply(t *testing.T) {
 	// README starts out admin-only; widen it so the config below narrowing it
 	// back is a change and not a no-op.
 	require.NoError(t, r.Update(func(s *Stage) error {
-		return s.SecretAdd(t.Context(), []string{"README.md"}, []string{"dev"}, false, false)
+		return s.SecretAdd(t.Context(), []string{"README.md"}, []string{"dev"}, 0, false, false)
 	}))
 
 	writeMainConfig(t, dir, "users:\n"+
@@ -472,7 +472,7 @@ func TestConfigApplyNonAdmin(t *testing.T) {
 
 			require.NoError(t, os.WriteFile(filepath.Join(dir, "dev.env"), []byte("pw=1"), 0o600))
 			require.NoError(t, r.Update(func(s *Stage) error {
-				return s.SecretAdd(t.Context(), []string{"dev.env"}, []string{"dev"}, false, false)
+				return s.SecretAdd(t.Context(), []string{"dev.env"}, []string{"dev"}, 0, false, false)
 			}))
 			require.NoError(t, r.Close())
 

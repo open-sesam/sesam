@@ -10,7 +10,7 @@ import (
 func (c *Config) UserKill(name string) error {
 	src := c.MainFile
 
-	dec, err := primedDecoder(src)
+	dec, err := decoderWithAnchors(src)
 	if err != nil {
 		return err
 	}

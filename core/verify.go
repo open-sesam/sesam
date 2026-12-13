@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"slices"
 	"strings"
 
@@ -57,6 +58,16 @@ func (s *BaseState[U]) User(name string) (*U, bool) {
 	return &s.Users[idx], true
 }
 
+// SecretPerm returns the permission bits revealedPath is revealed with:
+// DefaultSecretFileMode for an unknown secret.
+func (s *BaseState[U]) SecretPerm(revealedPath string) fs.FileMode {
+	if sec, ok := s.Secret(revealedPath); ok {
+		return sec.FileMode.Perm()
+	}
+
+	return DefaultSecretFileMode.Perm()
+}
+
 // Secret returns the entry in Secrets at revealedPath.
 func (s *BaseState[U]) Secret(revealedPath string) (*SecretAccess, bool) {
 	if s.secretIdx == nil {
@@ -101,6 +112,10 @@ func (s *BaseState[U]) BuildIndexes() {
 type SecretAccess struct {
 	RevealedPath string   `json:"revealed_path"`
 	AccessGroups []string `json:"access_groups"`
+
+	// FileMode is the mode the plaintext is revealed with, in canonical form (zero
+	// for DefaultSecretFileMode, see SecretFileMode.Canonical).
+	FileMode SecretFileMode `json:"mode,omitempty"`
 }
 
 // VerifiedUser is a user that has been verified by the audit log.
@@ -809,6 +824,10 @@ func verifySecretAdd(log *AuditLog, state *VerifiedState, entry *AuditEntrySigne
 
 	scd.AccessGroups = normalizeAccessGroups(scd.AccessGroups)
 
+	if err := scd.FileMode.Validate(); err != nil {
+		return fmt.Errorf("secret %s: %w", scd.RevealedPath, err)
+	}
+
 	_, exists := state.SecretExists(scd.RevealedPath)
 	if exists {
 		return fmt.Errorf("cannot add already existing secret: %s", scd.RevealedPath)
@@ -831,6 +850,7 @@ func verifySecretAdd(log *AuditLog, state *VerifiedState, entry *AuditEntrySigne
 	state.addSecret(SecretAccess{
 		RevealedPath: scd.RevealedPath,
 		AccessGroups: scd.AccessGroups,
+		FileMode:     scd.FileMode.Canonical(),
 	})
 
 	state.SealRequiredSeqID = entry.SeqID
@@ -865,6 +885,27 @@ func verifySecretChangeAccess(log *AuditLog, state *VerifiedState, entry *AuditE
 
 	existingSecret.AccessGroups = newGroups
 	state.SealRequiredSeqID = entry.SeqID
+	return nil
+}
+
+func verifySecretChangeFileMode(log *AuditLog, state *VerifiedState, entry *AuditEntrySigned) error {
+	scm, err := parseDetail[DetailSecretChangeFileMode](entry)
+	if err != nil {
+		return fmt.Errorf("parse detail: %w", err)
+	}
+
+	existingSecret, err := state.requireSecretAccess(scm.RevealedPath, "change mode of", entry)
+	if err != nil {
+		return err
+	}
+
+	// SecretFileMode's UnmarshalJSON validates already, but a detail fed directly
+	// (not parsed from JSON) skips that.
+	if err := scm.FileMode.Validate(); err != nil {
+		return fmt.Errorf("secret %s: %w", scm.RevealedPath, err)
+	}
+
+	existingSecret.FileMode = scm.FileMode.Canonical()
 	return nil
 }
 
@@ -1224,6 +1265,8 @@ func replay(state *VerifiedState, batched bool, upTo uint64) error {
 			err = verifySecretRemove(log, &newState, entry)
 		case OpSecretChangeAccess:
 			err = verifySecretChangeAccess(log, &newState, entry)
+		case OpSecretChangeFileMode:
+			err = verifySecretChangeFileMode(log, &newState, entry)
 		case OpSecretMove:
 			err = verifySecretMove(log, &newState, entry)
 		case OpUserKill, OpUserRename, OpUserRegenerateSignKey:

@@ -313,6 +313,9 @@ Add a secret file or directory at \fBPATH\fR
 \fB--help, -h\fP: show help
 
 .PP
+\fB--mode\fP="": File mode the secret is revealed with, in octal with a leading zero (e.g. 0644); defaults to defaults.mode from sesam.yml, else 0600
+
+.PP
 \fB--nested\fP: When the secret lives in a subdirectory, give that directory its own sesam.yml instead of adding it to the nearest existing one
 
 .PP
@@ -1150,6 +1153,8 @@ versions \fBgit\fR holds:
 \fB!\fR diverged: both at once, seen during a merge or by the hooks. Pick a side with \fBsesam reveal --force-diverged\fR or \fBsesam seal --force-diverged\fR, or per secret with \fBsesam reveal <path>\fR / \fBsesam seal <path>\fR\&.
 .IP \(bu 2
 \fBR\fR recipients changed: the content is the same, but who may read it changed, needs a seal.
+.IP \(bu 2
+\fBP\fR mode changed: the content is the same, but the file's permissions differ from its mode. \fBsesam reveal\fR sets them back.
 .IP \(bu 2
 \fBU\fR conflicted: a merge left conflict markers in the plaintext. You need to clear them up.
 

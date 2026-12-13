@@ -200,3 +200,31 @@ func flattenJoined(err error) []error {
 	}
 	return out
 }
+
+func TestValidate_DefaultsOnlyInMainFile(t *testing.T) {
+	tcs := []struct {
+		name    string
+		sub     string
+		wantErr bool
+	}{
+		{name: "sub-config without defaults", sub: "secrets:\n  - path: token\n"},
+		{name: "sub-config declaring defaults", sub: "defaults:\n  mode: 0644\nsecrets:\n  - path: token\n", wantErr: true},
+	}
+
+	for _, tc := range tcs {
+		t.Run(tc.name, func(t *testing.T) {
+			main := writeConfig(t, "defaults:\n  mode: 0640\nsecrets: []\n")
+			dir := filepath.Dir(main)
+			require.NoError(t, os.MkdirAll(filepath.Join(dir, "svc"), 0o755))
+			require.NoError(t, os.WriteFile(filepath.Join(dir, "svc", "sesam.yml"), []byte(tc.sub), 0o644))
+
+			_, err := loadConfig(t, main)
+			if tc.wantErr {
+				require.ErrorContains(t, err, "defaults: is only allowed in the main")
+				return
+			}
+
+			require.NoError(t, err)
+		})
+	}
+}

@@ -401,6 +401,117 @@ func TestResolveTheirs(t *testing.T) {
 	})
 }
 
+func TestResolveSecretChangeFileMode(t *testing.T) {
+	secretState := func(secrets ...SecretAccess) *VerifiedState {
+		state := &VerifiedState{Secrets: secrets}
+		state.rebuildSecretIndex()
+		return state
+	}
+	db := func(mode SecretFileMode) SecretAccess {
+		return SecretAccess{RevealedPath: "s/db", AccessGroups: []string{"admin"}, FileMode: mode}
+	}
+
+	tests := []struct {
+		name         string
+		their        *AuditEntrySigned
+		merged       *VerifiedState
+		base         *VerifiedState
+		wantAction   MergeAction
+		wantConflict bool
+	}{
+		{
+			name:       "change only on theirs applies",
+			their:      signed("admin", &DetailSecretChangeFileMode{RevealedPath: "s/db", FileMode: 0o644}),
+			merged:     secretState(db(0)),
+			base:       secretState(db(0)),
+			wantAction: MergeApplied,
+		},
+		{
+			name:       "same mode on both sides is a dedupe",
+			their:      signed("admin", &DetailSecretChangeFileMode{RevealedPath: "s/db", FileMode: 0o644}),
+			merged:     secretState(db(0o644)),
+			base:       secretState(db(0)),
+			wantAction: MergeDropped,
+		},
+		{
+			name:         "different modes on both sides keep ours",
+			their:        signed("admin", &DetailSecretChangeFileMode{RevealedPath: "s/db", FileMode: 0o644}),
+			merged:       secretState(db(0o640)),
+			base:         secretState(db(0)),
+			wantAction:   MergeDropped,
+			wantConflict: true,
+		},
+		{
+			name:         "secret added on our side with another mode keeps ours",
+			their:        signed("admin", &DetailSecretChangeFileMode{RevealedPath: "s/db", FileMode: 0o644}),
+			merged:       secretState(db(0o640)),
+			base:         secretState(),
+			wantAction:   MergeDropped,
+			wantConflict: true,
+		},
+		{
+			name:         "removed secret drops the change",
+			their:        signed("admin", &DetailSecretChangeFileMode{RevealedPath: "s/db", FileMode: 0o644}),
+			merged:       secretState(),
+			base:         secretState(db(0)),
+			wantAction:   MergeDropped,
+			wantConflict: true,
+		},
+		{
+			name:         "add of same path with different mode keeps ours",
+			their:        signed("admin", &DetailSecretAdd{RevealedPath: "s/db", AccessGroups: []string{"admin"}, FileMode: 0o644}),
+			merged:       secretState(db(0)),
+			base:         secretState(),
+			wantAction:   MergeDropped,
+			wantConflict: true,
+		},
+		{
+			name:       "add of same path and mode is a dedupe",
+			their:      signed("admin", &DetailSecretAdd{RevealedPath: "s/db", AccessGroups: []string{"admin"}, FileMode: 0o644}),
+			merged:     secretState(db(0o644)),
+			base:       secretState(),
+			wantAction: MergeDropped,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			r := resolveTheirs(tt.their, statesFor(tt.merged, tt.base, nil, nil))
+			require.Equal(t, tt.wantAction, r.Action)
+			require.Equal(t, tt.wantConflict, r.conflict)
+		})
+	}
+}
+
+// Both sides change the mode of the same secret: ours stands and the merge
+// records the decision.
+func TestAuditMergeChangeModeKeepsOurs(t *testing.T) {
+	base, admin, _ := mergeBase(t)
+	feed(t, base, admin.Signer, "admin", &DetailSecretAdd{RevealedPath: "s/db", AccessGroups: []string{"admin"}})
+	feed(t, base, admin.Signer, "admin", &DetailSecretAdd{RevealedPath: "s/api", AccessGroups: []string{"admin"}})
+
+	ours := cloneLog(base)
+	feed(t, ours, admin.Signer, "admin", &DetailSecretChangeFileMode{RevealedPath: "s/db", FileMode: 0o640})
+
+	theirs := cloneLog(base)
+	feed(t, theirs, admin.Signer, "admin", &DetailSecretChangeFileMode{RevealedPath: "s/db", FileMode: 0o644})
+	feed(t, theirs, admin.Signer, "admin", &DetailSecretChangeFileMode{RevealedPath: "s/api", FileMode: 0o644})
+
+	state, cr := mergeToState(t, ours, theirs, base, admin.Signer)
+
+	db, ok := state.SecretExists("s/db")
+	require.True(t, ok)
+	require.Equal(t, SecretFileMode(0o640), db.FileMode)
+
+	api, ok := state.SecretExists("s/api")
+	require.True(t, ok)
+	require.Equal(t, SecretFileMode(0o644), api.FileMode)
+
+	res, ok := findResolution(cr, OpSecretChangeFileMode)
+	require.True(t, ok)
+	require.Equal(t, "s/db", res.Target)
+}
+
 func TestThreeWaySet(t *testing.T) {
 	tests := []struct {
 		name                  string
@@ -988,7 +1099,7 @@ func TestAuditMergeRotatesKey(t *testing.T) {
 func TestOpTableCoversEveryOperation(t *testing.T) {
 	all := []Operation{
 		OpInit, OpUserTell, OpUserKill, OpSecretAdd, OpSecretRemove, OpSeal, OpMerge,
-		OpUserRename, OpUserChangeGroups, OpSecretMove, OpSecretChangeAccess,
+		OpUserRename, OpUserChangeGroups, OpSecretMove, OpSecretChangeAccess, OpSecretChangeFileMode,
 		OpUserAddRecipients, OpUserRmRecipients, OpUserRegenerateSignKey,
 	}
 

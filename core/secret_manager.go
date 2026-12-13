@@ -142,9 +142,26 @@ func (sm *SecretManager) SealedPath(path string) string {
 }
 
 // SecretAdd adds a new secret to be managed by sesam. It returns the resulting
-// verified secret, or nil when nothing changed.
-func (sm *SecretManager) SecretAdd(revealedPath string, groups []string, additive bool) (*SecretAccess, error) {
-	return sm.addOrChangeSecret(revealedPath, groups, additive)
+// verified secret, or nil when nothing changed. mode is only recorded for a new
+// secret; an existing one keeps its mode (see SecretChangeFileMode).
+func (sm *SecretManager) SecretAdd(revealedPath string, groups []string, mode SecretFileMode, additive bool) (*SecretAccess, error) {
+	return sm.addOrChangeSecret(revealedPath, groups, mode, additive)
+}
+
+// SecretChangeFileMode changes the mode the secret at `revealedPath` is revealed
+// with. Like SecretChangeGroups, it does not need the plaintext on disk.
+func (sm *SecretManager) SecretChangeFileMode(revealedPath string, mode SecretFileMode) error {
+	if err := validSecretPathFormat(revealedPath); err != nil {
+		return fmt.Errorf("invalid secret path (%s): %w", revealedPath, err)
+	}
+
+	return sm.State.FeedEntry(
+		sm.Signer,
+		newAuditEntry(sm.Signer.UserName(), &DetailSecretChangeFileMode{
+			RevealedPath: revealedPath,
+			FileMode:     mode.Canonical(),
+		}),
+	)
 }
 
 // SecretChangeGroups changes the access groups for the secret at `revealedPath`.
@@ -165,7 +182,7 @@ func (sm *SecretManager) SecretChangeGroups(revealedPath string, groups []string
 // whether the secret is already known. When additive and the secret exists, the
 // given groups are merged into its current access list rather than replacing
 // it. It returns the resulting verified secret.
-func (sm *SecretManager) addOrChangeSecret(revealedPath string, groups []string, additive bool) (*SecretAccess, error) {
+func (sm *SecretManager) addOrChangeSecret(revealedPath string, groups []string, mode SecretFileMode, additive bool) (*SecretAccess, error) {
 	if err := validSecretPath(sm.root, revealedPath); err != nil {
 		return nil, fmt.Errorf("invalid secret path (%s): %w", revealedPath, err)
 	}
@@ -192,6 +209,7 @@ func (sm *SecretManager) addOrChangeSecret(revealedPath string, groups []string,
 		newAuditEntry(sm.Signer.UserName(), &DetailSecretAdd{
 			RevealedPath: revealedPath,
 			AccessGroups: groups,
+			FileMode:     mode.Canonical(),
 		}),
 	); err != nil {
 		return nil, err
@@ -497,9 +515,79 @@ func (sm *SecretManager) reveal(ctx context.Context, want map[string]bool) error
 	return g.Wait()
 }
 
-// RevealTo reveals one known secret to dstPath.
+// RevealTo reveals one known secret to dstPath. The copy is always private (0600)
 func (sm *SecretManager) RevealTo(revealedPath, dstPath string) error {
-	return revealSecretToPath(sm, revealedPath, dstPath)
+	return revealSecretToPath(sm, revealedPath, dstPath, DefaultSecretFileMode.Perm())
+}
+
+// SyncFileModes chmods the revealed plaintext of every secret the user can read
+// to the secret's mode, then widens the directories above (see syncDirModes).
+// A mode change alone leaves the plaintext in sync, so no reveal would ever
+// rewrite it. Missing plaintext and symlinks are skipped.
+func (sm *SecretManager) SyncFileModes() error {
+	var errs []error
+	for _, vsecret := range sm.State.Secrets {
+		if !sm.State.UserHasAccess(sm.Signer.UserName(), vsecret.AccessGroups) {
+			continue
+		}
+
+		if err := NoSymlinks(sm.root, vsecret.RevealedPath); err != nil {
+			continue
+		}
+
+		info, err := sm.root.Lstat(vsecret.RevealedPath)
+		if err != nil || !info.Mode().IsRegular() {
+			continue
+		}
+
+		want := vsecret.FileMode.Perm()
+		if info.Mode().Perm() == want {
+			continue
+		}
+
+		if err := sm.root.Chmod(vsecret.RevealedPath, want); err != nil {
+			errs = append(errs, fmt.Errorf("chmod %s: %w", vsecret.RevealedPath, err))
+		}
+	}
+
+	return errors.Join(append(errs, sm.syncDirModes())...)
+}
+
+// syncDirModes widens every directory between the sesam dir and a secret to
+// the DirPerm of all secrets below it, so the secret's mode can take effect.
+// It never narrows: a directory may hold files sesam does not manage. All
+// secrets count, readable or not, so every user ends up with the same modes.
+func (sm *SecretManager) syncDirModes() error {
+	dirs := map[string]fs.FileMode{}
+	for _, vsecret := range sm.State.Secrets {
+		perm := vsecret.FileMode.DirPerm()
+		for dir := filepath.Dir(vsecret.RevealedPath); dir != "."; dir = filepath.Dir(dir) {
+			dirs[dir] |= perm
+		}
+	}
+
+	var errs []error
+	for dir, want := range dirs {
+		if err := NoSymlinks(sm.root, dir); err != nil {
+			continue
+		}
+
+		info, err := sm.root.Lstat(dir)
+		if err != nil || !info.IsDir() {
+			continue
+		}
+
+		have := info.Mode().Perm()
+		if have|want == have {
+			continue
+		}
+
+		if err := sm.root.Chmod(dir, have|want); err != nil {
+			errs = append(errs, fmt.Errorf("chmod %s: %w", dir, err))
+		}
+	}
+
+	return errors.Join(errs...)
 }
 
 // SecretRemove removes a secret from sesam's management.

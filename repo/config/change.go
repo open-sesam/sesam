@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 
 	"github.com/goccy/go-yaml/ast"
+	"opensesam.org/sesam/core"
 )
 
 // SecretChangeGroups replaces the access groups of an already-tracked secret.
@@ -14,12 +15,40 @@ func (c *Config) SecretChangeGroups(path string, access []string) error {
 	return c.changeSecretGroups(filepath.Clean(path), access)
 }
 
+// SecretChangeFileMode makes the secret at path declare the effective mode. A mode
+// equal to the default drops the secret's own mode: key instead of repeating it.
+// It errors if no secret for path is declared in any loaded file.
+func (c *Config) SecretChangeFileMode(path string, mode core.SecretFileMode) error {
+	def, err := c.DefaultFileMode()
+	if err != nil {
+		return err
+	}
+
+	var own Mode
+	if mode.Perm() != def.Perm() {
+		own = Mode(mode.Perm())
+	}
+
+	rel := filepath.Clean(path)
+	return c.editSecretNode(rel, func(node *ast.MappingNode) error {
+		return setSecretFileMode(node, own)
+	})
+}
+
 // ErrNoSuchSecret is returned when the config has no entry for a secret.
 var ErrNoSuchSecret = errors.New("no secret found")
 
 // changeSecretGroups finds the secret whose revealed path equals rel (already
 // cleaned, repo-relative) and rewrites its access list in place.
 func (c *Config) changeSecretGroups(rel string, access []string) error {
+	return c.editSecretNode(rel, func(node *ast.MappingNode) error {
+		return setSecretAccess(node, access)
+	})
+}
+
+// editSecretNode finds the secret whose revealed path equals rel (already
+// cleaned, repo-relative) and hands its mapping node to edit, in block style.
+func (c *Config) editSecretNode(rel string, edit func(*ast.MappingNode) error) error {
 	entries, err := c.secretEntries()
 	if err != nil {
 		return err
@@ -32,9 +61,9 @@ func (c *Config) changeSecretGroups(rel string, access []string) error {
 				if err := blockRootList[Secret](e.source, "secrets"); err != nil {
 					return err
 				}
-				return c.changeSecretGroups(rel, access)
+				return c.editSecretNode(rel, edit)
 			}
-			return setSecretAccess(e.node, access)
+			return edit(e.node)
 		}
 	}
 
@@ -66,6 +95,37 @@ func setSecretAccess(node *ast.MappingNode, access []string) error {
 	m, err := marshalMapping(map[string][]string{"access": access})
 	if err != nil {
 		return fmt.Errorf("failed to build access list: %w", err)
+	}
+
+	node.Merge(m)
+	return nil
+}
+
+// setSecretFileMode replaces (or adds, when absent) the mode: of a single secret
+// mapping node. The zero mode drops the key.
+func setSecretFileMode(node *ast.MappingNode, mode Mode) error {
+	if mode == 0 {
+		removeMappingValue(node, "mode")
+		return nil
+	}
+
+	if mv := findMappingValue(node, "mode"); mv != nil {
+		value, err := marshalBody(mode)
+		if err != nil {
+			return fmt.Errorf("failed to build mode: %w", err)
+		}
+
+		// Keep a line comment ("mode: 0640 # docker") with the new value.
+		if err := value.SetComment(mv.Value.GetComment()); err != nil {
+			return fmt.Errorf("failed to keep mode comment: %w", err)
+		}
+
+		return mv.Replace(value)
+	}
+
+	m, err := marshalMapping(map[string]Mode{"mode": mode})
+	if err != nil {
+		return fmt.Errorf("failed to build mode: %w", err)
 	}
 
 	node.Merge(m)
