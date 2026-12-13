@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log/slog"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 
@@ -164,7 +165,6 @@ func HandleUserRegenerateSignKey(ctx context.Context, cmd *cli.Command, r *repo.
 	user := cmd.StringArg("user")
 	all := cmd.Bool("all")
 	nonPQ := cmd.Bool("non-pq")
-	noSeal := cmd.Bool("no-seal")
 
 	set := 0
 	for _, ok := range []bool{user != "", all, nonPQ} {
@@ -174,6 +174,21 @@ func HandleUserRegenerateSignKey(ctx context.Context, cmd *cli.Command, r *repo.
 	}
 	if set != 1 {
 		return fmt.Errorf("need exactly one of <user>, --all or --non-pq")
+	}
+
+	// New signing keys orphan the footers the old ones signed, and the seal
+	// re-signs only those with plaintext beside them. So the missing
+	// plaintext is revealed for the duration and removed again.
+	sync := syncOpts(ctx, r.SesamDir())
+	states, err := r.SyncStates(ctx, sync)
+	if err != nil {
+		return err
+	}
+
+	sync.Paths = states.Paths(repo.SecretStateNoRevealedPath)
+	defer removeRevealed(ctx, r, sync)
+	if err := r.RevealPaths(ctx, sync.Paths); err != nil {
+		return fmt.Errorf("reveal secrets before regenerating signing keys: %w", err)
 	}
 
 	return r.Update(func(s *repo.Stage) error {
@@ -202,9 +217,26 @@ func HandleUserRegenerateSignKey(ctx context.Context, cmd *cli.Command, r *repo.
 				return err
 			}
 		}
-		if noSeal {
-			return nil
-		}
 		return sealStage(ctx, cmd, r, s)
 	})
+}
+
+// removeRevealed deletes the plaintext at sync.Paths, revealed only for the
+// duration of a command, and the directories created for it.
+func removeRevealed(ctx context.Context, r *repo.Repo, sync repo.SyncOpts) {
+	if len(sync.Paths) == 0 {
+		return
+	}
+
+	_, err := r.Clean(ctx, repo.CleanOpts{
+		Sync: sync,
+		CheckFunc: func(path string) (bool, error) {
+			return slices.ContainsFunc(sync.Paths, func(p string) bool {
+				return p == path || strings.HasPrefix(p, path+string(filepath.Separator))
+			}), nil
+		},
+	})
+	if err != nil {
+		slog.Warn("failed to remove plaintext revealed for the command, see »sesam clean«", slog.Any("err", err))
+	}
 }

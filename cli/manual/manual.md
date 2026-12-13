@@ -436,8 +436,6 @@ Regenerate the signing key of a specific user
 
 **--help, -h**: show help
 
-**--no-seal**: Do not run 'sesam seal' afterwards - useful when batching
-
 **--non-pq**: Regenerate the signing keys of all users that do not have a post-quantum one yet
 
 **--seal-all, --all**: Seal every secret from its plaintext as it is, stale and diverged ones included

@@ -365,7 +365,6 @@ var flagsUserRegenerateSignKey = []cli.Flag{
 		Name:  "non-pq",
 		Usage: "Regenerate the signing keys of all users that do not have a post-quantum one yet",
 	},
-	flagNoSeal,
 	flagSeal,
 }
 
