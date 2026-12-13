@@ -53,7 +53,7 @@ func Main(ctx context.Context, args []string) error {
 		Name:  "sesam",
 		Usage: "Manage encrypted secrets in git repositories",
 		Description: `
-See https://opensesam.org for the documentation.
+See https://opensesam.org or "sesam help" for the documentation.
 
 If no sub-command is given, but the first argument is a path,
 we assume 'sesam show path/to/secret' as convenience.`,
@@ -175,9 +175,10 @@ we assume 'sesam show path/to/secret' as convenience.`,
 						Action: commands.HandleHookPreCommit,
 					},
 					{
-						Name:   "post-checkout",
-						Usage:  "Execute the post-checkout hook - meant to be run by git!",
-						Action: commands.HandleHookPostCheckout,
+						Name:      "post-checkout",
+						Usage:     "Execute the post-checkout hook - meant to be run by git!",
+						ArgsUsage: "<previous-head> <new-head> <branch-checkout>",
+						Action:    commands.HandleHookPostCheckout,
 					},
 					{
 						Name:   "pre-merge-commit",
@@ -185,9 +186,10 @@ we assume 'sesam show path/to/secret' as convenience.`,
 						Action: commands.HandleHookPreMergeCommit,
 					},
 					{
-						Name:   "post-merge",
-						Usage:  "Execute the post-merge hook - meant to be run by git!",
-						Action: commands.HandleHookPostMerge,
+						Name:      "post-merge",
+						Usage:     "Execute the post-merge hook - meant to be run by git!",
+						ArgsUsage: "<squash>",
+						Action:    commands.HandleHookPostMerge,
 					},
 					{
 						Name:   "install",
@@ -290,6 +292,7 @@ we assume 'sesam show path/to/secret' as convenience.`,
 				Action:        commands.WithRepo(commands.HandleStatus),
 				Flags:         flagsStatus,
 				ShellComplete: completeFlags,
+				ArgsUsage:     "[-- <git diff option>...]",
 				Usage:         "Show overview over repo state (revealed, sealed, unmanaged, ...)",
 			},
 			{
@@ -312,12 +315,11 @@ we assume 'sesam show path/to/secret' as convenience.`,
 				Category: catSecrets,
 				Flags:    flagsUnclip,
 				Action:   commands.HandleUnclip,
-				Usage:    "Clear the clipboard (spawned by `sesam show --clip`)",
+				Usage:    "Clear the clipboard (spawned by »sesam show --clip«)",
 			},
 			{
 				Name:     "ls",
 				Category: catSecrets,
-				Aliases:  []string{"list-secrets"},
 				Flags:    flagsListSecrets,
 				Action:   commands.WithRepoAllowNoGit(commands.HandleListSecrets),
 				Usage:    "List known secrets and metadata",
@@ -331,6 +333,7 @@ we assume 'sesam show path/to/secret' as convenience.`,
 			},
 			{
 				Name:     "rotate",
+				Hidden:   true,
 				Category: catSecrets,
 				Action:   commands.HandleStub,
 				Usage:    "Plan and execute secret rotation",
@@ -458,10 +461,11 @@ we assume 'sesam show path/to/secret' as convenience.`,
 						Action: commands.WithRepo(commands.HandleConfigApply),
 					},
 					{
-						Name:   "diff",
-						Flags:  flagsConfigDiff,
-						Usage:  "Show the diff between config and actual state (extra args are passed to git)",
-						Action: commands.WithRepo(commands.HandleConfigDiff),
+						Name:      "diff",
+						Flags:     flagsConfigDiff,
+						ArgsUsage: "[-- <git diff option>...]",
+						Usage:     "Show the diff between config and actual state (extra args are passed to git)",
+						Action:    commands.WithRepo(commands.HandleConfigDiff),
 					},
 					{
 						Name:   "print",
@@ -482,7 +486,7 @@ we assume 'sesam show path/to/secret' as convenience.`,
 				Category: catConfig,
 				Flags:    flagsConfigApply,
 				Action:   commands.WithRepo(commands.HandleConfigApply),
-				Usage:    "alias for `sesam config apply`",
+				Usage:    "alias for »sesam config apply«",
 			},
 
 			// --- Meta: identity, audit, and local caches ---
@@ -524,6 +528,7 @@ we assume 'sesam show path/to/secret' as convenience.`,
 		},
 	}
 
+	strictArgs(app.Commands)
 	app.Commands = append(app.Commands, docgenCommands()...)
 
 	var activeProfile *profileState
@@ -569,6 +574,12 @@ we assume 'sesam show path/to/secret' as convenience.`,
 		}
 		return fmt.Errorf("%w (use --allow-no-git if that's ok)", err)
 	}
+	if errors.Is(err, repo.ErrLocked) {
+		return fmt.Errorf("%w - wait for it to finish, or raise --lock-timeout", err)
+	}
+	if errors.Is(err, repo.ErrNoSesamDir) {
+		return fmt.Errorf("%w - did you run »sesam init« or mean to pass --sesam-dir?", err)
+	}
 	return err
 }
 
@@ -596,4 +607,24 @@ func hasArgumentSeparator(args, commandArgs []string) bool {
 		}
 	}
 	return false
+}
+
+// strictArgs makes every command refuse positional arguments beyond its
+// declared Arguments, instead of silently ignoring a stray path. A command
+// with ArgsUsage reads cmd.Args() itself.
+func strictArgs(cmds []*cli.Command) {
+	for _, c := range cmds {
+		strictArgs(c.Commands)
+
+		action := c.Action
+		if action == nil || c.ArgsUsage != "" {
+			continue
+		}
+		c.Action = func(ctx context.Context, cmd *cli.Command) error {
+			if cmd.Args().Present() {
+				return fmt.Errorf("unexpected argument »%s« (see »%s --help«)", cmd.Args().First(), cmd.FullName())
+			}
+			return action(ctx, cmd)
+		}
+	}
 }

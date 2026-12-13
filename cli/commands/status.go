@@ -20,6 +20,18 @@ func printDirectoryDiff(ctx context.Context, status *repo.Status, extraGitArgs [
 	return runGitDiff(ctx, status.DiffDir, []string{"sealed/", "revealed/"}, extraGitArgs)
 }
 
+// gitDiffOptions returns the extra arguments for `git diff --no-index`. Only
+// options pass: git cannot limit a diff of two directories to a path.
+func gitDiffOptions(cmd *cli.Command) ([]string, error) {
+	args := cmd.Args().Slice()
+	for _, arg := range args {
+		if !strings.HasPrefix(arg, "-") {
+			return nil, fmt.Errorf("unexpected argument »%s«: only git diff options can be passed on", arg)
+		}
+	}
+	return args, nil
+}
+
 // runGitDiff shows two trees inside diffDir with `git diff --no-index`,
 // removing diffDir afterwards. targets are the paths to compare, relative to
 // diffDir.
@@ -217,14 +229,7 @@ func printStatusTree(w *strings.Builder, sesamDir string, status *repo.Status, a
 		visible++
 	}
 
-	if visible == 0 {
-		msg := "✓ nothing to show - everything in sync"
-		if counts[repo.SecretStateUserHasNoAccess] > 0 {
-			msg = "✓ nothing to show - everything you can access is in sync"
-		}
-		fmt.Fprintln(w, out.String(msg).
-			Foreground(out.Color(colorGreen)).String())
-	} else {
+	if visible > 0 {
 		l := list.NewWriter()
 		// Tweak the connected style so the manually printed "." root reads like
 		// unix `tree`: the first top-level item is a branch (not a tree-start
@@ -246,9 +251,9 @@ func printStatusTree(w *strings.Builder, sesamDir string, status *repo.Status, a
 		if n == 0 {
 			continue
 		}
-		_, color := glyphFor(state)
+		glyph, color := glyphFor(state)
 		label := strings.ReplaceAll(state.String(), "_", " ")
-		parts = append(parts, out.String(fmt.Sprintf("%d %s", n, label)).
+		parts = append(parts, out.String(fmt.Sprintf("%s %d %s", glyph, n, label)).
 			Foreground(out.Color(color)).String())
 	}
 	if len(parts) > 0 {
@@ -259,6 +264,15 @@ func printStatusTree(w *strings.Builder, sesamDir string, status *repo.Status, a
 func HandleStatus(ctx context.Context, cmd *cli.Command, r *repo.Repo) error {
 	diff := cmd.Bool("diff")
 	json := cmd.Bool("json")
+
+	if !diff && cmd.Args().Present() {
+		return fmt.Errorf("unexpected argument »%s« (extra args are only for --diff)", cmd.Args().First())
+	}
+	diffArgs, err := gitDiffOptions(cmd)
+	if err != nil {
+		return err
+	}
+
 	status, err := r.Status(ctx, repo.StatusOpts{
 		// JSON output has no diff and nobody would remove the decrypted copies.
 		WriteDiffDirs: diff && !json,
@@ -276,12 +290,18 @@ func HandleStatus(ctx context.Context, cmd *cli.Command, r *repo.Repo) error {
 	}
 
 	if diff {
-		return printDirectoryDiff(ctx, status, cmd.Args().Slice())
+		return printDirectoryDiff(ctx, status, diffArgs)
 	}
 
 	var text strings.Builder
 	printStatusTree(&text, r.SesamDir(), status, cmd.Bool("all"), cmd.Bool("no-access"), cmd.Bool("users"))
-	printMergeHint(&text, mergeState(ctx, cmd.String("sesam-dir")), status)
+	// Objects git still lists as conflicted block finishing the operation, and
+	// git checks that before any hook could stage them for the user.
+	var unmergedDir string
+	if out, _ := gitOutput(ctx, r.SesamDir(), "ls-files", "--unmerged", "--", ".sesam"); out != "" {
+		unmergedDir = DisplayPath(r.SesamDir(), ".sesam")
+	}
+	printMergeHint(&text, mergeState(ctx, cmd.String("sesam-dir")), status, unmergedDir)
 	return page(ctx, os.Stdout, text.String(), usePager(cmd))
 }
 
@@ -299,7 +319,7 @@ func countState(status *repo.Status, state repo.SecretState) int {
 // printMergeHint names the half-finished git operation and how to finish it.
 // git status shows none of sesam's share of the work: revealed files are
 // gitignored.
-func printMergeHint(w *strings.Builder, kind mergeKind, status *repo.Status) {
+func printMergeHint(w *strings.Builder, kind mergeKind, status *repo.Status, unmergedDir string) {
 	if !kind.InProgress() {
 		return
 	}
@@ -311,7 +331,7 @@ func printMergeHint(w *strings.Builder, kind mergeKind, status *repo.Status) {
 		fmt.Fprintf(w, "resolve the conflicted (U) secrets above\n")
 	case conflicted > 0:
 		// Nothing runs a hook when this ends, so the resolution has to be sealed by hand.
-		fmt.Fprintf(w, "resolve the conflicted (U) secrets above, then run `sesam seal`\n")
+		fmt.Fprintf(w, "resolve the conflicted (U) secrets above, then run »sesam seal«\n")
 	default:
 		fmt.Fprintf(w, "nothing left to resolve - review the merged secrets\n")
 	}
@@ -320,7 +340,7 @@ func printMergeHint(w *strings.Builder, kind mergeKind, status *repo.Status) {
 		if kind.RunsPreCommit() {
 			fmt.Fprintf(w, "the stale (S) secrets take the incoming version when you finish\n")
 		} else {
-			fmt.Fprintf(w, "run `sesam reveal` to give the stale (S) secrets the incoming version\n")
+			fmt.Fprintf(w, "run »sesam reveal« to give the stale (S) secrets the incoming version\n")
 		}
 	}
 
@@ -330,12 +350,15 @@ func printMergeHint(w *strings.Builder, kind mergeKind, status *repo.Status) {
 	}
 
 	if cont := kind.ContinueCmd(); cont != "" {
-		fmt.Fprintf(w, "and finish with `%s`\n", cont)
+		if unmergedDir != "" {
+			fmt.Fprintf(w, "then »git add %s« (git still lists objects in it as conflicted)\n", unmergedDir)
+		}
+		fmt.Fprintf(w, "and finish with »%s«\n", cont)
 	} else {
-		fmt.Fprintf(w, "and `git add` them (a conflicted `git stash pop` ends up here)\n")
+		fmt.Fprintf(w, "and »git add« them (a conflicted »git stash pop« ends up here)\n")
 	}
 
 	if abort := kind.AbortCmd(); abort != "" {
-		fmt.Fprintf(w, "or start over with `%s` followed by `sesam reveal --all`\n", abort)
+		fmt.Fprintf(w, "or start over with »%s« followed by »sesam reveal --all«\n", abort)
 	}
 }

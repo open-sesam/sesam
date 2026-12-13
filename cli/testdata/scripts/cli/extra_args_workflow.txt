@@ -1,0 +1,29 @@
+# A positional argument a command does not take is refused, instead of being
+# silently ignored (e.g. a path given to log, or a typo'd third name to rename).
+
+exec git init
+exec git config user.email test@sesam.dev
+exec git config user.name 'Sesam Test'
+exec sesam init --user admin
+
+! exec sesam log README.md
+stderr 'unexpected argument »README.md« \(see »sesam log --help«\)'
+
+! exec sesam user rename admin root extra
+stderr 'unexpected argument »extra« \(see »sesam user rename --help«\)'
+exec sesam user list
+stdout 'admin'
+! stdout 'root'
+
+! exec sesam show README.md bogus
+stderr 'unexpected argument »bogus«'
+
+# Subcommands of a command whose others git calls with arguments, too.
+! exec sesam hook install bogus
+stderr 'unexpected argument »bogus« \(see »sesam hook install --help«\)'
+
+# Declared and variadic arguments still work, as does the show shorthand.
+exec sesam ls .
+stdout 'README.md'
+exec sesam README.md
+stdout 'sesam'

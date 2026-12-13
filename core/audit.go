@@ -354,7 +354,7 @@ type DetailSecretAdd struct {
 	AccessGroups []string `json:"access_groups"`
 
 	// FileMode is omitted entries written before modes existed.
-	FileMode SecretFileMode `json:"mode,omitempty"`
+	FileMode SecretFileMode `json:"mode,omitzero"`
 }
 
 // DetailSecretRemove is the act of removing a secret.

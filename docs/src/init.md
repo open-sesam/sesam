@@ -24,10 +24,11 @@ This command will do the following:
 
 - Create `.sesam/` in the current directory.
 - Create a default config file in `sesam.yml`. It is a declarative config describing the state we want in our repo.
-- Create or append `.gitignore` to ignore everything, but `.sesam/` and `.sesam.yml`. This is to protect revealed secret so they **never get accidentally added to git**.
+- Create or append `.gitignore` to ignore everything, but `.sesam/` and `sesam.yml`. This is to protect revealed secret so they **never get accidentally added to git**.
 - Create or append `.gitattributes` that tells `git` what to do with the encrypted files.
 - It will also setup hooks for you by default (see [here](./git_integration.md) for more info).
 - It will also create a first secret: `README.md`. Read it for a very condensed version of this tutorial.
+  If a `README.md` exists already it is left alone, and `--no-readme` skips it entirely.
 - We will guess the initial user's name from your `git config`. If you want a different name then use the `--user` parameter or rename later.
 - The initial user will automatically be an `admin` user. `sesam` has the concept of users with different access levels.
 - Every user needs an **identity** and a **recipient** - which are fancy names for a private and a public key. In the example above we used a ssh key.
@@ -41,7 +42,16 @@ The `--identity` option has to be passed to most `sesam` commands. Typing this o
 specifying almost all command line flags as environment variable. If you place this in your `.bashrc` (or whatever you use),
 then you never need to specify the identity path again:
 
-`export SESAM_IDENTITY=~/.ssh/whatever-key-you-want`
+`export SESAM_ID=~/.ssh/whatever-key-you-want`
+
+(`SESAM_IDENTITY` works too.)
+
+If you ever replace your key, keep the old one in the list, separated by a comma:
+
+`export SESAM_ID=~/.ssh/new-key,~/.ssh/old-key`
+
+Old versions of the secrets in git history stay encrypted to the old key, so
+without it `git log -p` shows a placeholder instead of their content.
 
 The rest of this guide assumes that you've exported this environment variable.
 ```
@@ -93,15 +103,20 @@ sesam id --json
   "groups": [
     "admin"
   ],
-  "sign_pub_key": [
-    "7QEg5yp1mHH3sy/3AOhBIaNNbZPh7cVlifod+04wzutudko="
-  ],
+  "sign_pub_key": "7QEg5yp1mHH3sy/3AOhBIaNNbZPh7cVlifod+04wzutudko=",
   "recipients": [
     {
       "key": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIN5VzGK/HxjYdIjBnRi6Nq7/0ydsKpX3uk1gu/ywUDJj",
       "source": "manual"
     }
-  ]
+  ],
+  "config": {
+    "name": "bob",
+    "desc": "default admin user",
+    "key": [
+      "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIN5VzGK/HxjYdIjBnRi6Nq7/0ydsKpX3uk1gu/ywUDJj"
+    ]
+  }
 }
 ```
 
@@ -155,7 +170,7 @@ We have support for shell completion for most popular shells thanks to the [urfa
 # Choose your shell:
 source <(sesam completion bash)
 source <(sesam completion zsh)
-source <(sesam completion fish)
+sesam completion fish | source
 ```
 
 This will enable it only for the current shell. Put it in your shell config (`.bashrc`, `.zshrc`, ...) to make it permanent.

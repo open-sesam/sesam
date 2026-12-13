@@ -26,6 +26,12 @@ func escapesRoot(rel string) bool {
 //   - When the cwd is outside the subtree, the path is treated as already
 //     sesam-relative (the user passed --sesam-dir from above the repo).
 func toRepoPath(sesamDir, cwd, arg string) (string, error) {
+	// filepath.Clean("") is ".", so an empty arg (e.g. an unset $VAR) would
+	// silently mean "everything here".
+	if arg == "" {
+		return "", fmt.Errorf("empty path argument")
+	}
+
 	if filepath.IsAbs(arg) {
 		rel, err := filepath.Rel(sesamDir, filepath.Clean(arg))
 		if err != nil || escapesRoot(rel) {

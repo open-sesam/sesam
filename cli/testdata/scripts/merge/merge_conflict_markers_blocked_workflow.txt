@@ -21,12 +21,15 @@ exec git commit -m 'ours'
 exec git checkout -b theirs ours~1
 cp $TMPDIR/theirs.txt db.txt
 exec sesam seal
+cp $TMPDIR/base.txt new.txt
+exec sesam add new.txt --group admin
 exec git add -A
 exec git commit -m 'theirs'
 
 # Merge: content conflict -> markers land in the revealed db.txt, and the driver
 # reports the conflict count on stderr.
 exec git checkout ours
+rm new.txt
 ! exec git merge theirs
 stderr 'automatically merging revealed file db.txt; 1 conflict - please fix manually'
 grep '^<<<<<<< ' db.txt
@@ -36,10 +39,16 @@ grep '^>>>>>>> ' db.txt
 exec sesam status
 stdout 'db.txt'
 stdout 'conflicted'
+# git refuses to commit while it lists the object as unmerged - before any
+# hook runs - so the hint says to add it.
+stdout 'then »git add .sesam«'
+stdout 'and finish with »git commit«'
 
 # Finalizing without resolving the markers is refused - the seal would bake them
 # into the ciphertext, and git itself can't catch it.
 exec git add -A
+exec sesam status
+! stdout 'git add'
 ! exec git commit --no-edit
 stderr 'unresolved conflicts in this merge'
 stderr 'resolve the conflict markers'
@@ -50,6 +59,10 @@ cp $TMPDIR/ours.txt db.txt
 exec git commit --no-edit
 exec sesam verify
 ! grep '^<<<<<<< ' db.txt
+
+# git runs no post-merge for a merge finished by commit, so the finalize
+# reveals what the merge brought in.
+cmp new.txt $TMPDIR/base.txt
 
 -- base.txt --
 line1

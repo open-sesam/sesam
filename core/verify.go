@@ -124,7 +124,7 @@ type SecretAccess struct {
 
 	// FileMode is the mode the plaintext is revealed with, in canonical form (zero
 	// for DefaultSecretFileMode, see SecretFileMode.Canonical).
-	FileMode SecretFileMode `json:"mode,omitempty"`
+	FileMode SecretFileMode `json:"mode,omitzero"`
 }
 
 // VerifiedUser is a user that has been verified by the audit log.

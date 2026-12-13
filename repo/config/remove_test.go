@@ -79,7 +79,7 @@ func TestSecretRemove_NotFound(t *testing.T) {
 
 	cr, err := loadConfig(t, main)
 	require.NoError(t, err)
-	require.Error(t, cr.SecretRemove("stray.txt"))
+	require.ErrorIs(t, cr.SecretRemove("stray.txt"), ErrNoSuchSecret)
 }
 
 // TestSecretRemove_DoesNotMisattributeComments guards against the comment

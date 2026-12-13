@@ -2,7 +2,9 @@ package repo
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"time"
@@ -20,7 +22,10 @@ import (
 func (r *Repo) acquireLock(ctx context.Context) error {
 	sesamDir := filepath.Join(r.sesamDir, sesamSuffix)
 	if _, err := os.Stat(sesamDir); err != nil {
-		return fmt.Errorf("sesam directory missing at %s: %w", sesamDir, err)
+		if errors.Is(err, fs.ErrNotExist) {
+			return fmt.Errorf("%w at %s", ErrNoSesamDir, r.sesamDir)
+		}
+		return err
 	}
 
 	lockPath := filepath.Join(r.sesamDir, sesamLockName)
@@ -49,18 +54,19 @@ func TryAcquireMergeLock(sesamDir string) (*flock.Flock, error) {
 }
 
 func acquireRepoLock(ctx context.Context, lockPath string, timeout time.Duration) (*flock.Flock, error) {
-	ctx, cancel := context.WithTimeout(ctx, timeout)
+	lockCtx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 
 	fl := flock.New(lockPath)
-	locked, err := fl.TryLockContext(ctx, 150*time.Millisecond)
-	if err != nil {
+	locked, err := fl.TryLockContext(lockCtx, 150*time.Millisecond)
+	switch {
+	case err == nil && locked:
+		return fl, nil
+	// Running out of time means someone else still holds it; the caller's own
+	// cancellation (Ctrl-C) falls through and is reported as such.
+	case err == nil, ctx.Err() == nil && errors.Is(err, context.DeadlineExceeded):
+		return nil, fmt.Errorf("%w (waited %s for %s)", ErrLocked, timeout, lockPath)
+	default:
 		return nil, fmt.Errorf("failed to acquire repository lock %s: %w", lockPath, err)
 	}
-
-	if !locked {
-		return nil, fmt.Errorf("repository is locked by another sesam process (%s)", lockPath)
-	}
-
-	return fl, nil
 }

@@ -14,7 +14,7 @@ exec sesam init --user admin
 exec git config --local alias.sesam
 stdout '^!cd -- "\$\{GIT_PREFIX:-\.\}" && exec sesam$'
 exec git config --local diff.sesam-diff.textconv
-stdout '^sesam show$'
+stdout '^sesam show --textconv$'
 exists .gitattributes
 grep 'sesam-diff' .gitattributes
 exists .gitignore

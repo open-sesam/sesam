@@ -12,10 +12,12 @@ Try for example committing your secrets and then run `git log -p` to see how sec
 Beside the changed plaintext, it will also show you a JSON representation of how the audit log changed.
 
 Remember that `git` sees only the files in `.sesam/objects`, so that path will
-appear in `git` output instead of the actual revealed path. If you do not have access
-to a file, then the diff output will be empty.
+appear in `git` output instead of the actual revealed path. A secret you cannot
+decrypt shows a placeholder like `<sesam: not a recipient of this secret>`.
 
-Files you don't have access to will not be shown.
+That includes old versions encrypted to a key you have replaced since, so keep
+your old keys in `SESAM_ID`, separated by commas:
+`SESAM_ID=~/.ssh/new-key,~/.ssh/old-key`.
 
 ## Hooks
 
@@ -28,7 +30,8 @@ command. You can also call `sesam hook install` or `sesam hook uninstall` at
 any point later.
 
 If you have an older version of `git` you can still hook up those by calling
-`sesam hook pre-commit` or `sesam hook post-checkout` on the equally named hook.
+`sesam hook pre-commit`, `sesam hook post-checkout`, `sesam hook pre-merge-commit`
+and `sesam hook post-merge` from the equally named hook, passing on git's arguments.
 Use either a hook manager of your choice or directly work with `.git/hooks`.
 
 Keep in mind that hooks are always per-repo! They need to be set up freshly for
@@ -154,10 +157,10 @@ sesam:
 sesam: NOTE: git may tell you the operation failed below.
 sesam:       this is only to give you a chance to review the repo state before continuing.
 sesam:
-sesam: resolve any conflicts mentioned above (if any), then check with `sesam status`.
-sesam: finish this merge with `git commit`.
-sesam: in case you don't have the git integration installed run `sesam hook pre-commit` directly.
-sesam: if you're unsure what any of this means, you can also start over with `git merge --abort` and then `sesam reveal --all`
+sesam: resolve any conflicts mentioned above (if any), then check with »sesam status«.
+sesam: finish this merge with »git commit«.
+sesam: in case you don't have the git integration installed run »sesam hook pre-commit« directly.
+sesam: if you're unsure what any of this means, you can also start over with »git merge --abort« and then »sesam reveal --all«
 Auto-merging .sesam/audit/log.jsonl
 Auto-merging .sesam/objects/README.md.sesam
 Auto-merging .sesam/objects/secret.txt.sesam
@@ -179,12 +182,12 @@ $ sesam status
 .
 ├─ M README.md (admin)
 ╰─ U secret.txt (admin)
-  1 conflicted · 1 modified
+  U 1 conflicted · M 1 modified
 
 a merge is in progress.
   resolve the conflicted (U) secrets above
-  and finish with `git commit`
-  or start over with `git merge --abort` followed by `sesam reveal --all`
+  and finish with »git commit«
+  or start over with »git merge --abort« followed by »sesam reveal --all«
 
 # Do a content merge:
 $ echo 'hello world' > secret.txt
@@ -193,24 +196,22 @@ $ sesam status
 .
 ├─ M README.md (admin)
 ╰─ M secret.txt (admin)
-  2 modified
+  M 2 modified
 
 a merge is in progress.
   nothing left to resolve - review the merged secrets
-  and finish with `git commit`
-  or start over with `git merge --abort` followed by `sesam reveal --all`
+  and finish with »git commit«
+  or start over with »git merge --abort« followed by »sesam reveal --all«
 
 # Audit log was automatically merged:
 $ sesam log
-#9  ⋈  2026 Aug 16 12:46  sahib  merged audit log (1 applied, 3 dropped)
-#8  +  2026 Aug 16 12:44  sahib  told Johnny2210 into admin
-#7  ✓  2026 Aug 16 12:45  sahib  sealed 2 secrets FiDFG71BQ9PX
-#6  +  2026 Aug 16 12:45  sahib  told adelbables into admin
-#5  ✓  2026 Aug 16 12:45  sahib  sealed 2 secrets FiCe0k67WVO6
-#4  +  2026 Aug 16 12:45  sahib  added secret.txt (admin)
-#3  ✓  2026 Aug 16 12:44  sahib  sealed 1 secret FiDCW+vMh6tc
-#2  +  2026 Aug 16 12:44  sahib  added README.md (admin)
-#1  ★  2026 Aug 16 12:44  sahib  initialized repo e98f1db4-afb
+Sun Aug 16 · sahib
+    ⋈  12:46  merged audit log (1 applied, 3 dropped)
+    +  12:44  told Johnny2210 into admin
+    +  12:45  told adelbables into admin ✓
+    +  12:45  added secret.txt (admin) ✓
+    +  12:44  added README.md (admin) ✓
+    ★  12:44  initialized repo e98f1db4-afb
 
 # finish the merge, this will seal all files:
 $ git commit -am 'merge'
@@ -243,7 +244,7 @@ This is the set-up for you via `.gitattributes` and the `sesam-merge-*` entries 
                            │    └────────────────────────┘                      │                                                                                           
                            │                                                    │                                                                                           
  ┌─────────────────────┐   │    ┌────────────────────────┐   semantic merge     │ ┌──────────────────┐                     ┌────────────────┐      ┌────────────────┐       
- │ git merge <theirs>  ┼───┼────► sesam merge audit      ├──►without user   ────┼►│pre-merge-commit  ├───►merge review────►│ git commit[...]├─────►│ pre-commit-hook│       
+ │ git merge <theirs>  ┼───┼────► sesam merge log        ├──►without user   ────┼►│pre-merge-commit  ├───►merge review────►│ git commit[...]├─────►│ pre-commit-hook│       
  └─────────────────────┘   │    └────────────────────────┘                      │ └──────────────────┘    by user          └────────────────┘      └────────────────┘       
                            │                                                    │  (fail on purpose)                                                                        
                            │    ┌────────────────────────┐                      │                                                                                           

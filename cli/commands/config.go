@@ -27,6 +27,10 @@ import (
 // --force` would refuse the declaration.
 func HandleConfigDiff(ctx context.Context, cmd *cli.Command, r *repo.Repo) error {
 	json := cmd.Bool("json")
+	diffArgs, err := gitDiffOptions(cmd)
+	if err != nil {
+		return err
+	}
 
 	changes, err := r.ConfigDiff(ctx, repo.ConfigDiffOpts{
 		WriteDiffDir: !json,
@@ -37,7 +41,14 @@ func HandleConfigDiff(ctx context.Context, cmd *cli.Command, r *repo.Repo) error
 	}
 
 	if json {
-		return printJSON(changes.Changes)
+		if err := printJSON(changes.Changes); err != nil {
+			return err
+		}
+		// Same exit code as the git diff below: 1 means there are differences.
+		if !changes.IsEmpty() {
+			return &ExitCodeError{code: 1, print: false}
+		}
+		return nil
 	}
 
 	// Nothing to show: both trees would be identical, so don't bother git
@@ -50,7 +61,7 @@ func HandleConfigDiff(ctx context.Context, cmd *cli.Command, r *repo.Repo) error
 		ctx,
 		changes.DiffDir,
 		[]string{repo.VerifiedTreeDir + "/", repo.DeclaredTreeDir + "/"},
-		cmd.Args().Slice(),
+		diffArgs,
 	)
 }
 

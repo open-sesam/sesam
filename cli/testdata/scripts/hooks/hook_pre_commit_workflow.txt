@@ -33,6 +33,25 @@ stdout '"in_sync"'
 exec git diff --cached --name-only
 stdout 'app\.env\.sesam'
 
+# sesam.yml written by sesam itself (here by add) is staged along with .sesam,
+# so the commit's config matches its audit log.
+exec git commit -m 'reseal'
+cp secret.env extra.env
+exec sesam add extra.env --group admin
+exec sesam hook pre-commit
+exec git diff --cached --name-only
+stdout '^sesam\.yml$'
+stdout 'extra\.env\.sesam'
+exec git commit -m 'add extra'
+
+# A hand edit that was not applied yet is left for the user to decide.
+exec sh -c 'printf "  - path: pending.env\n" >> sesam.yml'
+exec sesam hook pre-commit
+exec git diff --cached --name-only
+! stdout 'sesam\.yml'
+exec git status --short
+stdout '^ M sesam\.yml$'
+
 # On a repo that was never initialized, the hook is a silent no-op so it never
 # blocks commits in non-sesam repos.
 cd $WORK

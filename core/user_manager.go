@@ -77,7 +77,7 @@ func (um *UserManager) UserTell(
 	}
 
 	if len(pubKeySpecs) == 0 {
-		return fmt.Errorf("cannot create user %q without a recipient", user)
+		return fmt.Errorf("cannot create user %q without a recipient (e.g. github:<name> or an age1… public key)", user)
 	}
 
 	recps, err := ParseAndResolveRecipients(ctx, um.root, pubKeySpecs, um.state.pluginUI)
@@ -128,6 +128,13 @@ func (um *UserManager) ShowUser(user string, dst io.Writer) (bool, error) {
 func (um *UserManager) UserKill(user string) error {
 	if !um.signUser.IsAdmin() {
 		return fmt.Errorf("need to be admin for killing users")
+	}
+
+	// The remover signs the entry and the reseal after it, which a removed
+	// user no longer can: the repo would be left with a pending seal nobody
+	// holding this identity can finish.
+	if user == um.signer.UserName() {
+		return fmt.Errorf("cannot remove yourself (%s) - another admin has to do it", user)
 	}
 
 	wasPQ := AllRecipients(um.state.keyring).AllPostQuantum()
@@ -328,7 +335,9 @@ func (um *UserManager) UserRegenerateSignKey(user string) error {
 	}
 
 	newRecps := um.state.keyring.Recipients([]string{user})
-	if !newRecps.AllPostQuantum() {
+	// Only worth saying in a repo that is moving to pq keys
+	pqRepo := slices.ContainsFunc(AllRecipients(um.state.keyring), (*Recipient).IsPostQuantum)
+	if pqRepo && !newRecps.AllPostQuantum() {
 		slog.Warn(
 			"the signing key file is encrypted to non-pq recipients, so it is only as quantum-safe as those",
 			slog.String("user", user),

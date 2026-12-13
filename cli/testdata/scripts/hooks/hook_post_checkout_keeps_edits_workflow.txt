@@ -49,7 +49,8 @@ stdout 'CHANGED'
 exec cat t
 stdout 'BASE'
 exec sesam status
-stdout 'everything in sync'
+stdout '✓ 3 in sync'
+! stdout '^\.$'
 
 -- base.txt --
 BASE

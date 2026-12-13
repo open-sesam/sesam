@@ -77,7 +77,7 @@ var flagsGeneral = []cli.Flag{
 	&cli.StringSliceFlag{
 		Name:    "identity",
 		Aliases: []string{"i"},
-		Usage:   "Path to the age identity (can be given several times)",
+		Usage:   "Path to an age identity; repeat or separate by commas to add more, e.g. old keys for git history",
 		Sources: cli.EnvVars("SESAM_ID", "SESAM_IDENTITY"),
 	},
 	&cli.StringFlag{
@@ -173,19 +173,27 @@ var flagsGeneral = []cli.Flag{
 var flagsInit = []cli.Flag{
 	&cli.BoolFlag{
 		Name:  "install-hooks",
-		Usage: "Install pre-commit and post-checkout git hooks (needs git >= 2.54.0)",
+		Value: true,
+		Usage: "Install the pre-commit, post-checkout, pre-merge-commit and post-merge git hooks (needs git >= 2.54.0; on by default, =false to skip)",
 	},
 	&cli.BoolFlag{
 		Name:  "install-merge",
-		Usage: "Install merge support in repo git config",
+		Value: true,
+		Usage: "Install merge support in repo git config (on by default, =false to skip)",
 	},
 	&cli.BoolFlag{
 		Name:  "install-diff",
-		Usage: "Install diff support in repo git config",
+		Value: true,
+		Usage: "Install diff support in repo git config (on by default, =false to skip)",
 	},
 	&cli.BoolFlag{
 		Name:  "install-alias",
-		Usage: "Make it possible to call sesam as `git sesam`",
+		Value: true,
+		Usage: "Make it possible to call sesam as »git sesam« (on by default, =false to skip)",
+	},
+	&cli.BoolFlag{
+		Name:  "no-readme",
+		Usage: "Do not create the example README.md secret",
 	},
 	userFlag(false, "Initial admin user name (if not given, git config is used to guess)"),
 	recipientsFlag(false),
@@ -222,7 +230,7 @@ var flagsSeal = []cli.Flag{
 var flagsClean = []cli.Flag{
 	&cli.BoolFlag{
 		Name:  "aggressive",
-		Usage: "Also delete other untracked files (similar to `git clean -fdx`)",
+		Usage: "Also delete other untracked files (similar to »git clean -fdx«)",
 	},
 	&cli.BoolFlag{
 		Name:  "unsealed",
@@ -239,7 +247,7 @@ var flagsReveal = []cli.Flag{
 	&cli.BoolFlag{
 		Name:    "all",
 		Aliases: []string{"a"},
-		Usage:   "Reveal every secret, overwriting plaintext you edited",
+		Usage:   "Reveal every secret, overwriting plaintext you edited (manual secrets only when already revealed)",
 	},
 	&cli.BoolFlag{
 		Name:  "force-diverged",
@@ -273,7 +281,8 @@ var flagsRm = []cli.Flag{
 		Aliases: []string{"f"},
 		Usage:   "Delete the plaintext even when it has unsealed changes",
 	},
-	flagNoSeal,
+	// No flagNoSeal: an unsealed remove leaves an object-less secret that
+	// fails verification until a no-disk seal.
 	flagSeal,
 }
 
@@ -356,7 +365,6 @@ var flagsUserRegenerateSignKey = []cli.Flag{
 		Name:  "non-pq",
 		Usage: "Regenerate the signing keys of all users that do not have a post-quantum one yet",
 	},
-	flagNoSeal,
 	flagSeal,
 }
 
@@ -390,6 +398,11 @@ func showFlags(hidden bool) []cli.Flag {
 			Value:   45 * time.Second,
 			Hidden:  hidden,
 		},
+		&cli.BoolFlag{
+			Name:   "textconv",
+			Usage:  "Run as git's textconv: print a placeholder instead of failing on unreadable objects",
+			Hidden: true,
+		},
 	}
 }
 
@@ -415,7 +428,7 @@ var flagsLog = []cli.Flag{
 	&cli.BoolFlag{
 		Name:    "full",
 		Aliases: []string{"f"},
-		Usage:   "Show full timestamps and ids instead of shortened ones",
+		Usage:   "Show full timestamps, ids and seq numbers, and every seal as its own entry",
 	},
 	flagJSON,
 }

@@ -1,6 +1,8 @@
 package commands
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -47,8 +49,8 @@ func TestMergeDriverSummary(t *testing.T) {
 	require.Contains(t, out, "sesam: both sides changed the audit log.")
 	require.Contains(t, out, "sesam: a list of automated decisions you might want to review follows:")
 	require.Contains(t, out, "sesam: - user bob killed on theirs; kill wins")
-	require.Contains(t, out, "finish this merge with `git commit`")
-	require.Contains(t, out, "`git merge --abort`")
+	require.Contains(t, out, "finish this merge with »git commit«")
+	require.Contains(t, out, "»git merge --abort«")
 	// Every line carries the sesam: prefix so it is distinguishable from git's.
 	for _, line := range strings.Split(strings.TrimRight(out, "\n"), "\n") {
 		require.True(t, strings.HasPrefix(line, "sesam:"), "line without prefix: %q", line)
@@ -62,8 +64,8 @@ func TestMergeDriverSummaryPerKind(t *testing.T) {
 		kind mergeKind
 		want string
 	}{
-		{mergeKindRebase, "finish this rebase with `git rebase --continue`"},
-		{mergeKindCherryPick, "finish this cherry-pick with `git cherry-pick --continue`"},
+		{mergeKindRebase, "finish this rebase with »git rebase --continue«"},
+		{mergeKindCherryPick, "finish this cherry-pick with »git cherry-pick --continue«"},
 		{mergeKindNone, "finish the git operation you started"},
 		{mergeKindOther, "finish the git operation you started"},
 	}
@@ -81,4 +83,25 @@ func TestMergeDriverSummaryNoDecisions(t *testing.T) {
 	// the decision list is omitted entirely.
 	require.Contains(t, out, "sesam: both sides changed the audit log.")
 	require.NotContains(t, out, "automated decisions you might want to review")
+}
+
+// TestTheirStateRoundTrip pins that the parked state reads back as written. A
+// zero mode means "default": written as "0600", it would read back as an
+// explicit mode and look like a mode change to the merge.
+func TestTheirStateRoundTrip(t *testing.T) {
+	sesamDir := t.TempDir()
+	require.NoError(t, os.MkdirAll(filepath.Join(sesamDir, core.SesamTmpDir()), 0o700))
+
+	want := &core.VerifiedState{BaseState: core.BaseState[core.VerifiedUser]{
+		Users: []core.VerifiedUser{},
+		Secrets: []core.SecretAccess{
+			{RevealedPath: "default", AccessGroups: []string{"admin"}},
+			{RevealedPath: "explicit", AccessGroups: []string{"admin"}, FileMode: 0o644},
+		},
+	}}
+	require.NoError(t, writeJSONFile(filepath.Join(sesamDir, theirsVStatePath("abc")), want))
+
+	got, err := readTheirState(sesamDir, "abc")
+	require.NoError(t, err)
+	require.Equal(t, want.Secrets, got.Secrets)
 }

@@ -528,7 +528,7 @@ func TestResolveLinkHTTP4xx(t *testing.T) {
 	require.ErrorIs(t, err, errLinkNotFound)
 }
 
-// TestResolveGitHubAgePub covers the age.pub convention: a key published in
+// TestResolveForgeAgePub covers the age.pub convention: a key published in
 // the profile repository wins, a missing one falls back to the SSH keys.
 func TestResolveForgeAgePub(t *testing.T) {
 	tests := []struct {

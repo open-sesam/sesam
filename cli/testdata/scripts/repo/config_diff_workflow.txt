@@ -26,7 +26,8 @@ stdout '\+  - name: carol'
 stdout '\+      - github:carol'
 stdout '\+  - path: db.env'
 
-exec sesam config diff --json
+# --json reports the same way: 1 when there is anything to apply.
+! exec sesam config diff --json
 stdout '"op": "user.tell"'
 stdout '"user": "carol"'
 
@@ -55,6 +56,10 @@ cd ..
 ! exec sesam config diff -- --stat
 stdout 'sesam.yml'
 ! stdout '  - name: bob'
+
+# A path is not passed on: git cannot narrow a diff of two directories.
+! exec sesam config diff sesam.yml
+stderr 'unexpected argument »sesam.yml«: only git diff options'
 
 # A declaration that could never be applied is still just a diff: dropping
 # the last admin would leave nobody who could change anything afterwards...

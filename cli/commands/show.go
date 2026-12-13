@@ -8,7 +8,6 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"strings"
 
 	"filippo.io/age"
 	"github.com/urfave/cli/v3"
@@ -25,8 +24,21 @@ import (
 // dispatch tries the cheap paths first (audit log, then secret) and only
 // loads a full Repo for the last-resort user lookup.
 func HandleShow(ctx context.Context, cmd *cli.Command) error {
+	err := showObject(ctx, cmd)
+	if err == nil || !cmd.Bool("textconv") {
+		return err
+	}
+
+	// As git's textconv, an error would abort the whole git diff/log -p, e.g.
+	// without SESAM_ID or for history encrypted to a replaced key.
+	_, err = fmt.Fprintf(os.Stdout, "<sesam: cannot decrypt: %v>\n", err)
+	return err
+}
+
+func showObject(ctx context.Context, cmd *cli.Command) error {
 	identityPaths := cmd.StringSlice("identity")
 	object := cmd.StringArg("object")
+	textconv := cmd.Bool("textconv")
 
 	// Nothing to show. That is either a bare `sesam`, which the root hands to
 	// show as its default command, or an explicit `sesam show`. The root's own
@@ -110,16 +122,14 @@ func HandleShow(ctx context.Context, cmd *cli.Command) error {
 	ok, showErr := core.ShowSecret(root, ids, showPath, out)
 	if ok {
 		var noMatch *age.NoIdentityMatchError
-		// Objects are what git's textconv hands over: a temp copy for one side,
-		// the in-repo object for the worktree side of `git diff`.
-		textconv := filepath.IsAbs(showPath) || strings.HasSuffix(showPath, ".sesam")
 		if textconv && errors.As(showErr, &noMatch) {
-			// textconv: an error would abort the whole git diff/log -p.
+			// Without the path HandleShow's placeholder would carry, both
+			// sides of a diff match.
 			_, err := fmt.Fprintln(out, "<sesam: not a recipient of this secret>")
 			return err
 		}
 		if errors.As(showErr, &noMatch) {
-			return fmt.Errorf("no access to %s - you are not a recipient (see `sesam status --no-access`)", object)
+			return fmt.Errorf("no access to %s - you are not a recipient (see »sesam status --no-access«)", object)
 		}
 		if showErr != nil {
 			return showErr
@@ -138,6 +148,8 @@ func HandleShow(ctx context.Context, cmd *cli.Command) error {
 			return onShown()
 		}
 
-		return fmt.Errorf("cannot `show` this: %s", object)
+		// Unknown commands land here too, as show is the default command.
+		return fmt.Errorf("»%s« is neither a command nor a secret, object or user - did you mean »sesam %s«?",
+			object, cli.SuggestCommand(cmd.Root().Commands, object))
 	})(ctx, cmd)
 }

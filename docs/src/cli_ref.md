@@ -29,7 +29,7 @@ sesam
 # DESCRIPTION
 
 
-See https://opensesam.org for the documentation.
+See https://opensesam.org or "sesam help" for the documentation.
 
 If no sub-command is given, but the first argument is a path,
 we assume 'sesam show path/to/secret' as convenience.
@@ -54,7 +54,7 @@ sesam [GLOBAL OPTIONS] [command [COMMAND OPTIONS]] [ARGUMENTS...]
 
 **--help, -h**: show help
 
-**--identity, -i**="": Path to the age identity (can be given several times) \[$SESAM_ID, $SESAM_IDENTITY\]
+**--identity, -i**="": Path to an age identity; repeat or separate by commas to add more, e.g. old keys for git history \[$SESAM_ID, $SESAM_IDENTITY\]
 
 **--lock-timeout**="": Repository lock wait timeout (e.g. 5s, 30s, 2m) \[$SESAM_LOCK_TIMEOUT\] (default: 5s)
 
@@ -85,13 +85,15 @@ Initialize sesam in the current repository
 
 **--help, -h**: show help
 
-**--install-alias**: Make it possible to call sesam as `git sesam`
+**--install-alias**: Make it possible to call sesam as »git sesam« (on by default, =false to skip)
 
-**--install-diff**: Install diff support in repo git config
+**--install-diff**: Install diff support in repo git config (on by default, =false to skip)
 
-**--install-hooks**: Install pre-commit and post-checkout git hooks (needs git >= 2.54.0)
+**--install-hooks**: Install the pre-commit, post-checkout, pre-merge-commit and post-merge git hooks (needs git >= 2.54.0; on by default, =false to skip)
 
-**--install-merge**: Install merge support in repo git config
+**--install-merge**: Install merge support in repo git config (on by default, =false to skip)
+
+**--no-readme**: Do not create the example README.md secret
 
 **--recipient**="": Recipient key spec (e.g. github:alice) - can be given several times
 
@@ -133,7 +135,7 @@ Verify sesam signatures and encryption state
 
 Remove revealed plaintext and other untracked files from the sesam directory
 
-**--aggressive**: Also delete other untracked files (similar to `git clean -fdx`)
+**--aggressive**: Also delete other untracked files (similar to »git clean -fdx«)
 
 **--dry-run**: Do not actually delete, just print what would be deleted
 
@@ -217,8 +219,6 @@ Remove a secret file or directory, plaintext included
 
 **--help, -h**: show help
 
-**--no-seal**: Do not run 'sesam seal' afterwards - useful when batching
-
 **--seal-all, --all**: Seal every secret from its plaintext as it is, stale and diverged ones included
 
 ## mv
@@ -259,7 +259,7 @@ Encrypt and sign changed secrets, and the given ones in any case
 
 Decrypt all secrets available to the current user, and the given ones over your edits
 
-**--all, -a**: Reveal every secret, overwriting plaintext you edited
+**--all, -a**: Reveal every secret, overwriting plaintext you edited (manual secrets only when already revealed)
 
 **--force-diverged**: Also reveal diverged secrets, overwriting your edits with the object's version
 
@@ -309,19 +309,13 @@ Show objects managed by sesam
 
 **--wait, -w**: Wait for the password to be cleared instead of forking to the background
 
-## ls, list-secrets
+## ls
 
 List known secrets and metadata
 
 **--help, -h**: show help
 
 **--json**: Print output as JSON
-
-## rotate
-
-Plan and execute secret rotation
-
-**--help, -h**: show help
 
 ## tell
 
@@ -385,8 +379,6 @@ Regenerate the signing key of a specific user
 
 **--help, -h**: show help
 
-**--no-seal**: Do not run 'sesam seal' afterwards - useful when batching
-
 **--non-pq**: Regenerate the signing keys of all users that do not have a post-quantum one yet
 
 **--seal-all, --all**: Seal every secret from its plaintext as it is, stale and diverged ones included
@@ -447,7 +439,7 @@ Derive config from audit log
 
 ## apply
 
-alias for `sesam config apply`
+alias for »sesam config apply«
 
 **--force, -f**: Also apply changes that arrived already committed (see the docs on modified configs)
 
@@ -483,7 +475,7 @@ Clear cached passphrases from the keyring
 
 Show the audit log of secret changes
 
-**--full, -f**: Show full timestamps and ids instead of shortened ones
+**--full, -f**: Show full timestamps, ids and seq numbers, and every seal as its own entry
 
 **--help, -h**: show help
 

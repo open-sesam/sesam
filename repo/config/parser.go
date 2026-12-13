@@ -4,12 +4,14 @@ import (
 	"bytes"
 	"embed"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io/fs"
 	"maps"
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 
@@ -18,6 +20,8 @@ import (
 	"github.com/goccy/go-yaml/parser"
 	"github.com/sahib/renameio/v2"
 	"github.com/santhosh-tekuri/jsonschema/v6"
+	"golang.org/x/text/language"
+	"golang.org/x/text/message"
 	"opensesam.org/sesam/core"
 )
 
@@ -248,9 +252,13 @@ func compileSchemaUncached() (*jsonschema.Schema, error) {
 	return comp.Compile(schemaFile)
 }
 
-// validate marshals v to JSON and checks it against the loaded schema. path is
-// only used to give a useful error message.
-func (c *Config) validate(v any, path string) error {
+// schemaPrinter renders schema violations; the library's own default is not exported.
+var schemaPrinter = message.NewPrinter(language.English)
+
+// validate marshals v to JSON and checks it against the loaded schema. path
+// names the file in errors; body, if given, is its AST and points each
+// violation at a line.
+func (c *Config) validate(v any, path string, body ast.Node) error {
 	b, err := json.Marshal(v)
 	if err != nil {
 		return err
@@ -261,10 +269,79 @@ func (c *Config) validate(v any, path string) error {
 		return err
 	}
 
-	if err := c.JSONSchema.Validate(inst); err != nil {
-		return fmt.Errorf("failed to validate %s: %w", path, err)
+	err = c.JSONSchema.Validate(inst)
+	var verr *jsonschema.ValidationError
+	if !errors.As(err, &verr) {
+		if err != nil {
+			return fmt.Errorf("failed to validate %s: %w", path, err)
+		}
+		return nil
 	}
 
+	var lines []string
+	for _, leaf := range schemaViolations(verr) {
+		where := path
+		if line := yamlLine(body, leaf.InstanceLocation); line > 0 {
+			where = fmt.Sprintf("%s:%d", path, line)
+		}
+		lines = append(lines, fmt.Sprintf(
+			"  %s: at /%s: %s",
+			where, strings.Join(leaf.InstanceLocation, "/"), leaf.ErrorKind.LocalizedString(schemaPrinter),
+		))
+	}
+	return fmt.Errorf("failed to validate %s:\n%s", path, strings.Join(lines, "\n"))
+}
+
+// schemaViolations returns the leaves of a validation error tree: the actual
+// violations, without the "allOf failed"-style nodes that group them.
+func schemaViolations(e *jsonschema.ValidationError) []*jsonschema.ValidationError {
+	if len(e.Causes) == 0 {
+		return []*jsonschema.ValidationError{e}
+	}
+	var out []*jsonschema.ValidationError
+	for _, cause := range e.Causes {
+		out = append(out, schemaViolations(cause)...)
+	}
+	return out
+}
+
+// yamlLine follows a JSON-pointer-like location through the YAML AST and
+// returns the line of the node it ends at, or 0 if it cannot be followed
+// (no AST, or the value came in through a merge key).
+func yamlLine(node ast.Node, loc []string) int {
+	for _, tok := range loc {
+		if anchor, ok := node.(*ast.AnchorNode); ok {
+			node = anchor.Value
+		}
+
+		switch n := node.(type) {
+		case *ast.MappingNode:
+			node = mappingValue(n.Values, tok)
+		case *ast.MappingValueNode:
+			node = mappingValue([]*ast.MappingValueNode{n}, tok)
+		case *ast.SequenceNode:
+			i, err := strconv.Atoi(tok)
+			if err != nil || i < 0 || i >= len(n.Values) {
+				return 0
+			}
+			node = n.Values[i]
+		default:
+			return 0
+		}
+	}
+
+	if node == nil || node.GetToken() == nil {
+		return 0
+	}
+	return node.GetToken().Position.Line
+}
+
+func mappingValue(values []*ast.MappingValueNode, key string) ast.Node {
+	for _, mv := range values {
+		if mv.Key.GetToken().Value == key {
+			return mv.Value
+		}
+	}
 	return nil
 }
 
@@ -291,7 +368,7 @@ func (c *Config) loadFile(path string) (*FileSource, error) {
 		return nil, fmt.Errorf("%s: %w", path, err)
 	}
 
-	if err := c.validate(doc, path); err != nil {
+	if err := c.validate(doc, path, file.Docs[0].Body); err != nil {
 		return nil, err
 	}
 
@@ -682,7 +759,7 @@ func (c *Config) writeFile(src *FileSource) error {
 	if err := yaml.Unmarshal([]byte(out), &doc); err != nil {
 		return fmt.Errorf("%s: decoding for validation: %w", src.Path, err)
 	}
-	if err := c.validate(doc, src.Path); err != nil {
+	if err := c.validate(doc, src.Path, nil); err != nil {
 		return err
 	}
 

@@ -164,7 +164,6 @@ func HandleUserRegenerateSignKey(ctx context.Context, cmd *cli.Command, r *repo.
 	user := cmd.StringArg("user")
 	all := cmd.Bool("all")
 	nonPQ := cmd.Bool("non-pq")
-	noSeal := cmd.Bool("no-seal")
 
 	set := 0
 	for _, ok := range []bool{user != "", all, nonPQ} {
@@ -174,6 +173,23 @@ func HandleUserRegenerateSignKey(ctx context.Context, cmd *cli.Command, r *repo.
 	}
 	if set != 1 {
 		return fmt.Errorf("need exactly one of <user>, --all or --non-pq")
+	}
+
+	// New signing keys orphan the footers the old ones signed, and the seal
+	// re-signs only those with current plaintext beside them. So stale and
+	// missing plaintext is revealed first, and manual secrets hidden again.
+	states, err := r.SyncStates(ctx, syncOpts(ctx, r.SesamDir()))
+	if err != nil {
+		return err
+	}
+
+	defer func() {
+		if err := r.HideManual(ctx, states.Paths(repo.SecretStateNoRevealedPath)); err != nil {
+			slog.Warn("failed to hide manual secrets again, see »sesam clean«", slog.Any("err", err))
+		}
+	}()
+	if err := r.RevealPaths(ctx, states.Paths(repo.SecretStateNoRevealedPath, repo.SecretStateStale)); err != nil {
+		return fmt.Errorf("reveal secrets before regenerating signing keys: %w - the regen re-signs every secret, so fix this one or remove it with »sesam rm«", err)
 	}
 
 	return r.Update(func(s *repo.Stage) error {
@@ -201,9 +217,6 @@ func HandleUserRegenerateSignKey(ctx context.Context, cmd *cli.Command, r *repo.
 			if err := s.UserRegenerateSignKey(u); err != nil {
 				return err
 			}
-		}
-		if noSeal {
-			return nil
 		}
 		return sealStage(ctx, cmd, r, s)
 	})

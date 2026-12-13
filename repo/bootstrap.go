@@ -35,6 +35,13 @@ var configTemplate string
 // ErrNoGit is returned when an operation needs git but there is no repository.
 var ErrNoGit = errors.New("no git repository")
 
+// ErrNoSesamDir is returned when a repo is loaded from a directory without .sesam.
+var ErrNoSesamDir = errors.New("no sesam repository")
+
+// ErrLocked is returned when another process holds the repository lock for
+// longer than the lock timeout.
+var ErrLocked = errors.New("repository is locked by another sesam process")
+
 // resolveSesamDirAndGit resolves the sesam repository root and opens the git
 // repository close to it.
 //
@@ -135,7 +142,7 @@ func ensureSesamDirs(sesamDir string) error {
 	return nil
 }
 
-func createInitialConfig(configPath, initialUser string, initialRecipients []string) error {
+func createInitialConfig(configPath, initialUser string, initialRecipients []string, withReadme bool) error {
 	if _, err := os.Stat(configPath); err == nil {
 		return fmt.Errorf("config already exists at %s", configPath)
 	} else if !os.IsNotExist(err) {
@@ -159,9 +166,11 @@ func createInitialConfig(configPath, initialUser string, initialRecipients []str
 	err = tmpl.Execute(&out, struct {
 		InitialUser       string
 		InitialRecipients []string
+		Readme            bool
 	}{
 		InitialUser:       initialUser,
 		InitialRecipients: initialRecipients,
+		Readme:            withReadme,
 	})
 	if err != nil {
 		return fmt.Errorf("failed to render config template: %w", err)
@@ -232,7 +241,7 @@ func clearGitIgnore(sesamDir string) error {
 // gitConfigEntry is one git-config key sesam manages, together with the value
 // `sesam init` installs for it.
 type gitConfigEntry struct {
-	display    string // dotted path, e.g. "merge.sesam-merge.driver"
+	display    string // dotted path, e.g. "merge.sesam-merge-secret.driver"
 	section    string
 	subsection string // empty for plain sections such as "alias"
 	option     string
@@ -282,7 +291,7 @@ func expectedGitConfig(ctx context.Context, r *core.Git, sesamDir string) ([]git
 		return nil, err
 	}
 
-	textconvCmd, err := sesamCmd(r, sesamDir, "show")
+	textconvCmd, err := sesamCmd(r, sesamDir, "show", "--textconv")
 	if err != nil {
 		return nil, err
 	}
@@ -318,11 +327,11 @@ func expectedGitConfig(ctx context.Context, r *core.Git, sesamDir string) ([]git
 	}
 
 	baseEntries := []gitConfigEntry{
-		{"merge.sesam-merge.name", "merge", "sesam-merge-secret" + suffix, "name", "sesam-secret merge driver", true},
-		{"merge.sesam-merge.driver", "merge", "sesam-merge-secret" + suffix, "driver", mergeSecretCmd, true},
-		{"merge.sesam-merge.name", "merge", "sesam-merge-log" + suffix, "name", "sesam-audit-log merge driver", false},
-		{"merge.sesam-merge.driver", "merge", "sesam-merge-log" + suffix, "driver", mergeLogCmd, false},
-		{"merge.sesam-ours.driver", "merge", "sesam-ours" + suffix, "driver", "true", false},
+		{"merge.sesam-merge-secret.name", "merge", "sesam-merge-secret" + suffix, "name", "sesam-secret merge driver", false},
+		{"merge.sesam-merge-secret.driver", "merge", "sesam-merge-secret" + suffix, "driver", mergeSecretCmd, true},
+		{"merge.sesam-merge-log.name", "merge", "sesam-merge-log" + suffix, "name", "sesam-audit-log merge driver", false},
+		{"merge.sesam-merge-log.driver", "merge", "sesam-merge-log" + suffix, "driver", mergeLogCmd, true},
+		{"merge.sesam-ours.driver", "merge", "sesam-ours" + suffix, "driver", "true", true},
 		{"diff.sesam-diff.textconv", "diff", "sesam-diff" + suffix, "textconv", textconvCmd, true},
 		{"alias.sesam", "alias", "", "sesam", gitAliasCmd, true},
 	}
@@ -379,9 +388,9 @@ func ensureGitConfig(ctx context.Context, r *core.Git, sesamDir string, opts Rep
 		prefix  string
 	}{
 		{opts.GitConfigOpts.InstallMerge, "  • Installing merge driver…", "merge."},
-		{opts.GitConfigOpts.InstallDiff, "  • installing diff driver…", "diff."},
-		{opts.GitConfigOpts.InstallAlias, "  • Making sure sesam can be called as `git sesam`…", "alias.sesam"},
-		{opts.GitConfigOpts.InstallHooks, "  • Installing pre-commit+post-checkout hooks…", "hook."},
+		{opts.GitConfigOpts.InstallDiff, "  • Installing diff driver…", "diff."},
+		{opts.GitConfigOpts.InstallAlias, "  • Making sure sesam can be called as »git sesam«…", "alias.sesam"},
+		{opts.GitConfigOpts.InstallHooks, "  • Installing git hooks…", "hook."},
 	}
 	for _, step := range steps {
 		if !step.enabled {

@@ -15,9 +15,9 @@ exec sesam init --user admin --sesam-dir sub-b
 
 # Each repo keeps its own diff-driver subsection, carrying its own --sesam-dir.
 exec git config --local diff.sesam-diff-sub-a.textconv
-stdout '^sesam --sesam-dir=sub-a show$'
+stdout '^sesam --sesam-dir=sub-a show --textconv$'
 exec git config --local diff.sesam-diff-sub-b.textconv
-stdout '^sesam --sesam-dir=sub-b show$'
+stdout '^sesam --sesam-dir=sub-b show --textconv$'
 
 # The generic, unsuffixed subsection must not exist when repos are nested.
 ! exec git config --local diff.sesam-diff.textconv

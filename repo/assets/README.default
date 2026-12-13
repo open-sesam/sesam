@@ -23,9 +23,9 @@ You decide when you commit or push, so imagine something like `git add . && git 
 ## User and groups
 
 1. Only admins can add or remove users and groups.
-2. The first is user is automatically in the `admin` group.
+2. The first user is automatically in the `admin` group.
 3. Every secret has a list of groups it can be accessed by.
-3. User may change the access list of a secret they have access to.
+4. Users may change the access list of a secret they have access to.
 
 ## Adding
 
@@ -47,11 +47,11 @@ Alternatively:
 
 If the user is on Codeberg, GitHub or GitLab:
 
-1. For Forge-ids: Run `sesam tell --recipient github:user`
+1. Run `sesam tell --recipient github:<user> --group <group>`
 
 If not, you need a public key of this user, either age or ssh. Then:
 
-1. Run `sesam tell --user <name> --recipient <public_key>`
+1. Run `sesam tell <name> --recipient <public_key> --group <group>`
 
 Alternatively:
 

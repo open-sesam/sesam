@@ -59,8 +59,9 @@ Wait for it, or raise the timeout:
 sesam --lock-timeout 30s open
 ```
 
-If a process was killed hard and left the lock behind, remove `.sesam.lock`
-manually **after** making sure nothing else is running.
+There is nothing to clean up after a crash. The lock is held by the running
+process and the operating system releases it when that process exits, even
+after `kill -9`. There is no need to delete `.sesam.lock`.
 
 ## I removed a user with `kick` but they can still read secrets
 
@@ -162,7 +163,7 @@ ask an admin to run it for you.
 Alternatively, if you're on a feature branch you can also resort to rebasing your branch
 on the state you want to merge with.
 
-## I ran `sesam uninstall` and now re-`init` fails with "init file check: … has uncommitted changes"
+## I ran `sesam uninstall` and now re-`init` fails with "init file check: .sesam/audit/init on disk differs from its committed content"
 
 This is because the verification logic of `sesam` asserts that
 `.sesam/audit/init` always contains the very same content for the life-time of

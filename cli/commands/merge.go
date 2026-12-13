@@ -2,7 +2,7 @@ package commands
 
 import (
 	"context"
-	"encoding/json"
+	"encoding/json/v2"
 	"fmt"
 	"log/slog"
 	"os"
@@ -87,7 +87,7 @@ func HandleMergeSecret(ctx context.Context, cmd *cli.Command) error {
 
 	if res.Binary {
 		fmt.Fprintf(os.Stderr, "sesam: binary secret %s changed on both sides - cannot auto-merge; wrote %s.ours and %s.theirs.\n", revealedPath, revealedPath, revealedPath)
-		fmt.Fprintf(os.Stderr, "sesam: copy the one you want over %s (and delete the .ours/.theirs), then commit.\n", revealedPath)
+		fmt.Fprintf(os.Stderr, "sesam: copy the one you want over %s (and delete the .ours/.theirs), then follow »sesam status«.\n", revealedPath)
 		return &ExitCodeError{err: nil, print: false, code: 1}
 	}
 
@@ -125,7 +125,7 @@ func HandleMergeSecret(ctx context.Context, cmd *cli.Command) error {
 			os.Stderr,
 			"sesam: automatically merging revealed file %s; no conflicts, but it could not be resealed\n"+
 				"sesam: %s\n",
-			revealedPath, sealAdvice(kind, "run `sesam seal` before finishing, or the merged content will not be committed"),
+			revealedPath, sealAdvice(kind, "run »sesam seal« before finishing, or the merged content will not be committed"),
 		)
 	}
 
@@ -147,9 +147,9 @@ func sealAdvice(kind mergeKind, whenHooked string) string {
 		return whenHooked
 	}
 
-	advice := "run `sesam seal`, then `git add` the object"
+	advice := "run »sesam seal«, then »git add« the object"
 	if cont := kind.ContinueCmd(); cont != "" {
-		advice += " and `" + cont + "` (it runs no hook that could seal for you)"
+		advice += " and »" + cont + "« (it runs no hook that could seal for you)"
 	}
 
 	return advice
@@ -328,18 +328,18 @@ func mergeDriverSummary(resolutions []core.ConflictResolutionEntry, kind mergeKi
 	b.WriteString("sesam: NOTE: git may tell you the operation failed below.\n")
 	b.WriteString("sesam:       this is only to give you a chance to review the repo state before continuing.\n")
 	b.WriteString("sesam:\n")
-	b.WriteString("sesam: resolve any conflicts mentioned above (if any), then check with `sesam status`.\n")
+	b.WriteString("sesam: resolve any conflicts mentioned above (if any), then check with »sesam status«.\n")
 
 	if cont := kind.ContinueCmd(); cont != "" {
-		b.WriteString("sesam: finish this " + kind.String() + " with `" + cont + "`.\n")
+		b.WriteString("sesam: finish this " + kind.String() + " with »" + cont + "«.\n")
 	} else {
-		b.WriteString("sesam: then finish the git operation you started (`git commit`, `git rebase --continue`, ...).\n")
+		b.WriteString("sesam: then finish the git operation you started (»git commit«, »git rebase --continue«, ...).\n")
 	}
 
-	b.WriteString("sesam: in case you don't have the git integration installed run `sesam hook pre-commit` directly.\n")
+	b.WriteString("sesam: in case you don't have the git integration installed run »sesam hook pre-commit« directly.\n")
 
 	if abort := kind.AbortCmd(); abort != "" {
-		b.WriteString("sesam: if you're unsure what any of this means, you can also start over with `" + abort + "` and then `sesam reveal --all`\n")
+		b.WriteString("sesam: if you're unsure what any of this means, you can also start over with »" + abort + "« and then »sesam reveal --all«\n")
 	}
 
 	return b.String()
@@ -405,7 +405,7 @@ func readTheirState(sesamDir, rev string) (*core.VerifiedState, error) {
 	defer func() { _ = fd.Close() }()
 
 	var state core.VerifiedState
-	if err := json.NewDecoder(fd).Decode(&state); err != nil {
+	if err := json.UnmarshalRead(fd, &state); err != nil {
 		return nil, fmt.Errorf("read %s: %w", theirsVStatePath(rev), err)
 	}
 

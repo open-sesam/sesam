@@ -61,7 +61,7 @@ exec sesam log
 exec sesam verify
 
 # The config is still the one that failed, so the diff keeps reporting it.
-exec sesam config diff --json
+! exec sesam config diff --json
 stdout '"user": "carol"'
 
 # An apply that would strip its own author of admin is refused up front.

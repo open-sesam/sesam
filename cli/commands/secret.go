@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	"path/filepath"
 
 	"github.com/urfave/cli/v3"
 	"opensesam.org/sesam/core"
@@ -24,7 +25,7 @@ func HandleAdd(ctx context.Context, cmd *cli.Command, r *repo.Repo) error {
 		return err
 	}
 	if len(groups) == 0 && !additive {
-		printInfo("no groups specified, assuming `--group admin` - only admins can decrypt!")
+		printInfo("no groups specified, assuming »--group admin« - only admins can decrypt!")
 	}
 
 	var mode core.SecretFileMode
@@ -80,7 +81,6 @@ func HandleRemove(ctx context.Context, cmd *cli.Command, r *repo.Repo) error {
 	}
 
 	force := cmd.Bool("force")
-	noSeal := cmd.Bool("no-seal")
 
 	// Only the plaintext of the removed secrets: the argument may be a
 	// directory that also holds files sesam does not manage.
@@ -117,7 +117,7 @@ func HandleRemove(ctx context.Context, cmd *cli.Command, r *repo.Repo) error {
 			printNote(
 				fmt.Sprintf("refusing to remove %d unsealed %s:", len(unsealed), pluralize("secret", len(unsealed))),
 				unsealed,
-				"`sesam seal` keeps the edits in history, `sesam rm --force` deletes them.",
+				"»sesam seal« keeps the edits in history, »sesam rm --force« deletes them.",
 			)
 			return fmt.Errorf("plaintext has unsealed changes")
 		}
@@ -126,9 +126,6 @@ func HandleRemove(ctx context.Context, cmd *cli.Command, r *repo.Repo) error {
 	if err := r.Update(func(s *repo.Stage) error {
 		if err := s.SecretRemove(paths); err != nil {
 			return err
-		}
-		if noSeal {
-			return nil
 		}
 		return sealStage(ctx, cmd, r, s)
 	}); err != nil {
@@ -150,6 +147,12 @@ func HandleMove(ctx context.Context, cmd *cli.Command, r *repo.Repo) error {
 
 	if oldRevealedPath == "" || newRevealedPath == "" {
 		return fmt.Errorf("need <old> and <new>")
+	}
+
+	// A trailing slash means "into this directory", as with mv(1); resolve it
+	// before toRepoPaths cleans the slash away.
+	if os.IsPathSeparator(newRevealedPath[len(newRevealedPath)-1]) {
+		newRevealedPath = filepath.Join(newRevealedPath, filepath.Base(oldRevealedPath))
 	}
 
 	paths, err := toRepoPaths(r.SesamDir(), []string{oldRevealedPath, newRevealedPath})

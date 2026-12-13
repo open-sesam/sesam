@@ -33,7 +33,7 @@ deployment. We can do so by adding some more users and a new group:
 +    - name: peter
 +      desc: Peter Lustig
 +      key:
-+        - file://keys/peter.txt
++        - file://keys/peter.pub
    groups:
      admin:
        - bob
@@ -64,9 +64,11 @@ age-keygen -pq -o ~/.config/sesam/identity.age
 ```
 
 A repository can switch user by user. Add a post-quantum key for a user (with
-`sesam user add-recipient`, or in `sesam.yml` and `sesam config apply`) and
+`sesam tell <user> --recipient <key>`, or in `sesam.yml` and `sesam config apply`) and
 remove the old one. Note that we allow this for migration purposes, while the
-`age` CLI does not allow it.
+`age` CLI does not allow it. Keep the old key in your `SESAM_ID`
+(`SESAM_ID=new-key,old-key`), since older versions in git history are encrypted
+to it only.
 
 ```admonish warning
 Until the last non-pq key is gone, every secret is still only as safe as that
@@ -117,7 +119,7 @@ proof cannot show is that the key is alice's *current* one, or that alice and
 not someone with access to her mailbox registered it. Alice can watch the log
 for keys she did not register with `age-keylookup -all alice@example.com`.
 
-As with forge ids, `sesam verify --forge-check` re-fetches the key and
+As with forge ids, `sesam verify --key-sources` re-fetches the key and
 reports changes.
 
 ## Applying a changed config
@@ -126,9 +128,9 @@ Once we've changed the config we can use this command, which should be familiar 
 
 ```bash
 sesam apply
-+ user alice (groups: deployment, keys: github:alice)
-+ user peter (groups: deployment, keys: file://keys/peter.pub)
-applied 2 changes
++ told alice into deployment
++ told peter into deployment
+ℹ applied 2 changes
 ```
 
 Every step is recorded in the audit log.

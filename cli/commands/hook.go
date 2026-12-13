@@ -91,7 +91,7 @@ func HandleHookPreCommit(ctx context.Context, cmd *cli.Command) error {
 			}
 			if len(conflicted) > 0 {
 				return fmt.Errorf(
-					"unresolved conflicts in this %s:\n%s\nfix them, then run `%s` again",
+					"unresolved conflicts in this %s:\n%s\nfix them, then run »%s« again",
 					kind,
 					strings.Join(conflictedSecretHints(conflicted), "\n"),
 					cmp.Or(kind.ContinueCmd(), "git commit"),
@@ -108,7 +108,9 @@ func HandleHookPreCommit(ctx context.Context, cmd *cli.Command) error {
 			return divergedError(diverged, kind)
 		}
 
-		if err := r.RefreshRevealed(ctx, states, false); err != nil {
+		// A merge that stopped on a conflict is finished by `git commit`, and git
+		// runs no post-merge for it: reveal what it brought in here instead.
+		if err := r.RefreshRevealed(ctx, states, merging); err != nil {
 			return err
 		}
 
@@ -167,6 +169,19 @@ func HandleHookPreCommit(ctx context.Context, cmd *cli.Command) error {
 			if err := r.GitAddConfig(ctx, cfgReset.Deleted); err != nil {
 				return fmt.Errorf("stage config after merge reset: %w", err)
 			}
+		} else {
+			// sesam.yml goes along when it matches the audit log, i.e. sesam
+			// wrote it. Hand edits not yet applied stay unstaged: committing them
+			// would make every other clone's apply refuse them as already
+			// committed. One that does not load is not this hook's business.
+			switch cfgDiff, err := r.ConfigDiff(ctx, repo.ConfigDiffOpts{}); {
+			case err != nil:
+				slog.Debug("not staging sesam.yml", slog.Any("err", err))
+			case cfgDiff.IsEmpty():
+				if err := r.GitAddConfig(ctx, nil); err != nil {
+					return err
+				}
+			}
 		}
 
 		return r.GitAddDotSesam(ctx)
@@ -189,7 +204,7 @@ func divergedError(paths []string, kind mergeKind) error {
 
 	b.WriteString(waysOut)
 	if abort := kind.AbortCmd(); abort != "" {
-		b.WriteString(", `" + abort + "` starts over")
+		b.WriteString(", »" + abort + "« starts over")
 	}
 
 	return errors.New(b.String())
@@ -368,7 +383,7 @@ func HandleHookPreMergeCommit(ctx context.Context, cmd *cli.Command) error {
 		return nil
 	}
 
-	fmt.Fprintln(os.Stderr, "sesam: merge changed the vault - run `git commit` to finish the merge (it seals, cleans up and verifies).")
+	fmt.Fprintln(os.Stderr, "sesam: merge changed the vault - run »git commit« to finish the merge (it seals, cleans up and verifies).")
 	return &ExitCodeError{code: 1, print: false}
 }
 

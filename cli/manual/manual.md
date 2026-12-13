@@ -112,7 +112,7 @@ built another tool.
 
 **--help, -h**: show help
 
-**--identity, -i**="": Path to the age identity (can be given several times) \[$SESAM_ID, $SESAM_IDENTITY\]
+**--identity, -i**="": Path to an age identity; repeat or separate by commas to add more, e.g. old keys for git history \[$SESAM_ID, $SESAM_IDENTITY\]
 
 **--lock-timeout**="": Repository lock wait timeout (e.g. 5s, 30s, 2m) \[$SESAM_LOCK_TIMEOUT\] (default: 5s)
 
@@ -142,13 +142,15 @@ Initialize sesam in the current repository
 
 **--help, -h**: show help
 
-**--install-alias**: Make it possible to call sesam as `git sesam`
+**--install-alias**: Make it possible to call sesam as »git sesam« (on by default, =false to skip)
 
-**--install-diff**: Install diff support in repo git config
+**--install-diff**: Install diff support in repo git config (on by default, =false to skip)
 
-**--install-hooks**: Install pre-commit and post-checkout git hooks (needs git >= 2.54.0)
+**--install-hooks**: Install the pre-commit, post-checkout, pre-merge-commit and post-merge git hooks (needs git >= 2.54.0; on by default, =false to skip)
 
-**--install-merge**: Install merge support in repo git config
+**--install-merge**: Install merge support in repo git config (on by default, =false to skip)
+
+**--no-readme**: Do not create the example README.md secret
 
 **--recipient**="": Recipient key spec (e.g. github:alice) - can be given several times
 
@@ -190,7 +192,7 @@ Verify sesam signatures and encryption state
 
 Remove revealed plaintext and other untracked files from the sesam directory
 
-**--aggressive**: Also delete other untracked files (similar to `git clean -fdx`)
+**--aggressive**: Also delete other untracked files (similar to »git clean -fdx«)
 
 **--dry-run**: Do not actually delete, just print what would be deleted
 
@@ -274,8 +276,6 @@ Remove a secret file or directory, plaintext included
 
 **--help, -h**: show help
 
-**--no-seal**: Do not run 'sesam seal' afterwards - useful when batching
-
 **--seal-all, --all**: Seal every secret from its plaintext as it is, stale and diverged ones included
 
 ### mv
@@ -316,7 +316,7 @@ Encrypt and sign changed secrets, and the given ones in any case
 
 Decrypt all secrets available to the current user, and the given ones over your edits
 
-**--all, -a**: Reveal every secret, overwriting plaintext you edited
+**--all, -a**: Reveal every secret, overwriting plaintext you edited (manual secrets only when already revealed)
 
 **--force-diverged**: Also reveal diverged secrets, overwriting your edits with the object's version
 
@@ -366,19 +366,13 @@ Show objects managed by sesam
 
 **--wait, -w**: Wait for the password to be cleared instead of forking to the background
 
-### ls, list-secrets
+### ls
 
 List known secrets and metadata
 
 **--help, -h**: show help
 
 **--json**: Print output as JSON
-
-### rotate
-
-Plan and execute secret rotation
-
-**--help, -h**: show help
 
 ### tell
 
@@ -442,8 +436,6 @@ Regenerate the signing key of a specific user
 
 **--help, -h**: show help
 
-**--no-seal**: Do not run 'sesam seal' afterwards - useful when batching
-
 **--non-pq**: Regenerate the signing keys of all users that do not have a post-quantum one yet
 
 **--seal-all, --all**: Seal every secret from its plaintext as it is, stale and diverged ones included
@@ -504,7 +496,7 @@ Derive config from audit log
 
 ### apply
 
-alias for `sesam config apply`
+alias for »sesam config apply«
 
 **--force, -f**: Also apply changes that arrived already committed (see the docs on modified configs)
 
@@ -540,7 +532,7 @@ Clear cached passphrases from the keyring
 
 Show the audit log of secret changes
 
-**--full, -f**: Show full timestamps and ids instead of shortened ones
+**--full, -f**: Show full timestamps, ids and seq numbers, and every seal as its own entry
 
 **--help, -h**: show help
 
@@ -576,10 +568,11 @@ This command will do the following:
 
 - Create `.sesam/` in the current directory.
 - Create a default config file in `sesam.yml`. It is a declarative config describing the state we want in our repo.
-- Create or append `.gitignore` to ignore everything, but `.sesam/` and `.sesam.yml`. This is to protect revealed secret so they **never get accidentally added to git**.
+- Create or append `.gitignore` to ignore everything, but `.sesam/` and `sesam.yml`. This is to protect revealed secret so they **never get accidentally added to git**.
 - Create or append `.gitattributes` that tells `git` what to do with the encrypted files.
 - It will also setup hooks for you by default (see here for more info).
 - It will also create a first secret: `README.md`. Read it for a very condensed version of this tutorial.
+  If a `README.md` exists already it is left alone, and `--no-readme` skips it entirely.
 - We will guess the initial user's name from your `git config`. If you want a different name then use the `--user` parameter or rename later.
 - The initial user will automatically be an `admin` user. `sesam` has the concept of users with different access levels.
 - Every user needs an **identity** and a **recipient** - which are fancy names for a private and a public key. In the example above we used a ssh key.
@@ -594,7 +587,16 @@ This command will do the following:
 > specifying almost all command line flags as environment variable. If you place this in your `.bashrc` (or whatever you use),
 > then you never need to specify the identity path again:
 >
-> `export SESAM_IDENTITY=~/.ssh/whatever-key-you-want`
+> `export SESAM_ID=~/.ssh/whatever-key-you-want`
+>
+> (`SESAM_IDENTITY` works too.)
+>
+> If you ever replace your key, keep the old one in the list, separated by a comma:
+>
+> `export SESAM_ID=~/.ssh/new-key,~/.ssh/old-key`
+>
+> Old versions of the secrets in git history stay encrypted to the old key, so
+> without it `git log -p` shows a placeholder instead of their content.
 >
 > The rest of this guide assumes that you've exported this environment variable.
 
@@ -645,15 +647,20 @@ sesam id --json
   "groups": [
     "admin"
   ],
-  "sign_pub_key": [
-    "7QEg5yp1mHH3sy/3AOhBIaNNbZPh7cVlifod+04wzutudko="
-  ],
+  "sign_pub_key": "7QEg5yp1mHH3sy/3AOhBIaNNbZPh7cVlifod+04wzutudko=",
   "recipients": [
     {
       "key": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIN5VzGK/HxjYdIjBnRi6Nq7/0ydsKpX3uk1gu/ywUDJj",
       "source": "manual"
     }
-  ]
+  ],
+  "config": {
+    "name": "bob",
+    "desc": "default admin user",
+    "key": [
+      "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIN5VzGK/HxjYdIjBnRi6Nq7/0ydsKpX3uk1gu/ywUDJj"
+    ]
+  }
 }
 ```
 
@@ -707,7 +714,7 @@ We have support for shell completion for most popular shells thanks to the [urfa
 # Choose your shell:
 source <(sesam completion bash)
 source <(sesam completion zsh)
-source <(sesam completion fish)
+sesam completion fish | source
 ```
 
 This will enable it only for the current shell. Put it in your shell config (`.bashrc`, `.zshrc`, ...) to make it permanent.
@@ -909,8 +916,8 @@ Note that this will overwrite the existing groups. If you would rather like to a
 If you need to see which files were modified but not yet sealed you can use `sesam status`:
 
 ```bash
-# with --all you will only see the modified files,
-# without it only those that changed in some way.
+# without --all you will only see the files that changed in some way,
+# with it the in-sync ones as well.
 sesam status --all
 .
 ├─ M README.md (admin)
@@ -918,7 +925,7 @@ sesam status --all
 ╰─ services/
    ├─ ✓ gateway.env (admin)
    ╰─ ✓ registry.env (admin)
-  1 modified · 3 in sync
+  M 1 modified · ✓ 3 in sync
 
 ```
 
@@ -938,6 +945,7 @@ versions `git` holds:
 - `R` recipients changed: the content is the same, but who may read it changed, needs a seal.
 - `P` mode changed: the content is the same, but the file's permissions differ from its mode. `sesam reveal` sets them back.
 - `U` conflicted: a merge left conflict markers in the plaintext. You need to clear them up.
+- `?` unmanaged: a file in the sesam directory that is not a secret (only shown with `--all`).
 
 ### Removing secrets
 
@@ -976,19 +984,19 @@ sesam mv old_name new_name
 
 ```bash
 sesam ls
-╭───────────────────────────────────────────────────────────────╮
-│                            Secrets                            │
-├─────────────────────────────────┬───────────────┬─────────────┤
-│ Path                            │ Access Groups │ Description │
-├─────────────────────────────────┼───────────────┼─────────────┤
-│ README.md                       │ admin         │ —           │
-├─────────────────────────────────┼───────────────┼─────────────┤
-│ dir/of/secrets/some_file        │ admin         │ —           │
-├─────────────────────────────────┼───────────────┼─────────────┤
-│ dir/of/secrets/sub/another_file │ admin         │ —           │
-├─────────────────────────────────┼───────────────┼─────────────┤
-│                                 │               │ 3 secrets   │
-╰─────────────────────────────────┴───────────────┴─────────────╯
+╭────────────────────────────────────────────────────────────────────────────────────╮
+│                                       Secrets                                      │
+├─────────────────────────────────┬───────────────┬───────────┬────────┬─────────────┤
+│ Path                            │ Access Groups │ File mode │ Reveal │ Description │
+├─────────────────────────────────┼───────────────┼───────────┼────────┼─────────────┤
+│ README.md                       │ admin         │ 0600      │ auto   │ —           │
+├─────────────────────────────────┼───────────────┼───────────┼────────┼─────────────┤
+│ dir/of/secrets/some_file        │ admin         │ 0600      │ auto   │ —           │
+├─────────────────────────────────┼───────────────┼───────────┼────────┼─────────────┤
+│ dir/of/secrets/sub/another_file │ admin         │ 0600      │ auto   │ —           │
+├─────────────────────────────────┼───────────────┼───────────┼────────┼─────────────┤
+│                                 │               │           │        │ 3 secrets   │
+╰─────────────────────────────────┴───────────────┴───────────┴────────┴─────────────╯
 ```
 
 You can also use the ``--json`` switch to print it in a more scriptable way.
@@ -1112,7 +1120,7 @@ deployment. We can do so by adding some more users and a new group:
 +    - name: peter
 +      desc: Peter Lustig
 +      key:
-+        - file://keys/peter.txt
++        - file://keys/peter.pub
    groups:
      admin:
        - bob
@@ -1143,9 +1151,11 @@ age-keygen -pq -o ~/.config/sesam/identity.age
 ```
 
 A repository can switch user by user. Add a post-quantum key for a user (with
-`sesam user add-recipient`, or in `sesam.yml` and `sesam config apply`) and
+`sesam tell <user> --recipient <key>`, or in `sesam.yml` and `sesam config apply`) and
 remove the old one. Note that we allow this for migration purposes, while the
-`age` CLI does not allow it.
+`age` CLI does not allow it. Keep the old key in your `SESAM_ID`
+(`SESAM_ID=new-key,old-key`), since older versions in git history are encrypted
+to it only.
 
 > **Warning**
 >
@@ -1196,7 +1206,7 @@ proof cannot show is that the key is alice's *current* one, or that alice and
 not someone with access to her mailbox registered it. Alice can watch the log
 for keys she did not register with `age-keylookup -all alice@example.com`.
 
-As with forge ids, `sesam verify --forge-check` re-fetches the key and
+As with forge ids, `sesam verify --key-sources` re-fetches the key and
 reports changes.
 
 ### Applying a changed config
@@ -1205,9 +1215,9 @@ Once we've changed the config we can use this command, which should be familiar 
 
 ```bash
 sesam apply
-+ user alice (groups: deployment, keys: github:alice)
-+ user peter (groups: deployment, keys: file://keys/peter.pub)
-applied 2 changes
++ told alice into deployment
++ told peter into deployment
+ℹ applied 2 changes
 ```
 
 Every step is recorded in the audit log.
@@ -1347,10 +1357,12 @@ Try for example committing your secrets and then run `git log -p` to see how sec
 Beside the changed plaintext, it will also show you a JSON representation of how the audit log changed.
 
 Remember that `git` sees only the files in `.sesam/objects`, so that path will
-appear in `git` output instead of the actual revealed path. If you do not have access
-to a file, then the diff output will be empty.
+appear in `git` output instead of the actual revealed path. A secret you cannot
+decrypt shows a placeholder like `<sesam: not a recipient of this secret>`.
 
-Files you don't have access to will not be shown.
+That includes old versions encrypted to a key you have replaced since, so keep
+your old keys in `SESAM_ID`, separated by commas:
+`SESAM_ID=~/.ssh/new-key,~/.ssh/old-key`.
 
 ### Hooks
 
@@ -1363,7 +1375,8 @@ command. You can also call `sesam hook install` or `sesam hook uninstall` at
 any point later.
 
 If you have an older version of `git` you can still hook up those by calling
-`sesam hook pre-commit` or `sesam hook post-checkout` on the equally named hook.
+`sesam hook pre-commit`, `sesam hook post-checkout`, `sesam hook pre-merge-commit`
+and `sesam hook post-merge` from the equally named hook, passing on git's arguments.
 Use either a hook manager of your choice or directly work with `.git/hooks`.
 
 Keep in mind that hooks are always per-repo! They need to be set up freshly for
@@ -1489,10 +1502,10 @@ sesam:
 sesam: NOTE: git may tell you the operation failed below.
 sesam:       this is only to give you a chance to review the repo state before continuing.
 sesam:
-sesam: resolve any conflicts mentioned above (if any), then check with `sesam status`.
-sesam: finish this merge with `git commit`.
-sesam: in case you don't have the git integration installed run `sesam hook pre-commit` directly.
-sesam: if you're unsure what any of this means, you can also start over with `git merge --abort` and then `sesam reveal --all`
+sesam: resolve any conflicts mentioned above (if any), then check with »sesam status«.
+sesam: finish this merge with »git commit«.
+sesam: in case you don't have the git integration installed run »sesam hook pre-commit« directly.
+sesam: if you're unsure what any of this means, you can also start over with »git merge --abort« and then »sesam reveal --all«
 Auto-merging .sesam/audit/log.jsonl
 Auto-merging .sesam/objects/README.md.sesam
 Auto-merging .sesam/objects/secret.txt.sesam
@@ -1514,12 +1527,12 @@ $ sesam status
 .
 ├─ M README.md (admin)
 ╰─ U secret.txt (admin)
-  1 conflicted · 1 modified
+  U 1 conflicted · M 1 modified
 
 a merge is in progress.
   resolve the conflicted (U) secrets above
-  and finish with `git commit`
-  or start over with `git merge --abort` followed by `sesam reveal --all`
+  and finish with »git commit«
+  or start over with »git merge --abort« followed by »sesam reveal --all«
 
 # Do a content merge:
 $ echo 'hello world' > secret.txt
@@ -1528,24 +1541,22 @@ $ sesam status
 .
 ├─ M README.md (admin)
 ╰─ M secret.txt (admin)
-  2 modified
+  M 2 modified
 
 a merge is in progress.
   nothing left to resolve - review the merged secrets
-  and finish with `git commit`
-  or start over with `git merge --abort` followed by `sesam reveal --all`
+  and finish with »git commit«
+  or start over with »git merge --abort« followed by »sesam reveal --all«
 
 # Audit log was automatically merged:
 $ sesam log
-#9  ⋈  2026 Aug 16 12:46  sahib  merged audit log (1 applied, 3 dropped)
-#8  +  2026 Aug 16 12:44  sahib  told Johnny2210 into admin
-#7  ✓  2026 Aug 16 12:45  sahib  sealed 2 secrets FiDFG71BQ9PX
-#6  +  2026 Aug 16 12:45  sahib  told adelbables into admin
-#5  ✓  2026 Aug 16 12:45  sahib  sealed 2 secrets FiCe0k67WVO6
-#4  +  2026 Aug 16 12:45  sahib  added secret.txt (admin)
-#3  ✓  2026 Aug 16 12:44  sahib  sealed 1 secret FiDCW+vMh6tc
-#2  +  2026 Aug 16 12:44  sahib  added README.md (admin)
-#1  ★  2026 Aug 16 12:44  sahib  initialized repo e98f1db4-afb
+Sun Aug 16 · sahib
+    ⋈  12:46  merged audit log (1 applied, 3 dropped)
+    +  12:44  told Johnny2210 into admin
+    +  12:45  told adelbables into admin ✓
+    +  12:45  added secret.txt (admin) ✓
+    +  12:44  added README.md (admin) ✓
+    ★  12:44  initialized repo e98f1db4-afb
 
 # finish the merge, this will seal all files:
 $ git commit -am 'merge'
@@ -1585,17 +1596,23 @@ unsure on what happened:
 
 ```bash
 sesam log
- # [...]
- #7  ✓  2026 Jun 21 12:37  sahib@online.de  sealed 1 secret FiCsnuSN
- #6  →  2026 Jun 21 12:37  sahib@online.de  renamed bg.png → background.png
- #5  ✓  2026 Jun 21 12:35  sahib@online.de  sealed 2 secrets FiDhxZqF
- #4  +  2026 Jun 21 12:35  sahib@online.de  added bg.png (admin)
- #3  ✓  2026 Jun 21 12:34  sahib@online.de  sealed 1 secret FiCtifM1
- #2  +  2026 Jun 21 12:34  sahib@online.de  added README.md (admin)
- #1  ★  2026 Jun 21 12:34  sahib@online.de  initialized repo 4e0d7eb1
+# [...]
+Sun Jun 21 · sahib@online.de
+    →  12:37  renamed bg.png → background.png ✓
+    +  12:35  added bg.png (admin) ✓
+    +  12:34  added README.md (admin) ✓
+    ★  12:34  initialized repo 4e0d7eb1
 ```
 
-The newest entry comes first. On a terminal a long log opens in your `$PAGER`,
+The newest entry comes first, grouped by day and author. A ✓ at the end of a
+line means the change was sealed right away; `--full` lists those seals as
+entries of their own, with their numbers and full timestamps. Entries a merge
+brought in keep their original time: they are listed under the day they
+arrived, with their own date next to the time. Piped into
+another program, the log prints one line per entry instead, with its number
+and author, so `grep` still sees both.
+
+On a terminal a long log opens in your `$PAGER`,
 or in `less` when that is not set. `sesam status`, `sesam ls` and
 `sesam user ls` do the same. `--json` and piped output are never paged, and
 `sesam --no-pager` (or `SESAM_NO_PAGER=1`) turns the pager off.
@@ -1614,7 +1631,7 @@ investigation on why the state could not be verified.
 
 On every seal we will also compute a *root hash*, i.e. a hash that is built
 from the signed footer of every sealed secret. We attach this *root hash* to each
-seal entry (e.g. the `FiCsnuSN` above) and verify by default that the latest root
+seal entry (shown by `sesam log --full`) and verify by default that the latest root
 hash is still valid. If it is not, it means you have a mismatch between what the
 audit log says should be stored and what is actually on disk.
 
@@ -1857,8 +1874,9 @@ Wait for it, or raise the timeout:
 sesam --lock-timeout 30s open
 ```
 
-If a process was killed hard and left the lock behind, remove `.sesam.lock`
-manually **after** making sure nothing else is running.
+There is nothing to clean up after a crash. The lock is held by the running
+process and the operating system releases it when that process exits, even
+after `kill -9`. There is no need to delete `.sesam.lock`.
 
 ### I removed a user with `kick` but they can still read secrets
 
@@ -1960,7 +1978,7 @@ ask an admin to run it for you.
 Alternatively, if you're on a feature branch you can also resort to rebasing your branch
 on the state you want to merge with.
 
-### I ran `sesam uninstall` and now re-`init` fails with "init file check: … has uncommitted changes"
+### I ran `sesam uninstall` and now re-`init` fails with "init file check: .sesam/audit/init on disk differs from its committed content"
 
 This is because the verification logic of `sesam` asserts that
 `.sesam/audit/init` always contains the very same content for the life-time of

@@ -13,7 +13,7 @@ import (
 // GitConfigCheck reports whether one git-config entry sesam manages matches the
 // value `sesam init` would install.
 type GitConfigCheck struct {
-	Path     string // dotted path, e.g. "merge.sesam-merge.driver"
+	Path     string // dotted path, e.g. "merge.sesam-merge-secret.driver"
 	Expected string
 	Actual   string // empty when unset
 	OK       bool

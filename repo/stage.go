@@ -629,7 +629,7 @@ func (s *Stage) warnTracked(ctx context.Context, revealedPaths []string) {
 	for _, p := range revealedPaths {
 		if tracked[path.Join(prefix, filepath.ToSlash(p))] {
 			slog.Warn(
-				"plaintext is tracked by git and will keep being committed; untrack it with `git rm --cached`",
+				"plaintext is tracked by git and will keep being committed; untrack it with »git rm --cached«",
 				slog.String("path", p),
 			)
 		}
@@ -657,7 +657,8 @@ func (s *Stage) SecretRemove(revealedPaths []string) error {
 		}
 		for _, secret := range targets {
 			rel := secret.RevealedPath
-			if err := cfg.SecretRemove(rel); err != nil {
+			// A hand edit may have dropped the entry already: same intent.
+			if err := cfg.SecretRemove(rel); err != nil && !errors.Is(err, sesamConf.ErrNoSuchSecret) {
 				return fmt.Errorf("failed to remove secret %q from config: %w", rel, err)
 			}
 			if err := s.secret.SecretRemove(rel); err != nil {

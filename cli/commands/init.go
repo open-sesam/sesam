@@ -25,14 +25,6 @@ aa    ]8I  "8b,   ,aa  aa    ]8I  88,    ,88  88      88      88
 `
 )
 
-func boolWithDefault(cmd *cli.Command, name string, def bool) bool {
-	if !cmd.IsSet(name) {
-		return def
-	}
-
-	return cmd.Bool(name)
-}
-
 // HandleInit bootstraps sesam in a git repository. In a fresh repo it creates
 // the sesam state (repo.Init); in an already-initialized one - typically a
 // fresh clone - it only wires up local git integration and
@@ -54,12 +46,13 @@ func HandleInit(ctx context.Context, cmd *cli.Command) (err error) {
 			fmt.Printf(format, args...)
 		},
 		GitConfigOpts: repo.GitConfigOpts{
-			InstallHooks: boolWithDefault(cmd, "install-hooks", true),
-			InstallMerge: boolWithDefault(cmd, "install-merge", true),
-			InstallDiff:  boolWithDefault(cmd, "install-diff", true),
-			InstallAlias: boolWithDefault(cmd, "install-alias", true),
+			InstallHooks: cmd.Bool("install-hooks"),
+			InstallMerge: cmd.Bool("install-merge"),
+			InstallDiff:  cmd.Bool("install-diff"),
+			InstallAlias: cmd.Bool("install-alias"),
 		},
 		RecipientSpecs: cmd.StringSlice("recipient"),
+		NoReadme:       cmd.Bool("no-readme"),
 	}
 
 	ids := cmd.StringSlice("identity")
@@ -141,7 +134,7 @@ func HandleUninstall(ctx context.Context, cmd *cli.Command) error {
 	}
 
 	if all {
-		slog.Info("If you want to remove revealed files now: run `git clean -fdx`")
+		slog.Info("If you want to remove revealed files now: run »git clean -fdx«")
 	}
 
 	return nil

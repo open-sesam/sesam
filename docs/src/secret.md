@@ -138,8 +138,8 @@ Note that this will overwrite the existing groups. If you would rather like to a
 If you need to see which files were modified but not yet sealed you can use `sesam status`:
 
 ```bash
-# with --all you will only see the modified files,
-# without it only those that changed in some way.
+# without --all you will only see the files that changed in some way,
+# with it the in-sync ones as well.
 sesam status --all
 .
 ├─ M README.md (admin)
@@ -147,7 +147,7 @@ sesam status --all
 ╰─ services/
    ├─ ✓ gateway.env (admin)
    ╰─ ✓ registry.env (admin)
-  1 modified · 3 in sync
+  M 1 modified · ✓ 3 in sync
 
 ```
 
@@ -167,6 +167,7 @@ versions `git` holds:
 - `R` recipients changed: the content is the same, but who may read it changed, needs a seal.
 - `P` mode changed: the content is the same, but the file's permissions differ from its mode. `sesam reveal` sets them back.
 - `U` conflicted: a merge left conflict markers in the plaintext. You need to clear them up.
+- `?` unmanaged: a file in the sesam directory that is not a secret (only shown with `--all`).
 
 ## Removing secrets
 
@@ -205,19 +206,19 @@ be back with the old path.
 
 ```bash
 sesam ls
-╭───────────────────────────────────────────────────────────────╮
-│                            Secrets                            │
-├─────────────────────────────────┬───────────────┬─────────────┤
-│ Path                            │ Access Groups │ Description │
-├─────────────────────────────────┼───────────────┼─────────────┤
-│ README.md                       │ admin         │ —           │
-├─────────────────────────────────┼───────────────┼─────────────┤
-│ dir/of/secrets/some_file        │ admin         │ —           │
-├─────────────────────────────────┼───────────────┼─────────────┤
-│ dir/of/secrets/sub/another_file │ admin         │ —           │
-├─────────────────────────────────┼───────────────┼─────────────┤
-│                                 │               │ 3 secrets   │
-╰─────────────────────────────────┴───────────────┴─────────────╯
+╭────────────────────────────────────────────────────────────────────────────────────╮
+│                                       Secrets                                      │
+├─────────────────────────────────┬───────────────┬───────────┬────────┬─────────────┤
+│ Path                            │ Access Groups │ File mode │ Reveal │ Description │
+├─────────────────────────────────┼───────────────┼───────────┼────────┼─────────────┤
+│ README.md                       │ admin         │ 0600      │ auto   │ —           │
+├─────────────────────────────────┼───────────────┼───────────┼────────┼─────────────┤
+│ dir/of/secrets/some_file        │ admin         │ 0600      │ auto   │ —           │
+├─────────────────────────────────┼───────────────┼───────────┼────────┼─────────────┤
+│ dir/of/secrets/sub/another_file │ admin         │ 0600      │ auto   │ —           │
+├─────────────────────────────────┼───────────────┼───────────┼────────┼─────────────┤
+│                                 │               │           │        │ 3 secrets   │
+╰─────────────────────────────────┴───────────────┴───────────┴────────┴─────────────╯
 ```
 
 You can also use the ``--json`` switch to print it in a more scriptable way.
