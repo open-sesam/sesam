@@ -6,6 +6,17 @@
 # TestJSONOutputIsSnakeCase in cli/commands guards the same rule at type
 # level; this script checks what the commands actually print.
 
+# An empty list is [], never null, so consumers need no null check.
+mkdir empty
+cd empty
+exec git init
+exec sesam init --user admin --no-readme
+exec sesam status --json
+stdout '"files": \[\]'
+! stdout null
+cd ..
+rm empty
+
 exec git init
 exec git config user.email test@sesam.dev
 exec git config user.name 'Sesam Test'
@@ -38,7 +49,9 @@ exec sesam verify --json
 stdout '"success"'
 ! stdout '"[A-Za-z_]*[A-Z][A-Za-z_]*":'
 
+# One JSON document (an array), not one object per entry.
 exec sesam log --json
+stdout '^\['
 stdout '"changed_by"'
 stdout '"seq_id"'
 stdout '"previous_hash"'

@@ -19,9 +19,14 @@ import (
 )
 
 func HandleLogJSON(ctx context.Context, cmd *cli.Command, r *repo.Repo) error {
-	return r.Log(func(e *core.AuditEntrySigned) error {
-		return printJSON(e)
-	})
+	entries := []*core.AuditEntrySigned{}
+	if err := r.Log(func(e *core.AuditEntrySigned) error {
+		entries = append(entries, e)
+		return nil
+	}); err != nil {
+		return err
+	}
+	return printJSON(entries)
 }
 
 // logLine is the rendered glyph + colored description for one audit entry.
