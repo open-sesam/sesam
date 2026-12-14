@@ -924,7 +924,8 @@ func (al *AuditLog) AddEntry(signer Signer, e *AuditEntry, verify func() error) 
 
 	if verify != nil {
 		if err := verify(); err != nil {
-			slog.Warn("verify failed - revert last entry", slog.Any("entry", aes), slog.Any("err", err))
+			// The caller reports err; the entry itself (keys, signature) is just noise.
+			slog.Debug("verify failed - revert last entry", slog.Uint64("seq", aes.SeqID), slog.Any("op", aes.Operation), slog.Any("err", err))
 			al.Entries = al.Entries[:len(al.Entries)-1] // pop failed entry off.
 			return aes, err
 		}
