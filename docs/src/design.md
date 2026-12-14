@@ -532,7 +532,7 @@ Operation types:
 | `secret.change_mode`       | RevealedPath, Mode                  | Change the file mode a secret is revealed with.|
 | `secret.move`              | OldRevealedPath, NewRevealedPath    | Rename or move a secret.                        |
 | `secret.remove`            | RevealedPath                        | Only users with access may remove.             |
-| `seal`                     | RootHash, FilesSealed               | Hash over all sorted signatures.               |
+| `seal`                     | RootHash, FilesSealed, Sealed, Kept, NoAccess | Hash over all sorted signatures. The counts are informative only. |
 
 Initial group membership is part of the `user.tell` detail; later changes go
 through `user.change_groups`. Admin status is determined by membership in the
