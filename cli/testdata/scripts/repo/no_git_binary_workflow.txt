@@ -18,3 +18,9 @@ stderr 'executable file not found'
 
 ! exec sesam log
 stderr 'executable file not found'
+
+# git runs textconv inside its own worktree, so show --textconv needs no git.
+exec sesam show --textconv .sesam/objects/README.md.sesam
+stdout '# Sesam Cheatsheet'
+! exec sesam show README.md
+stderr 'executable file not found'

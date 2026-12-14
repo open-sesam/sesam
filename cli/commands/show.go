@@ -85,7 +85,7 @@ func showObject(ctx context.Context, cmd *cli.Command) error {
 		return copyToClipboard(ctx, clipBuf.Bytes(), clipOpts)
 	}
 
-	sesamDir, err := repo.ResolveSesamDir(ctx, cmd.String("sesam-dir"), cmd.Bool("allow-no-git"))
+	sesamDir, err := showSesamDir(ctx, cmd, textconv)
 	if err != nil {
 		return err
 	}
@@ -152,4 +152,20 @@ func showObject(ctx context.Context, cmd *cli.Command) error {
 		return fmt.Errorf("»%s« is neither a command nor a secret, object or user - did you mean »sesam %s«?",
 			object, cli.SuggestCommand(cmd.Root().Commands, object))
 	})(ctx, cmd)
+}
+
+// showSesamDir resolves the sesam dir like ResolveSesamDir. git runs textconv
+// once per blob, inside its worktree and with --sesam-dir naming the sesam dir,
+// so textconv skips the git spawn that only bounds the upward search.
+func showSesamDir(ctx context.Context, cmd *cli.Command, textconv bool) (string, error) {
+	sesamPath := cmd.String("sesam-dir")
+	if textconv {
+		if dir, err := filepath.Abs(sesamPath); err == nil {
+			if _, err := os.Stat(filepath.Join(dir, ".sesam")); err == nil {
+				return dir, nil
+			}
+		}
+	}
+
+	return repo.ResolveSesamDir(ctx, sesamPath, cmd.Bool("allow-no-git"))
 }
