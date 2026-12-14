@@ -1,6 +1,6 @@
 # A `git revert` of a kick and a secret removal in a vault nested under sub/.
-# The recipe tells bob again with his old keys and groups, restores the secret
-# with its old access, and works when pasted from outside the vault.
+# apply tells bob again from the reverted sesam.yml, the filled in restore line
+# brings the secret back, and the recipe works when pasted from outside the vault.
 
 env GIT_EDITOR=true
 exec git init
@@ -32,18 +32,19 @@ exec git commit -m 'kick bob, rm pw'
 exec git revert --no-edit HEAD
 ! exec sesam verify --history
 stderr '^cd "\$\(git rev-parse --show-toplevel\)"/sub$'
-stderr '^sesam tell bob --recipient age1[0-9a-z]+ --group dev --group ops$'
-stderr '^git show --textconv .[0-9a-f]+\^:sub/.sesam/objects/my pw.sesam. > .my pw.$'
-stderr '^sesam add .my pw. --group dev$'
-! stderr '<'
-! stderr 'fill in'
+stderr '^git checkout --no-overlay HEAD -- :/sub/.sesam$'
+stderr '^git show --textconv .[0-9a-f]{12}\^:sub/.sesam/objects/<path>.sesam. > <path>$'
+stderr '^git add :/sub/.sesam .:\(top,glob\)sub/\*\*/sesam.yml.$'
 cp stderr $TMPDIR/hints.txt
 
 # Pasted from the worktree root, outside the vault.
 cd $WORK
-exec awk -v n=1 -f $TMPDIR/recipe.awk $TMPDIR/hints.txt
+exec awk -f $TMPDIR/recipe.awk $TMPDIR/hints.txt
+cp stdout $TMPDIR/blocks.sh
+exec sed -e 's/> <path>/> ''my pw''/' -e 's/<path>/my pw/g' $TMPDIR/blocks.sh
 cp stdout $TMPDIR/recipe.sh
 exec sh -e $TMPDIR/recipe.sh
+exec git commit -C ORIG_HEAD
 
 exec git log -1 --format=%s
 stdout 'Revert "kick bob, rm pw"'
@@ -59,10 +60,10 @@ stdout 'password=one'
 -- pw.txt --
 password=one
 -- recipe.awk --
-# Prints the n-th command block of sesam's hints: a paragraph set off by blank
+# Prints the command blocks of sesam's hints: paragraphs set off by blank
 # lines on both sides with no line carrying a prose prefix.
 /^$/ {
-	if (para && startblank && !prose && ++blk == n) printf "%s", buf
+	if (para && startblank && !prose) printf "%s", buf
 	para = 0; buf = ""; prevblank = 1
 	next
 }

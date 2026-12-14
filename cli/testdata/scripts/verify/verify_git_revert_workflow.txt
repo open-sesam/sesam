@@ -1,7 +1,6 @@
 # A plain `git revert` of the latest vault commit is allowed, but it takes the
-# parent's audit log and so drops entries. verify names the reverted entries
-# and how to undo them with sesam; pasting that recipe as printed gives a clean
-# history.
+# parent's audit log and so drops entries. verify says so and how to undo the
+# commit with sesam instead; pasting that recipe gives a clean history.
 
 env GIT_EDITOR=true
 sesam-repo admin recipe.awk
@@ -16,30 +15,34 @@ exec git log -1 --format=%s
 stdout 'Revert "tell bob"'
 
 ! exec sesam verify --history
-stderr 'git revert. cannot undo a sesam change'
-stderr '#4 \+ told bob into dev'
+stderr 'This .git revert. drops entries from sesam.s audit log'
 stderr '^git reset --soft HEAD\^$'
-stderr '^git checkout HEAD -- :/.sesam'
-stderr '^sesam kick bob$'
-stderr '^git commit -C ORIG_HEAD$'
+stderr '^git checkout --no-overlay HEAD -- :/.sesam$'
+stderr 'sesam config diff. shows what .sesam apply. will record'
+stderr '^git show --textconv .[0-9a-f]{12}\^:.sesam/objects/<path>.sesam. > <path>$'
+stderr '^sesam apply$'
+stderr 'git commit -C ORIG_HEAD'
 ! stderr 'git rebase -i'
 cp stderr $TMPDIR/hints.txt
 
 # Every later commit is refused until it is fixed.
 exec sesam add extra.txt
 ! exec git commit -m 'unrelated'
-stderr 'sesam kick bob'
+stderr 'drops entries'
 exec git reset -q
 exec rm extra.txt
 exec rm -rf .sesam/objects/extra.txt.sesam
 exec git checkout HEAD -- :/.sesam sesam.yml
 
-# The recipe, pasted as printed and from a subdirectory.
-exec awk -v n=1 -f $TMPDIR/recipe.awk $TMPDIR/hints.txt
+# The recipe, pasted from a subdirectory; no secret to restore.
+exec awk -f $TMPDIR/recipe.awk $TMPDIR/hints.txt
+cp stdout $TMPDIR/blocks.sh
+exec grep -v '<path>' $TMPDIR/blocks.sh
 cp stdout $TMPDIR/recipe.sh
 mkdir elsewhere
 cd elsewhere
 exec sh -e $TMPDIR/recipe.sh
+exec git commit -C ORIG_HEAD
 cd $WORK
 
 exec git log -1 --format=%s
@@ -57,15 +60,17 @@ exec git commit -m 'tell carol'
 
 exec git revert --no-commit HEAD
 ! exec git commit --no-edit
-stderr '#[0-9]+ \+ told carol into dev'
-stderr '^sesam kick carol$'
-stderr '^git revert --continue$'
+stderr 'drops entries'
+stderr 'git revert --continue'
 ! stderr 'git reset --soft'
 cp stderr $TMPDIR/hints.txt
 
-exec awk -v n=1 -f $TMPDIR/recipe.awk $TMPDIR/hints.txt
+exec awk -f $TMPDIR/recipe.awk $TMPDIR/hints.txt
+cp stdout $TMPDIR/blocks.sh
+exec grep -v '<path>' $TMPDIR/blocks.sh
 cp stdout $TMPDIR/recipe.sh
 exec sh -e $TMPDIR/recipe.sh
+exec git revert --continue
 
 exec git log -1 --format=%s
 stdout 'Revert "tell carol"'
@@ -74,8 +79,8 @@ exec sesam verify --history
 exec sesam user list
 ! stdout carol
 
-# A seal entry does not name its secrets: the recipe takes them from git, and
-# leaves out a secret the same commit added.
+# Changed content is not reverted by apply: the restore line, filled in, brings
+# it back. A secret the same commit added is removed by apply.
 cp pw1.txt pw
 exec sesam add pw --group admin
 exec git add -A
@@ -90,26 +95,25 @@ exec git commit -m 'change pw, add fresh'
 
 exec git revert --no-commit HEAD
 ! exec git commit --no-edit
-stderr 're-sealed these secrets'
-stderr '^git show --textconv .[0-9a-f]+\^:.sesam/objects/pw.sesam. > pw && sesam seal pw$'
-stderr '^sesam rm fresh$'
-! stderr '<'
-! stderr 'objects/fresh.sesam'
 cp stderr $TMPDIR/hints.txt
 
-exec awk -v n=1 -f $TMPDIR/recipe.awk $TMPDIR/hints.txt
+exec awk -f $TMPDIR/recipe.awk $TMPDIR/hints.txt
+cp stdout $TMPDIR/blocks.sh
+exec sed 's/<path>/pw/g' $TMPDIR/blocks.sh
 cp stdout $TMPDIR/recipe.sh
 exec sh -e $TMPDIR/recipe.sh
+exec git revert --continue
 
 cmp pw pw1.txt
+! exists .sesam/objects/fresh.sesam
 exec sesam verify --history
 ! stderr 'truncated'
 
 -- recipe.awk --
-# Prints the n-th command block of sesam's hints: a paragraph set off by blank
+# Prints the command blocks of sesam's hints: paragraphs set off by blank
 # lines on both sides with no line carrying a prose prefix.
 /^$/ {
-	if (para && startblank && !prose && ++blk == n) printf "%s", buf
+	if (para && startblank && !prose) printf "%s", buf
 	para = 0; buf = ""; prevblank = 1
 	next
 }

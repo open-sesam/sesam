@@ -596,8 +596,8 @@ func MergeAuditLog(ctx context.Context, root *os.Root, ids core.Identities, ourP
 	// A `git revert` hands us the reverted commit as base and its parent as
 	// theirs. Merging cannot undo entries, so ours is left in %A as it is and
 	// the caller warns. Checked before the signer: anyone may run git revert.
-	if reverted := core.TruncatedEntries(theirAuditLog, originAuditLog); reverted != nil {
-		return &core.ConflictResolution{Reverted: reverted, RevertedFrom: originAuditLog}, nil
+	if core.IsTruncation(theirAuditLog, originAuditLog) {
+		return &core.ConflictResolution{Reverted: true}, nil
 	}
 
 	// The merging admin re-signs the rebased entries, so we need their signing

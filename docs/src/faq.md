@@ -96,8 +96,8 @@ verified state and what's on disk disagree; the cause is usually one of:
   `git revert` of a vault commit or an audit log merge conflict resolved by
   taking one side, followed by a sesam command that writes on top of it. The
   pre-commit hook refuses such a commit; `git checkout HEAD -- .sesam` and
-  redoing the change with sesam fixes it. For a `git revert`, verify lists the
-  sesam commands that undo the reverted commit (see
+  redoing the change with sesam fixes it. For a `git revert`, verify explains how to
+  undo the reverted commit with sesam instead (see
   [Reverting commits](./git_integration.md#reverting-commits)).
 - **Genuine tampering.** Truncation or substitution of the audit log (see below).
 

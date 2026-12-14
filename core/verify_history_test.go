@@ -163,45 +163,6 @@ func TestAuditLogIsPrefix(t *testing.T) {
 	}
 }
 
-// ---------- droppedEntries ----------
-
-func TestDroppedEntries(t *testing.T) {
-	mk := func(sigs ...string) *AuditLog {
-		entries := make([]AuditEntrySigned, len(sigs))
-		for i, s := range sigs {
-			entries[i] = AuditEntrySigned{
-				AuditEntry: AuditEntry{SeqID: uint64(i + 1)},
-				Signature:  s,
-			}
-		}
-		return &AuditLog{Entries: entries}
-	}
-
-	tests := []struct {
-		name   string
-		newLog *AuditLog
-		oldLog *AuditLog
-		want   []string
-	}{
-		{"equal logs", mk("a", "b"), mk("a", "b"), nil},
-		{"new extends old", mk("a", "b", "c"), mk("a", "b"), nil},
-		{"truncated", mk("a"), mk("a", "b", "c"), []string{"b", "c"}},
-		{"rewritten in the middle", mk("a", "x", "c"), mk("a", "b", "c"), []string{"b", "c"}},
-		{"truncated and grown again", mk("a", "x", "y", "z"), mk("a", "b"), []string{"b"}},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			var got []string
-			for _, e := range droppedEntries(tt.newLog, tt.oldLog) {
-				got = append(got, e.Signature)
-			}
-
-			require.Equal(t, tt.want, got)
-		})
-	}
-}
-
 // ---------- auditLogCovers ----------
 
 func TestAuditLogCovers(t *testing.T) {

@@ -86,18 +86,7 @@ func rewrittenHints(ctx context.Context, sesamDir string, e *core.AuditLogRewrit
 			state = revertStaged
 		}
 
-		r := undoRecipe{
-			sesamPath: sesam,
-			rev:       rev,
-			dropped:   e.Dropped,
-			before:    statesBefore(e.OlderLog, e.Dropped),
-			resealed:  resealedSecrets(ctx, sesamDir, rev),
-		}
-
-		lines := append(prose(
-			"`git revert` cannot undo a sesam change: the audit log may only grow, so git removed the entries of "+short(rev)+" instead.",
-		), r.hints(state)...)
-
+		lines := revertNote(sesam, rev, state)
 		if !staged && !isHead(ctx, sesamDir, e.Newer) {
 			lines = append(lines, prose(
 				"The revert "+short(e.Newer)+" is not the latest commit: run `git rebase -i "+short(e.Newer)+"^`, mark it `edit`",

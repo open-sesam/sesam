@@ -608,9 +608,9 @@ func TestAuditMergeNonAdminRejected(t *testing.T) {
 	require.ErrorContains(t, err, "not an admin")
 }
 
-// TestTruncatedEntries: a `git revert` of a commit hands the driver the
-// commit's parent as theirs and the commit as base.
-func TestTruncatedEntries(t *testing.T) {
+// TestIsTruncation: a `git revert` of a commit hands the driver the commit's
+// parent as theirs and the commit as base.
+func TestIsTruncation(t *testing.T) {
 	parent, admin, _ := mergeBase(t)
 
 	commit := cloneLog(parent)
@@ -623,37 +623,20 @@ func TestTruncatedEntries(t *testing.T) {
 	tests := []struct {
 		name         string
 		newer, older *AuditLog
-		wantOps      []Operation
+		want         bool
 	}{
-		{"revert: newer is a strict prefix", parent, commit, []Operation{OpUserKill, OpSeal}},
-		{"ordinary merge: newer extends older", commit, parent, nil},
-		{"equal", commit, cloneLog(commit), nil},
-		{"diverged", other, commit, nil},
-		{"no base", parent, nil, nil},
+		{"revert: newer is a strict prefix", parent, commit, true},
+		{"ordinary merge: newer extends older", commit, parent, false},
+		{"equal", commit, cloneLog(commit), false},
+		{"diverged", other, commit, false},
+		{"no base", parent, nil, false},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			var ops []Operation
-			for _, e := range TruncatedEntries(tt.newer, tt.older) {
-				ops = append(ops, e.Operation)
-			}
-
-			require.Equal(t, tt.wantOps, ops)
+			require.Equal(t, tt.want, IsTruncation(tt.newer, tt.older))
 		})
 	}
-
-	t.Run("details are decoded", func(t *testing.T) {
-		older := cloneLog(commit)
-		for i := range older.Entries {
-			older.Entries[i].unmarshaledDetail = nil
-		}
-
-		got := TruncatedEntries(parent, older)
-		require.Len(t, got, 2)
-		require.Equal(t, &DetailUserKill{User: "bob"}, got[0].RawDetail())
-		require.Nil(t, older.Entries[len(parent.Entries)].RawDetail(), "the log itself is left as it is")
-	})
 }
 
 func TestAuditMergeDifferentInitRejected(t *testing.T) {

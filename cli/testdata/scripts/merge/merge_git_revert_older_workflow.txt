@@ -1,7 +1,7 @@
 # A plain `git revert` of an older vault commit runs the audit log merge
 # driver with the reverted commit as base and its parent as theirs. The driver
 # cannot undo entries: it keeps our log untouched, lets git go on and warns
-# with the recipe. Pasting it as printed records a real kill.
+# with the recipe. Following it records a real kick.
 
 env GIT_EDITOR=true
 sesam-repo admin recipe.awk
@@ -18,12 +18,11 @@ exec git rev-parse HEAD:.sesam/audit/log.jsonl
 cp stdout log-before
 
 exec git revert --no-edit HEAD~1
-stderr 'git revert. cannot undo a sesam change'
-stderr '#[0-9]+ \+ told carol into dev'
-stderr '^sesam kick carol$'
-stderr '^sesam: [0-9a-f]{12} recorded:$'
-stderr 'If git committed the revert:'
-stderr 'With --no-commit, finish the revert instead:'
+stderr '^sesam: This .git revert. drops entries'
+stderr '^# git reset --soft HEAD\^   \(only if git committed the revert\)$'
+stderr '^git show --textconv .[0-9a-f]{12}\^:.sesam/objects/<path>.sesam. > <path>$'
+stderr 'or .git commit -C ORIG_HEAD. after the reset'
+stderr 'git keeps sesam.yml as it is if a later commit changed it too'
 ! stderr '<commit>'
 ! stderr 'semantically merged'
 cp stderr $TMPDIR/hints.txt
@@ -36,10 +35,16 @@ cmp stdout log-before
 exec sesam user list
 stdout carol
 
-# The first recipe is for a revert git committed, pasted as printed.
-exec awk -v n=1 -f $TMPDIR/recipe.awk $TMPDIR/hints.txt
+# git committed the revert, so the commented out reset is run first. 'add
+# extra' changed sesam.yml too, so git kept it: undo 'tell carol' in it by hand.
+exec git reset --soft HEAD^
+exec sh -c 'git show HEAD~1 -- sesam.yml | git apply -R'
+exec awk -f $TMPDIR/recipe.awk $TMPDIR/hints.txt
+cp stdout $TMPDIR/blocks.sh
+exec grep -v '<path>' $TMPDIR/blocks.sh
 cp stdout $TMPDIR/recipe.sh
 exec sh -e $TMPDIR/recipe.sh
+exec git commit -C ORIG_HEAD
 
 exec git log -1 --format=%s
 stdout 'Revert "tell carol"'
@@ -62,15 +67,15 @@ exec git commit -m 'rm extra'
 
 env SESAM_ID=$BOB_KEY
 exec git revert --no-commit HEAD~1
-stderr 'sesam kick carol'
+stderr 'drops entries'
 ! stderr 'not an admin'
 exec git revert --abort
 
 -- recipe.awk --
-# Prints the n-th command block of sesam's hints: a paragraph set off by blank
+# Prints the command blocks of sesam's hints: paragraphs set off by blank
 # lines on both sides with no line carrying a prose prefix.
 /^$/ {
-	if (para && startblank && !prose && ++blk == n) printf "%s", buf
+	if (para && startblank && !prose) printf "%s", buf
 	para = 0; buf = ""; prevblank = 1
 	next
 }
