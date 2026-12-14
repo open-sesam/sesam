@@ -11,11 +11,11 @@ import (
 
 func TestRevertNote(t *testing.T) {
 	intro := prose(
-		"This `git revert` drops entries from sesam's audit log, which may only grow.",
+		"This »git revert« drops entries from sesam's audit log, which may only grow.",
 		"Verification fails until you undo the commit with sesam instead:",
 	)
 	cd := `cd "$(git rev-parse --show-toplevel)"`
-	diff := prose("sesam.yml is reverted already: `sesam config diff` shows what `sesam apply` will record.")
+	diff := prose("sesam.yml is reverted already: »sesam config diff« shows what »sesam apply« will record.")
 	record := slices.Concat(prose("Then record the inverse:"), cmds("sesam apply", "sesam seal", "git add :/.sesam ':(top,glob)**/sesam.yml'"))
 
 	tests := []struct {
@@ -35,7 +35,7 @@ func TestRevertNote(t *testing.T) {
 			want: slices.Concat(intro,
 				cmds(cd, "git checkout --no-overlay HEAD -- :/.sesam"),
 				diff, record,
-				prose("and finish with `git revert --continue`."),
+				prose("and finish with »git revert --continue«."),
 			),
 		},
 		{
@@ -53,7 +53,7 @@ func TestRevertNote(t *testing.T) {
 					"git show --textconv 'abc^:.sesam/objects/my pw.sesam' > 'my pw'",
 				),
 				record,
-				prose("and commit again with `git commit -C ORIG_HEAD`."),
+				prose("and commit again with »git commit -C ORIG_HEAD«."),
 			),
 		},
 		{
@@ -66,10 +66,10 @@ func TestRevertNote(t *testing.T) {
 				cmds(cd, "# git reset --soft HEAD^   (only if git committed the revert)", "git checkout --no-overlay HEAD -- :/.sesam"),
 				prose(
 					"git keeps sesam.yml as it is if a later commit changed it too: then undo abc's changes in it by hand,",
-					"see `git show abc -- sesam.yml`. `sesam config diff` shows what `sesam apply` will record.",
+					"see »git show abc -- sesam.yml«. »sesam config diff« shows what »sesam apply« will record.",
 				),
 				record,
-				prose("and finish with `git revert --continue`, or `git commit -C ORIG_HEAD` after the reset."),
+				prose("and finish with »git revert --continue«, or »git commit -C ORIG_HEAD« after the reset."),
 			),
 		},
 		{
@@ -81,11 +81,11 @@ func TestRevertNote(t *testing.T) {
 				diff,
 				prose(
 					"Removed secrets come back empty and changed content is not reverted. Restore those first:",
-					"`git show --textconv '<commit>^:infra/.sesam/objects/<path>.sesam' > <path>`.",
+					"»git show --textconv '<commit>^:infra/.sesam/objects/<path>.sesam' > <path>«.",
 				),
 				prose("Then record the inverse:"),
 				cmds("sesam apply", "sesam seal", "git add :/infra/.sesam ':(top,glob)infra/**/sesam.yml'"),
-				prose("and finish with `git revert --continue`."),
+				prose("and finish with »git revert --continue«."),
 			),
 		},
 	}

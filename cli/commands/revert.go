@@ -78,7 +78,7 @@ func revertNote(sesamPath, rev string, state revertState, restore []string) []hi
 	}
 
 	lines := prose(
-		"This `git revert` drops entries from sesam's audit log, which may only grow.",
+		"This »git revert« drops entries from sesam's audit log, which may only grow.",
 		"Verification fails until you undo the commit with sesam instead:",
 	)
 
@@ -99,17 +99,17 @@ func revertNote(sesamPath, rev string, state revertState, restore []string) []hi
 		// whenever a later commit changed it too.
 		lines = append(lines, prose(
 			"git keeps sesam.yml as it is if a later commit changed it too: then undo "+commit+"'s changes in it by hand,",
-			"see `git show "+commit+" -- sesam.yml`. `sesam config diff` shows what `sesam apply` will record.",
+			"see »git show "+commit+" -- sesam.yml«. »sesam config diff« shows what »sesam apply« will record.",
 		)...)
 	} else {
-		lines = append(lines, prose("sesam.yml is reverted already: `sesam config diff` shows what `sesam apply` will record.")...)
+		lines = append(lines, prose("sesam.yml is reverted already: »sesam config diff« shows what »sesam apply« will record.")...)
 	}
 
 	switch {
 	case restore == nil:
 		lines = append(lines, prose(
 			"Removed secrets come back empty and changed content is not reverted. Restore those first:",
-			"`"+showOldCmd(sesamPath, commit, "<path>")+"`.",
+			"»"+showOldCmd(sesamPath, commit, "<path>")+"«.",
 		)...)
 	case len(restore) > 0:
 		lines = append(lines, prose(commit+" removed or changed these secrets, which sesam apply cannot bring back. Restore them first:")...)
@@ -123,11 +123,11 @@ func revertNote(sesamPath, rev string, state revertState, restore []string) []hi
 
 	switch state {
 	case revertStaged:
-		lines = append(lines, prose("and finish with `git revert --continue`.")...)
+		lines = append(lines, prose("and finish with »git revert --continue«.")...)
 	case revertCommitted:
-		lines = append(lines, prose("and commit again with `git commit -C ORIG_HEAD`.")...)
+		lines = append(lines, prose("and commit again with »git commit -C ORIG_HEAD«.")...)
 	case revertUnknown:
-		lines = append(lines, prose("and finish with `git revert --continue`, or `git commit -C ORIG_HEAD` after the reset.")...)
+		lines = append(lines, prose("and finish with »git revert --continue«, or »git commit -C ORIG_HEAD« after the reset.")...)
 	}
 
 	return lines

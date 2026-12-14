@@ -90,8 +90,8 @@ func rewrittenHints(ctx context.Context, r *repo.Repo, e *core.AuditLogRewritten
 		lines := revertNote(sesam, rev, state, toRestore(ctx, rev, r.RevertedSecrets))
 		if !staged && !isHead(ctx, sesamDir, e.Newer) {
 			lines = append(lines, prose(
-				"The revert "+short(e.Newer)+" is not the latest commit: run `git rebase -i "+short(e.Newer)+"^`, mark it `edit`",
-				"and run the steps above when the rebase stops there, then `git rebase --continue`.",
+				"The revert "+short(e.Newer)+" is not the latest commit: run »git rebase -i "+short(e.Newer)+"^«, mark it »edit«",
+				"and run the steps above when the rebase stops there, then »git rebase --continue«.",
 			)...)
 		}
 
@@ -113,7 +113,7 @@ func rewrittenHints(ctx context.Context, r *repo.Repo, e *core.AuditLogRewritten
 		lines = append(lines, cmds(cdVaultCmd(sesam), "git checkout HEAD -- "+shellQuote(":/"+sesam), "sesam seal")...)
 
 		if e.Newer == core.SnapshotStaged {
-			lines = append(lines, prose("If you are amending a commit on purpose to drop its entries, `git commit --no-verify` skips this check.")...)
+			lines = append(lines, prose("If you are amending a commit on purpose to drop its entries, »git commit --no-verify« skips this check.")...)
 		}
 
 		return lines
@@ -121,7 +121,7 @@ func rewrittenHints(ctx context.Context, r *repo.Repo, e *core.AuditLogRewritten
 
 	return append(lines, prose(
 		"To fix it, rewrite history so commit "+e.Newer+" no longer drops entries: redo it on top of its parent's log,",
-		"or squash it with the commits around it if the result only grows the log (e.g. `git rebase -i "+e.Newer+"^`).",
+		"or squash it with the commits around it if the result only grows the log (e.g. »git rebase -i "+e.Newer+"^«).",
 		"Note that the change was already committed, so you will have to force-push if it was published already.",
 	)...)
 }
