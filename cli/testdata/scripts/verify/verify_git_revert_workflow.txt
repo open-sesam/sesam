@@ -19,7 +19,8 @@ stderr 'This .git revert. drops entries from sesam.s audit log'
 stderr '^git reset --soft HEAD\^$'
 stderr '^git checkout --no-overlay HEAD -- :/.sesam$'
 stderr 'sesam config diff. shows what .sesam apply. will record'
-stderr '^git show --textconv .[0-9a-f]{12}\^:.sesam/objects/<path>.sesam. > <path>$'
+stderr 'Content [0-9a-f]{12} changed is not reverted'
+! stderr 'removed these secrets'
 stderr '^sesam apply$'
 stderr 'git commit -C ORIG_HEAD'
 ! stderr 'git rebase -i'
@@ -36,8 +37,6 @@ exec git checkout HEAD -- :/.sesam sesam.yml
 
 # The recipe, pasted from a subdirectory; no secret to restore.
 exec awk -f $TMPDIR/recipe.awk $TMPDIR/hints.txt
-cp stdout $TMPDIR/blocks.sh
-exec grep -v '<path>' $TMPDIR/blocks.sh
 cp stdout $TMPDIR/recipe.sh
 mkdir elsewhere
 cd elsewhere
@@ -66,8 +65,6 @@ stderr 'git revert --continue'
 cp stderr $TMPDIR/hints.txt
 
 exec awk -f $TMPDIR/recipe.awk $TMPDIR/hints.txt
-cp stdout $TMPDIR/blocks.sh
-exec grep -v '<path>' $TMPDIR/blocks.sh
 cp stdout $TMPDIR/recipe.sh
 exec sh -e $TMPDIR/recipe.sh
 exec git revert --continue
@@ -79,8 +76,8 @@ exec sesam verify --history
 exec sesam user list
 ! stdout carol
 
-# Changed content is not reverted by apply: the restore line, filled in, brings
-# it back. A secret the same commit added is removed by apply.
+# Changed content is not reverted by apply: the hinted git show, filled in,
+# brings it back. A secret the same commit added is removed by apply.
 cp pw1.txt pw
 exec sesam add pw --group admin
 exec git add -A
@@ -98,9 +95,10 @@ exec git revert --no-commit HEAD
 cp stderr $TMPDIR/hints.txt
 
 exec awk -f $TMPDIR/recipe.awk $TMPDIR/hints.txt
-cp stdout $TMPDIR/blocks.sh
-exec sed 's/<path>/pw/g' $TMPDIR/blocks.sh
 cp stdout $TMPDIR/recipe.sh
+exec git checkout --no-overlay HEAD -- :/.sesam
+exec git show --textconv 'HEAD^:.sesam/objects/pw.sesam'
+cp stdout pw
 exec sh -e $TMPDIR/recipe.sh
 exec git revert --continue
 

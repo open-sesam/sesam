@@ -86,7 +86,7 @@ func rewrittenHints(ctx context.Context, sesamDir string, e *core.AuditLogRewrit
 			state = revertStaged
 		}
 
-		lines := revertNote(sesam, rev, state)
+		lines := revertNote(sesam, rev, state, removedSecrets(ctx, sesamDir, rev))
 		if !staged && !isHead(ctx, sesamDir, e.Newer) {
 			lines = append(lines, prose(
 				"The revert "+short(e.Newer)+" is not the latest commit: run `git rebase -i "+short(e.Newer)+"^`, mark it `edit`",

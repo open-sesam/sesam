@@ -1,5 +1,5 @@
 # A `git revert` of a kick and a secret removal in a vault nested under sub/.
-# apply tells bob again from the reverted sesam.yml, the filled in restore line
+# apply tells bob again from the reverted sesam.yml, the printed restore line
 # brings the secret back, and the recipe works when pasted from outside the vault.
 
 env GIT_EDITOR=true
@@ -33,15 +33,14 @@ exec git revert --no-edit HEAD
 ! exec sesam verify --history
 stderr '^cd "\$\(git rev-parse --show-toplevel\)"/sub$'
 stderr '^git checkout --no-overlay HEAD -- :/sub/.sesam$'
-stderr '^git show --textconv .[0-9a-f]{12}\^:sub/.sesam/objects/<path>.sesam. > <path>$'
+stderr 'removed these secrets, which come back empty'
+stderr '^git show --textconv .[0-9a-f]{12}\^:sub/.sesam/objects/my pw.sesam. > .my pw.$'
 stderr '^git add :/sub/.sesam .:\(top,glob\)sub/\*\*/sesam.yml.$'
 cp stderr $TMPDIR/hints.txt
 
 # Pasted from the worktree root, outside the vault.
 cd $WORK
 exec awk -f $TMPDIR/recipe.awk $TMPDIR/hints.txt
-cp stdout $TMPDIR/blocks.sh
-exec sed -e 's/> <path>/> ''my pw''/' -e 's/<path>/my pw/g' $TMPDIR/blocks.sh
 cp stdout $TMPDIR/recipe.sh
 exec sh -e $TMPDIR/recipe.sh
 exec git commit -C ORIG_HEAD

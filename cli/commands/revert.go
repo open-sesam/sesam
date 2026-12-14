@@ -68,8 +68,9 @@ func revertedCommit(ctx context.Context, sesamDir string, e *core.AuditLogRewrit
 
 // revertNote explains why a `git revert` of rev breaks the audit log and how
 // to undo rev with sesam instead: restore the vault, then let `sesam apply`
-// record what the already reverted sesam.yml says. rev is "" if unknown.
-func revertNote(sesamPath, rev string, state revertState) []hintLine {
+// record what the already reverted sesam.yml says. rev is "" if unknown;
+// removed are the secrets it deleted (see removedSecrets), nil if unknown.
+func revertNote(sesamPath, rev string, state revertState, removed []string) []hintLine {
 	commit := "<commit>"
 	if rev != "" {
 		commit = short(rev)
@@ -103,9 +104,24 @@ func revertNote(sesamPath, rev string, state revertState) []hintLine {
 		lines = append(lines, prose("sesam.yml is reverted already: `sesam config diff` shows what `sesam apply` will record.")...)
 	}
 
-	obj := path.Join(path.Dir(sesamPath), filepath.ToSlash(core.ObjectPath("<path>")))
-	lines = append(lines, prose("Removed secrets come back empty and changed content is not reverted. Restore those first:")...)
-	lines = append(lines, cmds("git show --textconv '"+commit+"^:"+obj+"' > <path>")...)
+	show := showOldCmd(sesamPath, commit, "<path>")
+	switch {
+	case removed == nil:
+		lines = append(lines, prose(
+			"Removed secrets come back empty and changed content is not reverted. Restore those first:",
+			"`"+show+"`.",
+		)...)
+	case len(removed) > 0:
+		lines = append(lines, prose(commit+" removed these secrets, which come back empty. Restore their content first:")...)
+		for _, p := range removed {
+			lines = append(lines, cmds(showOldCmd(sesamPath, commit, p))...)
+		}
+
+		fallthrough
+	default:
+		lines = append(lines, prose("Content "+commit+" changed is not reverted: restore it first with `"+show+"`.")...)
+	}
+
 	lines = append(lines, prose("Then record the inverse:")...)
 	lines = append(lines, cmds("sesam apply", "sesam seal", "git add "+vaultPathspecs(sesamPath))...)
 
@@ -134,8 +150,13 @@ func revertDriverWarning(ctx context.Context, sesamDir, originPath string) strin
 	// else, so whether --no-commit was given cannot be told here.
 	rev := revertedByBase(ctx, sesamDir, sesamPath, originPath)
 
+	var removed []string
+	if rev != "" {
+		removed = removedSecrets(ctx, sesamDir, rev)
+	}
+
 	var b strings.Builder
-	writeHints(&b, revertNote(sesamPath, rev, revertUnknown), func(l string) {
+	writeHints(&b, revertNote(sesamPath, rev, revertUnknown, removed), func(l string) {
 		b.WriteString("sesam: " + l + "\n")
 	})
 
@@ -164,6 +185,52 @@ func revertedByBase(ctx context.Context, sesamDir, sesamPath, originPath string)
 	// Newest first: the oldest commit touching the blob added it.
 	commits := strings.Fields(out)
 	return commits[len(commits)-1]
+}
+
+// removedSecrets lists the secrets rev deleted, as paths relative to the
+// vault. A moved secret counts as deleted at its old path. Nil when git cannot
+// tell, e.g. for a root commit.
+func removedSecrets(ctx context.Context, sesamDir, rev string) []string {
+	root, prefix, err := worktreePrefix(ctx, sesamDir)
+	if err != nil {
+		return nil
+	}
+
+	if _, ok := gitProbe(ctx, root, "rev-parse", "--verify", "-q", rev+"^^{commit}"); !ok {
+		return nil
+	}
+
+	objects := filepath.ToSlash(filepath.Join(prefix, core.SesamObjectsDir()))
+	out, err := gitOutputRaw(ctx, root,
+		"diff", "--name-only", "-z", "--no-renames", "--diff-filter=D", rev+"^", rev, "--", ":/"+objects)
+	if err != nil {
+		return nil
+	}
+
+	removed := []string{}
+	for p := range strings.SplitSeq(out, "\x00") {
+		rel, err := filepath.Rel(filepath.FromSlash(prefix), filepath.FromSlash(p))
+		if p == "" || err != nil {
+			continue
+		}
+
+		if revealed, ok := core.RevealedPath(rel); ok {
+			removed = append(removed, revealed)
+		}
+	}
+
+	return removed
+}
+
+// showOldCmd writes the plaintext a secret had before commit to its path, run
+// from the vault (see cdVaultCmd). "<path>" is kept as a placeholder.
+func showOldCmd(sesamPath, commit, revealed string) string {
+	obj := path.Join(path.Dir(sesamPath), filepath.ToSlash(core.ObjectPath(revealed)))
+	if revealed == "<path>" {
+		return "git show --textconv '" + commit + "^:" + obj + "' > <path>"
+	}
+
+	return "git show --textconv " + shellQuote(commit+"^:"+obj) + " > " + shellQuote(revealed)
 }
 
 // prose and cmds build hint lines.

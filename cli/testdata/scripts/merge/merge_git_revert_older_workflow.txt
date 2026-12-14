@@ -20,7 +20,7 @@ cp stdout log-before
 exec git revert --no-edit HEAD~1
 stderr '^sesam: This .git revert. drops entries'
 stderr '^# git reset --soft HEAD\^   \(only if git committed the revert\)$'
-stderr '^git show --textconv .[0-9a-f]{12}\^:.sesam/objects/<path>.sesam. > <path>$'
+stderr 'Content [0-9a-f]{12} changed is not reverted'
 stderr 'or .git commit -C ORIG_HEAD. after the reset'
 stderr 'git keeps sesam.yml as it is if a later commit changed it too'
 ! stderr '<commit>'
@@ -40,8 +40,6 @@ stdout carol
 exec git reset --soft HEAD^
 exec sh -c 'git show HEAD~1 -- sesam.yml | git apply -R'
 exec awk -f $TMPDIR/recipe.awk $TMPDIR/hints.txt
-cp stdout $TMPDIR/blocks.sh
-exec grep -v '<path>' $TMPDIR/blocks.sh
 cp stdout $TMPDIR/recipe.sh
 exec sh -e $TMPDIR/recipe.sh
 exec git commit -C ORIG_HEAD
