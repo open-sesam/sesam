@@ -77,7 +77,8 @@ func verifyOpts(cmd *cli.Command) repo.VerifyOptions {
 
 // rewrittenHints explains a rewritten audit log: why it matters, how it
 // usually happens and how to get out.
-func rewrittenHints(ctx context.Context, sesamDir string, e *core.AuditLogRewrittenError) []hintLine {
+func rewrittenHints(ctx context.Context, r *repo.Repo, e *core.AuditLogRewrittenError) []hintLine {
+	sesamDir := r.SesamDir()
 	sesam := e.SesamPath
 	if rev := revertedCommit(ctx, sesamDir, e); rev != "" {
 		staged := e.Newer == core.SnapshotStaged
@@ -86,7 +87,7 @@ func rewrittenHints(ctx context.Context, sesamDir string, e *core.AuditLogRewrit
 			state = revertStaged
 		}
 
-		lines := revertNote(sesam, rev, state, removedSecrets(ctx, sesamDir, rev))
+		lines := revertNote(sesam, rev, state, toRestore(ctx, rev, r.RevertedSecrets))
 		if !staged && !isHead(ctx, sesamDir, e.Newer) {
 			lines = append(lines, prose(
 				"The revert "+short(e.Newer)+" is not the latest commit: run `git rebase -i "+short(e.Newer)+"^`, mark it `edit`",
@@ -125,7 +126,7 @@ func rewrittenHints(ctx context.Context, sesamDir string, e *core.AuditLogRewrit
 	)...)
 }
 
-func printReport(ctx context.Context, sesamDir string, opts repo.VerifyOptions, report *repo.VerifyReport) {
+func printReport(ctx context.Context, r *repo.Repo, opts repo.VerifyOptions, report *repo.VerifyReport) {
 	out := termenv.NewOutput(os.Stdout)
 
 	orange := func(s string) string {
@@ -176,7 +177,7 @@ func printReport(ctx context.Context, sesamDir string, opts repo.VerifyOptions, 
 
 			var rewritten *core.AuditLogRewrittenError
 			if errors.As(report.HistoryError, &rewritten) {
-				writeHints(os.Stderr, rewrittenHints(ctx, sesamDir, rewritten), func(l string) {
+				writeHints(os.Stderr, rewrittenHints(ctx, r, rewritten), func(l string) {
 					slog.Warn("  " + l)
 				})
 			}
@@ -316,7 +317,7 @@ func HandleVerify(ctx context.Context, cmd *cli.Command, r *repo.Repo) error {
 			return err
 		}
 	} else {
-		printReport(ctx, r.SesamDir(), opts, report)
+		printReport(ctx, r, opts, report)
 	}
 
 	if !report.OK() {

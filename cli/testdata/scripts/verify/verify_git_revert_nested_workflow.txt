@@ -33,7 +33,7 @@ exec git revert --no-edit HEAD
 ! exec sesam verify --history
 stderr '^cd "\$\(git rev-parse --show-toplevel\)"/sub$'
 stderr '^git checkout --no-overlay HEAD -- :/sub/.sesam$'
-stderr 'removed these secrets, which come back empty'
+stderr 'removed or changed these secrets'
 stderr '^git show --textconv .[0-9a-f]{12}\^:sub/.sesam/objects/my pw.sesam. > .my pw.$'
 stderr '^git add :/sub/.sesam .:\(top,glob\)sub/\*\*/sesam.yml.$'
 cp stderr $TMPDIR/hints.txt

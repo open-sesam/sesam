@@ -20,7 +20,7 @@ cp stdout log-before
 exec git revert --no-edit HEAD~1
 stderr '^sesam: This .git revert. drops entries'
 stderr '^# git reset --soft HEAD\^   \(only if git committed the revert\)$'
-stderr 'Content [0-9a-f]{12} changed is not reverted'
+! stderr 'removed or changed these secrets'
 stderr 'or .git commit -C ORIG_HEAD. after the reset'
 stderr 'git keeps sesam.yml as it is if a later commit changed it too'
 ! stderr '<commit>'

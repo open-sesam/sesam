@@ -1606,13 +1606,15 @@ git revert --continue        # or `git commit -C ORIG_HEAD` after the reset
 
 `sesam.yml` does not know a secret's content, so two things need a hand before
 `sesam apply`: a removed secret would come back empty, and changed content is
-not reverted at all. The note lists a command restoring each secret the commit
-removed (a moved one counts as removed at its old path). Changed content cannot
-be told apart from a mere re-encryption, so restore that the same way yourself:
+not reverted at all. The note lists a command restoring each such secret:
 
 ```shell
 git show --textconv '<commit>^:.sesam/objects/<path>.sesam' > <path>
 ```
+
+A moved secret counts as removed at its old path. To tell changed content from
+a mere re-encryption, sesam decrypts both versions of every secret the commit
+touched; secrets your identity cannot read are left out.
 
 When reverting an older commit, `git` keeps `sesam.yml` as it is if a later
 commit changed it too (it merges as "ours"). Undo the commit's changes in it by

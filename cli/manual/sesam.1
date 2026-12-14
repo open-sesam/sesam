@@ -1957,13 +1957,16 @@ git revert --continue        # or `git commit -C ORIG_HEAD` after the reset
 .PP
 \fBsesam.yml\fR does not know a secret's content, so two things need a hand before
 \fBsesam apply\fR: a removed secret would come back empty, and changed content is
-not reverted at all. The note lists a command restoring each secret the commit
-removed (a moved one counts as removed at its old path). Changed content cannot
-be told apart from a mere re-encryption, so restore that the same way yourself:
+not reverted at all. The note lists a command restoring each such secret:
 
 .EX
 git show --textconv '<commit>^:.sesam/objects/<path>.sesam' > <path>
 .EE
+
+.PP
+A moved secret counts as removed at its old path. To tell changed content from
+a mere re-encryption, sesam decrypts both versions of every secret the commit
+touched; secrets your identity cannot read are left out.
 
 .PP
 When reverting an older commit, \fBgit\fR keeps \fBsesam.yml\fR as it is if a later

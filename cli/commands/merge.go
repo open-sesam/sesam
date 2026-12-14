@@ -188,7 +188,7 @@ func HandleMergeAuditLog(ctx context.Context, cmd *cli.Command) error {
 
 	if cr.Reverted {
 		// Warn only: git still reverts the vault's other files around our log.
-		fmt.Fprint(os.Stderr, revertDriverWarning(ctx, drv.sesamDir, drv.originPath))
+		fmt.Fprint(os.Stderr, revertDriverWarning(ctx, drv.sesamDir, drv.originPath, drv.ids))
 		return nil
 	}
 
@@ -453,7 +453,7 @@ func ensureTheirsVerified(ctx context.Context, sesamDir, rev string, identityPat
 	}
 
 	if !report.OK() {
-		printReport(ctx, theirs.SesamDir(), repo.VerifyOptions{Integrity: true, KeyReuse: true}, report)
+		printReport(ctx, theirs, repo.VerifyOptions{Integrity: true, KeyReuse: true}, report)
 		return fmt.Errorf("the branch being merged in does not verify - refusing to merge it")
 	}
 

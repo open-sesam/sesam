@@ -69,8 +69,9 @@ func revertedCommit(ctx context.Context, sesamDir string, e *core.AuditLogRewrit
 // revertNote explains why a `git revert` of rev breaks the audit log and how
 // to undo rev with sesam instead: restore the vault, then let `sesam apply`
 // record what the already reverted sesam.yml says. rev is "" if unknown;
-// removed are the secrets it deleted (see removedSecrets), nil if unknown.
-func revertNote(sesamPath, rev string, state revertState, removed []string) []hintLine {
+// restore are the secrets whose content rev removed or changed (see
+// repo.RevertedSecrets), nil if unknown.
+func revertNote(sesamPath, rev string, state revertState, restore []string) []hintLine {
 	commit := "<commit>"
 	if rev != "" {
 		commit = short(rev)
@@ -104,22 +105,17 @@ func revertNote(sesamPath, rev string, state revertState, removed []string) []hi
 		lines = append(lines, prose("sesam.yml is reverted already: `sesam config diff` shows what `sesam apply` will record.")...)
 	}
 
-	show := showOldCmd(sesamPath, commit, "<path>")
 	switch {
-	case removed == nil:
+	case restore == nil:
 		lines = append(lines, prose(
 			"Removed secrets come back empty and changed content is not reverted. Restore those first:",
-			"`"+show+"`.",
+			"`"+showOldCmd(sesamPath, commit, "<path>")+"`.",
 		)...)
-	case len(removed) > 0:
-		lines = append(lines, prose(commit+" removed these secrets, which come back empty. Restore their content first:")...)
-		for _, p := range removed {
+	case len(restore) > 0:
+		lines = append(lines, prose(commit+" removed or changed these secrets, which sesam apply cannot bring back. Restore them first:")...)
+		for _, p := range restore {
 			lines = append(lines, cmds(showOldCmd(sesamPath, commit, p))...)
 		}
-
-		fallthrough
-	default:
-		lines = append(lines, prose("Content "+commit+" changed is not reverted: restore it first with `"+show+"`.")...)
 	}
 
 	lines = append(lines, prose("Then record the inverse:")...)
@@ -140,7 +136,7 @@ func revertNote(sesamPath, rev string, state revertState, removed []string) []hi
 // revertDriverWarning is what the audit log merge driver prints for a revert of
 // an older vault commit, whose entries it has to keep. originPath is the file
 // git handed in as base.
-func revertDriverWarning(ctx context.Context, sesamDir, originPath string) string {
+func revertDriverWarning(ctx context.Context, sesamDir, originPath string, ids core.Identities) string {
 	sesamPath := core.SesamDir()
 	if _, prefix, err := worktreePrefix(ctx, sesamDir); err == nil {
 		sesamPath = path.Join(filepath.ToSlash(prefix), core.SesamDir())
@@ -150,13 +146,10 @@ func revertDriverWarning(ctx context.Context, sesamDir, originPath string) strin
 	// else, so whether --no-commit was given cannot be told here.
 	rev := revertedByBase(ctx, sesamDir, sesamPath, originPath)
 
-	var removed []string
-	if rev != "" {
-		removed = removedSecrets(ctx, sesamDir, rev)
-	}
-
 	var b strings.Builder
-	writeHints(&b, revertNote(sesamPath, rev, revertUnknown, removed), func(l string) {
+	writeHints(&b, revertNote(sesamPath, rev, revertUnknown, toRestore(ctx, rev, func(ctx context.Context, rev string) ([]string, []string, error) {
+		return repo.RevertedSecrets(ctx, sesamDir, ids, rev)
+	})), func(l string) {
 		b.WriteString("sesam: " + l + "\n")
 	})
 
@@ -187,39 +180,19 @@ func revertedByBase(ctx context.Context, sesamDir, sesamPath, originPath string)
 	return commits[len(commits)-1]
 }
 
-// removedSecrets lists the secrets rev deleted, as paths relative to the
-// vault. A moved secret counts as deleted at its old path. Nil when git cannot
-// tell, e.g. for a root commit.
-func removedSecrets(ctx context.Context, sesamDir, rev string) []string {
-	root, prefix, err := worktreePrefix(ctx, sesamDir)
-	if err != nil {
+// toRestore joins what reverted reports for rev into the secrets whose content
+// has to be restored. Nil when rev is unknown or the lookup fails.
+func toRestore(ctx context.Context, rev string, reverted func(context.Context, string) ([]string, []string, error)) []string {
+	if rev == "" {
 		return nil
 	}
 
-	if _, ok := gitProbe(ctx, root, "rev-parse", "--verify", "-q", rev+"^^{commit}"); !ok {
+	removed, changed, err := reverted(ctx, rev)
+	if err != nil || removed == nil {
 		return nil
 	}
 
-	objects := filepath.ToSlash(filepath.Join(prefix, core.SesamObjectsDir()))
-	out, err := gitOutputRaw(ctx, root,
-		"diff", "--name-only", "-z", "--no-renames", "--diff-filter=D", rev+"^", rev, "--", ":/"+objects)
-	if err != nil {
-		return nil
-	}
-
-	removed := []string{}
-	for p := range strings.SplitSeq(out, "\x00") {
-		rel, err := filepath.Rel(filepath.FromSlash(prefix), filepath.FromSlash(p))
-		if p == "" || err != nil {
-			continue
-		}
-
-		if revealed, ok := core.RevealedPath(rel); ok {
-			removed = append(removed, revealed)
-		}
-	}
-
-	return removed
+	return append(removed, changed...)
 }
 
 // showOldCmd writes the plaintext a secret had before commit to its path, run
