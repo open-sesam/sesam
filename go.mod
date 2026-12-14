@@ -58,3 +58,8 @@ require (
 	go.yaml.in/yaml/v3 v3.0.5 // indirect
 	golang.org/x/tools v0.51.0 // indirect
 )
+
+// jsonschema compiles every draft's metaschemas in init(), ~3 ms in each sesam
+// process. Drop this once santhosh-tekuri/jsonschema#283 (lazy compile) is
+// released. While it is here, `go install opensesam.org/sesam@<tag>` fails.
+replace github.com/santhosh-tekuri/jsonschema/v6 => github.com/ninadingole/jsonschema/v6 v6.0.0-20261011091533-2a28a82e6f89
