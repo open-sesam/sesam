@@ -154,9 +154,10 @@ func showObject(ctx context.Context, cmd *cli.Command) error {
 	})(ctx, cmd)
 }
 
-// showSesamDir resolves the sesam dir like ResolveSesamDir. git runs textconv
-// once per blob, inside its worktree and with --sesam-dir naming the sesam dir,
-// so textconv skips the git spawn that only bounds the upward search.
+// showSesamDir resolves the sesam dir like ResolveSesamDir, but without
+// calling the slightly expensive `git rev-parse` to figure out where to stop iterating.
+// This is only used for textconv, where it is important to not create too many sub-processes,
+// as git will create one process per secret.
 func showSesamDir(ctx context.Context, cmd *cli.Command, textconv bool) (string, error) {
 	sesamPath := cmd.String("sesam-dir")
 	if textconv {

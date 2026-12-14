@@ -62,4 +62,5 @@ require (
 // jsonschema compiles every draft's metaschemas in init(), ~3 ms in each sesam
 // process. Drop this once santhosh-tekuri/jsonschema#283 (lazy compile) is
 // released. While it is here, `go install opensesam.org/sesam@<tag>` fails.
+// See the PR here: https://github.com/santhosh-tekuri/jsonschema/pull/283
 replace github.com/santhosh-tekuri/jsonschema/v6 => github.com/ninadingole/jsonschema/v6 v6.0.0-20261011091533-2a28a82e6f89
