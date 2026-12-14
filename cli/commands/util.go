@@ -27,18 +27,27 @@ type RepoAction func(ctx context.Context, cmd *cli.Command, r *repo.Repo) error
 //   - if the handler succeeded, a Close error becomes the action's error
 //   - if the handler already failed, a Close error is logged at warn
 func WithRepo(action RepoAction) cli.ActionFunc {
-	return withRepo(action, false)
+	return withRepo(action, false, repo.VerifyModeDefault)
 }
 
 // WithRepoAllowNoGit is WithRepo for commands that also work without git, once
 // the user allowed that with --allow-no-git.
 func WithRepoAllowNoGit(action RepoAction) cli.ActionFunc {
-	return withRepo(action, true)
+	return withRepo(action, true, repo.VerifyModeDefault)
 }
 
-func withRepo(action RepoAction, gitOptional bool) cli.ActionFunc {
+// WithAuditLog is WithRepoAllowNoGit for commands that only read the audit
+// log. They skip the disk check unless --verify-mode asks for it.
+func WithAuditLog(action RepoAction) cli.ActionFunc {
+	return withRepo(action, true, repo.VerifyModeNoDisk)
+}
+
+func withRepo(action RepoAction, gitOptional bool, defaultVerifyMode repo.VerifyMode) cli.ActionFunc {
 	return func(ctx context.Context, cmd *cli.Command) (err error) {
-		verifyMode, err := repo.ToVerifyMode(cmd.String("verify-mode"))
+		verifyMode := defaultVerifyMode
+		if cmd.IsSet("verify-mode") {
+			verifyMode, err = repo.ToVerifyMode(cmd.String("verify-mode"))
+		}
 		if err != nil {
 			return err
 		}

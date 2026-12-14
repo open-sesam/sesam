@@ -2007,7 +2007,8 @@ sesam --verify-mode no-disk seal
 .EE
 
 .PP
-The default mode is \fBdisk\fR\&. The environment variable \fBSESAM_VERIFY_MODE\fR sets
+The default mode is \fBdisk\fR, except for \fBsesam log\fR, which only reads the audit
+log and defaults to \fBno-disk\fR\&. The environment variable \fBSESAM_VERIFY_MODE\fR sets
 the mode as well; the option wins over it.
 
 .PP

@@ -1642,7 +1642,8 @@ can work around it by running this:
 sesam --verify-mode no-disk seal
 ```
 
-The default mode is `disk`. The environment variable `SESAM_VERIFY_MODE` sets
+The default mode is `disk`, except for `sesam log`, which only reads the audit
+log and defaults to `no-disk`. The environment variable `SESAM_VERIFY_MODE` sets
 the mode as well; the option wins over it.
 
 If it happened on a multi-user system, you should be wary - maybe somebody tried to sneak in some changes.
