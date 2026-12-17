@@ -152,7 +152,7 @@ Initialize sesam in the current repository
 
 **--no-readme**: Do not create the example README.md secret
 
-**--recipient**="": Recipient key spec (e.g. github:alice) - can be given several times
+**--recipient, -k**="": Recipient key spec (e.g. github:alice) - can be given several times
 
 **--user, -u**="": Initial admin user name (if not given, git config is used to guess)
 
@@ -386,7 +386,7 @@ Add or update a user and re-encrypt files
 
 **--no-seal**: Do not run 'sesam seal' afterwards - useful when batching
 
-**--recipient**="": Recipient key spec (e.g. github:alice) - can be given several times
+**--recipient, -k**="": Recipient key spec (e.g. github:alice) - can be given several times
 
 **--seal-all, --all**: Seal every secret from its plaintext as it is, stale and diverged ones included
 
@@ -424,7 +424,7 @@ Remove a recipient from an existing user (may not be the last one)
 
 **--no-seal**: Do not run 'sesam seal' afterwards - useful when batching
 
-**--recipient**="": Recipient key spec (e.g. github:alice) - can be given several times
+**--recipient, -k**="": Recipient key spec (e.g. github:alice) - can be given several times
 
 **--seal-all, --all**: Seal every secret from its plaintext as it is, stale and diverged ones included
 

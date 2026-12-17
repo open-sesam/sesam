@@ -65,6 +65,7 @@ func groupAddFlag(usage string) cli.Flag {
 func recipientsFlag(required bool) cli.Flag {
 	return &cli.StringSliceFlag{
 		Name:     "recipient",
+		Aliases:  []string{"k"},
 		Required: required,
 		Usage:    "Recipient key spec (e.g. github:alice) - can be given several times",
 	}
