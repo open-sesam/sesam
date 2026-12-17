@@ -375,13 +375,20 @@ type DetailSecretRemove struct {
 //
 // Note:
 //
-// - FilesSealed is purely informative.
+// - FilesSealed, Sealed, Kept and NoAccess are purely informative.
 type DetailSeal struct {
 	// This hash is build from the sorted list of all signature footers after seal.
 	RootHash string `json:"root_hash"`
 
-	// FilesSealed is the number of files that were sealed.
+	// FilesSealed is the number of files the root hash covers.
 	FilesSealed int `json:"files_sealed"`
+
+	// Sealed, Kept and NoAccess split FilesSealed into re-encrypted, left as-is
+	// and preserved without access to it. All zero in older entries; omitzero
+	// keeps those entries' bytes stable.
+	Sealed   int `json:"sealed,omitzero"`
+	Kept     int `json:"kept,omitzero"`
+	NoAccess int `json:"no_access,omitzero"`
 }
 
 // MergeAction records what a merge did with one of theirs' entries, or the kind
@@ -924,7 +931,8 @@ func (al *AuditLog) AddEntry(signer Signer, e *AuditEntry, verify func() error) 
 
 	if verify != nil {
 		if err := verify(); err != nil {
-			slog.Warn("verify failed - revert last entry", slog.Any("entry", aes), slog.Any("err", err))
+			// The caller reports err; the entry itself (keys, signature) is just noise.
+			slog.Debug("verify failed - revert last entry", slog.Uint64("seq", aes.SeqID), slog.Any("op", aes.Operation), slog.Any("err", err))
 			al.Entries = al.Entries[:len(al.Entries)-1] // pop failed entry off.
 			return aes, err
 		}

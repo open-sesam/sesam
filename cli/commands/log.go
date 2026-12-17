@@ -65,6 +65,23 @@ func accessGroupsOrAdmin(groups []string) string {
 	return strings.Join(groups, ", ")
 }
 
+// sealDesc renders a seal entry. Entries older than the split counts only
+// carry the total.
+func sealDesc(d *core.DetailSeal) string {
+	if d.Sealed+d.Kept+d.NoAccess == 0 {
+		return fmt.Sprintf("sealed (%d %s)", d.FilesSealed, pluralize("secret", d.FilesSealed))
+	}
+
+	parts := []string{fmt.Sprintf("%d sealed", d.Sealed)}
+	if d.Kept > 0 {
+		parts = append(parts, fmt.Sprintf("%d kept as-is", d.Kept))
+	}
+	if d.NoAccess > 0 {
+		parts = append(parts, fmt.Sprintf("%d no access", d.NoAccess))
+	}
+	return strings.Join(parts, ", ")
+}
+
 // userGroups renders a user's group list as-is. Unlike a secret's access
 // groups, a user's Groups is never legitimately empty
 func userGroups(groups []string) string {
@@ -251,7 +268,7 @@ func describeLogEntry(out *termenv.Output, e *core.AuditEntrySigned, full bool) 
 		if !ok {
 			return unknown
 		}
-		desc := fmt.Sprintf("sealed (%d %s)", d.FilesSealed, pluralize("secret", d.FilesSealed))
+		desc := sealDesc(d)
 		if full {
 			desc += " " + sid(d.RootHash)
 		}

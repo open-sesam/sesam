@@ -100,6 +100,25 @@ func TestLogDayLabel(t *testing.T) {
 	}
 }
 
+func TestSealDesc(t *testing.T) {
+	tests := []struct {
+		name string
+		seal core.DetailSeal
+		want string
+	}{
+		{"entry without counts", core.DetailSeal{FilesSealed: 58}, "sealed (58 secrets)"},
+		{"single legacy secret", core.DetailSeal{FilesSealed: 1}, "sealed (1 secret)"},
+		{"all three", core.DetailSeal{FilesSealed: 58, Sealed: 1, Kept: 42, NoAccess: 15}, "1 sealed, 42 kept as-is, 15 no access"},
+		{"only kept", core.DetailSeal{FilesSealed: 3, Kept: 3}, "0 sealed, 3 kept as-is"},
+		{"only sealed", core.DetailSeal{FilesSealed: 2, Sealed: 2}, "2 sealed"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			require.Equal(t, tc.want, sealDesc(&tc.seal))
+		})
+	}
+}
+
 func logEntry(op core.Operation, by string, at time.Time) *core.AuditEntrySigned {
 	return &core.AuditEntrySigned{AuditEntry: core.AuditEntry{Operation: op, ChangedBy: by, Time: at}}
 }

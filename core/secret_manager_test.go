@@ -1084,6 +1084,26 @@ func TestSealNonAdminPreservesCiphertextItCannotDecrypt(t *testing.T) {
 	require.NoError(t, err)
 	require.NotEqual(t, devSharedBefore, devSharedAfter,
 		"dev-shared must be re-encrypted by bob (age uses fresh randomness)")
+
+	seal, err := parseDetail[DetailSeal](&al.Entries[len(al.Entries)-1])
+	require.NoError(t, err)
+	require.Equal(t, DetailSeal{RootHash: seal.RootHash, FilesSealed: 2, Sealed: 1, NoAccess: 1}, *seal)
+}
+
+// TestSealCountsKept pins that an incremental seal tells the secrets it left
+// as-is apart from the ones it re-encrypted.
+func TestSealCountsKept(t *testing.T) {
+	mgr := sealedSecretManager(t)
+
+	writeSecret(t, mgr.SesamDir, "secrets/other", "other-content")
+	_, err := mgr.SecretAdd("secrets/other", []string{"admin"}, 0, false)
+	require.NoError(t, err)
+	require.NoError(t, mgr.Seal(t.Context(), false, nil))
+
+	entries := mgr.AuditLog.Entries
+	seal, err := parseDetail[DetailSeal](&entries[len(entries)-1])
+	require.NoError(t, err)
+	require.Equal(t, DetailSeal{RootHash: seal.RootHash, FilesSealed: 2, Sealed: 1, Kept: 1}, *seal)
 }
 
 func TestShowSecretSuccessSesamPath(t *testing.T) {

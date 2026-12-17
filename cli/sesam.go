@@ -513,7 +513,7 @@ we assume 'sesam show path/to/secret' as convenience.`,
 				Name:     "log",
 				Category: catMeta,
 				Flags:    flagsLog,
-				Action:   commands.WithRepoAllowNoGit(commands.HandleLog),
+				Action:   commands.WithAuditLog(commands.HandleLog),
 				Usage:    "Show the audit log of secret changes",
 			},
 			{

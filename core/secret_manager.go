@@ -67,6 +67,15 @@ const (
 	AdviceKeep
 )
 
+// sealOutcome is what Seal did with one secret, counted into DetailSeal.
+type sealOutcome int
+
+const (
+	sealKept sealOutcome = iota
+	sealResealed
+	sealNoAccess
+)
+
 // ObjectMatch is how the plaintext of a secret relates to one sealed object -
 // not necessarily the one on disk: any version git holds can be asked.
 type ObjectMatch struct {
@@ -255,6 +264,7 @@ func (sm *SecretManager) Seal(ctx context.Context, all bool, advice map[string]S
 	mu := sync.Mutex{}
 	wanted := make(map[string]bool, len(sm.State.Secrets))
 	sigs := make([]*secretFooter, 0, len(sm.State.Secrets))
+	outcomes := map[sealOutcome]int{}
 
 	for _, vsecret := range sm.State.Secrets {
 		errg.Go(func() error {
@@ -262,7 +272,7 @@ func (sm *SecretManager) Seal(ctx context.Context, all bool, advice map[string]S
 				return err
 			}
 
-			sig, err := sm.sealOrPreserve(vsecret.RevealedPath, all, advice[vsecret.RevealedPath])
+			sig, outcome, err := sm.sealOrPreserve(vsecret.RevealedPath, all, advice[vsecret.RevealedPath])
 			if err != nil {
 				return fmt.Errorf("seal %s: %w", vsecret.RevealedPath, err)
 			}
@@ -270,6 +280,7 @@ func (sm *SecretManager) Seal(ctx context.Context, all bool, advice map[string]S
 			mu.Lock()
 			wanted[sm.cryptPath(vsecret.RevealedPath)] = true
 			sigs = append(sigs, sig)
+			outcomes[outcome]++
 			mu.Unlock()
 			return nil
 		})
@@ -300,6 +311,9 @@ func (sm *SecretManager) Seal(ctx context.Context, all bool, advice map[string]S
 		newAuditEntry(sm.Signer.UserName(), &DetailSeal{
 			RootHash:    rootHash,
 			FilesSealed: len(sigs),
+			Sealed:      outcomes[sealResealed],
+			Kept:        outcomes[sealKept],
+			NoAccess:    outcomes[sealNoAccess],
 		}),
 	)
 }
@@ -308,14 +322,14 @@ func (sm *SecretManager) Seal(ctx context.Context, all bool, advice map[string]S
 // plaintext it re-encrypts (renameio replaces the object); otherwise it leaves
 // the existing ciphertext untouched and reads back its footer. It is an error
 // if there is neither plaintext nor an existing object.
-func (sm *SecretManager) sealOrPreserve(revealedPath string, all bool, advice SealAdvice) (*secretFooter, error) {
+func (sm *SecretManager) sealOrPreserve(revealedPath string, all bool, advice SealAdvice) (*secretFooter, sealOutcome, error) {
 	dest := sm.cryptPath(revealedPath)
 	if err := sm.root.MkdirAll(filepath.Dir(dest), 0o700); err != nil {
-		return nil, fmt.Errorf("create objects subdir: %w", err)
+		return nil, 0, fmt.Errorf("create objects subdir: %w", err)
 	}
 
 	if err := NoSymlinks(sm.root, revealedPath); err != nil {
-		return nil, fmt.Errorf("refusing to seal: %w", err)
+		return nil, 0, fmt.Errorf("refusing to seal: %w", err)
 	}
 
 	switch _, err := sm.root.Stat(revealedPath); {
@@ -324,14 +338,15 @@ func (sm *SecretManager) sealOrPreserve(revealedPath string, all bool, advice Se
 		if sm.State.SealerAuthorized(sealer, revealedPath) {
 			seal, footer, err := sm.decideSeal(revealedPath, all, advice)
 			if err != nil {
-				return nil, fmt.Errorf("failed to check whether reseal is needed: %w", err)
+				return nil, 0, fmt.Errorf("failed to check whether reseal is needed: %w", err)
 			}
 
 			if !seal {
-				return footer, nil
+				return footer, sealKept, nil
 			}
 
-			return sealSecret(sm, revealedPath, sm.recipientsFor(revealedPath), dest, sealer)
+			footer, err = sealSecret(sm, revealedPath, sm.recipientsFor(revealedPath), dest, sealer)
+			return footer, sealResealed, err
 		}
 
 		// Expected for non-recipients: they cannot re-seal what they cannot
@@ -342,13 +357,13 @@ func (sm *SecretManager) sealOrPreserve(revealedPath string, all bool, advice Se
 			slog.String("path", revealedPath),
 		)
 	case !os.IsNotExist(err):
-		return nil, fmt.Errorf("stat plaintext: %w", err)
+		return nil, 0, fmt.Errorf("stat plaintext: %w", err)
 	}
 
 	// No (authorized) plaintext: the existing ciphertext stays in place,
 	// unless its recipients drifted.
 	if _, err := sm.root.Stat(dest); err != nil {
-		return nil, fmt.Errorf(
+		return nil, 0, fmt.Errorf(
 			"no plaintext at %q and no existing ciphertext at %q",
 			revealedPath, dest,
 		)
@@ -356,16 +371,16 @@ func (sm *SecretManager) sealOrPreserve(revealedPath string, all bool, advice Se
 
 	footer, err := sm.readSecretFooter(dest)
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 
 	if !sm.State.SealerAuthorized(sm.Signer.UserName(), revealedPath) {
-		return footer, nil
+		return footer, sealNoAccess, nil
 	}
 
 	drifted, err := sm.recipientsDrifted(footer, revealedPath)
 	if err != nil || !drifted {
-		return footer, err
+		return footer, sealKept, err
 	}
 
 	return sm.resealObject(revealedPath, dest, footer)
@@ -374,12 +389,12 @@ func (sm *SecretManager) sealOrPreserve(revealedPath string, all bool, advice Se
 // resealObject re-encrypts the object of a secret without plaintext on disk
 // for its current recipients. The object is verified first, so a reseal never
 // signs content its sealer was not allowed to write.
-func (sm *SecretManager) resealObject(revealedPath, dest string, footer *secretFooter) (*secretFooter, error) {
+func (sm *SecretManager) resealObject(revealedPath, dest string, footer *secretFooter) (*secretFooter, sealOutcome, error) {
 	// Buffered in .sesam/tmp, not streamed, otherwise big secrets could knock us out.
 	tmpPath := filepath.Join(sesamTmpDir(sm.base), "reseal-"+rand.Text())
 	plain, err := sm.root.OpenFile(tmpPath, os.O_RDWR|os.O_CREATE|os.O_EXCL, 0o600)
 	if err != nil {
-		return nil, fmt.Errorf("create reseal buffer: %w", err)
+		return nil, 0, fmt.Errorf("create reseal buffer: %w", err)
 	}
 	defer func() {
 		_ = plain.Close()
@@ -392,17 +407,18 @@ func (sm *SecretManager) resealObject(revealedPath, dest string, footer *secretF
 	if errors.As(err, &noIdentity) {
 		// Not a recipient of the old object (e.g. just granted access): only
 		// someone who is can reseal it.
-		return footer, nil
+		return footer, sealNoAccess, nil
 	}
 	if err != nil {
-		return nil, fmt.Errorf("verify object before reseal: %w", err)
+		return nil, 0, fmt.Errorf("verify object before reseal: %w", err)
 	}
 
 	if _, err := plain.Seek(0, io.SeekStart); err != nil {
-		return nil, fmt.Errorf("rewind reseal buffer: %w", err)
+		return nil, 0, fmt.Errorf("rewind reseal buffer: %w", err)
 	}
 
-	return sealReaderTo(sm, plain, revealedPath, sm.recipientsFor(revealedPath), dest, sm.Signer.UserName())
+	footer, err = sealReaderTo(sm, plain, revealedPath, sm.recipientsFor(revealedPath), dest, sm.Signer.UserName())
+	return footer, sealResealed, err
 }
 
 // decideSeal says whether the plaintext at revealedPath has to be sealed. When

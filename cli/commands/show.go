@@ -85,7 +85,7 @@ func showObject(ctx context.Context, cmd *cli.Command) error {
 		return copyToClipboard(ctx, clipBuf.Bytes(), clipOpts)
 	}
 
-	sesamDir, err := repo.ResolveSesamDir(ctx, cmd.String("sesam-dir"), cmd.Bool("allow-no-git"))
+	sesamDir, err := showSesamDir(ctx, cmd, textconv)
 	if err != nil {
 		return err
 	}
@@ -152,4 +152,21 @@ func showObject(ctx context.Context, cmd *cli.Command) error {
 		return fmt.Errorf("»%s« is neither a command nor a secret, object or user - did you mean »sesam %s«?",
 			object, cli.SuggestCommand(cmd.Root().Commands, object))
 	})(ctx, cmd)
+}
+
+// showSesamDir resolves the sesam dir like ResolveSesamDir, but without
+// calling the slightly expensive `git rev-parse` to figure out where to stop iterating.
+// This is only used for textconv, where it is important to not create too many sub-processes,
+// as git will create one process per secret.
+func showSesamDir(ctx context.Context, cmd *cli.Command, textconv bool) (string, error) {
+	sesamPath := cmd.String("sesam-dir")
+	if textconv {
+		if dir, err := filepath.Abs(sesamPath); err == nil {
+			if _, err := os.Stat(filepath.Join(dir, ".sesam")); err == nil {
+				return dir, nil
+			}
+		}
+	}
+
+	return repo.ResolveSesamDir(ctx, sesamPath, cmd.Bool("allow-no-git"))
 }

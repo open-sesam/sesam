@@ -203,7 +203,7 @@ Initialize sesam in the current repository
 \fB--no-readme\fP: Do not create the example README.md secret
 
 .PP
-\fB--recipient\fP="": Recipient key spec (e.g. github:alice) - can be given several times
+\fB--recipient, -k\fP="": Recipient key spec (e.g. github:alice) - can be given several times
 
 .PP
 \fB--user, -u\fP="": Initial admin user name (if not given, git config is used to guess)
@@ -488,7 +488,7 @@ Add or update a user and re-encrypt files
 \fB--no-seal\fP: Do not run 'sesam seal' afterwards - useful when batching
 
 .PP
-\fB--recipient\fP="": Recipient key spec (e.g. github:alice) - can be given several times
+\fB--recipient, -k\fP="": Recipient key spec (e.g. github:alice) - can be given several times
 
 .PP
 \fB--seal-all, --all\fP: Seal every secret from its plaintext as it is, stale and diverged ones included
@@ -533,7 +533,7 @@ Remove a recipient from an existing user (may not be the last one)
 \fB--no-seal\fP: Do not run 'sesam seal' afterwards - useful when batching
 
 .PP
-\fB--recipient\fP="": Recipient key spec (e.g. github:alice) - can be given several times
+\fB--recipient, -k\fP="": Recipient key spec (e.g. github:alice) - can be given several times
 
 .PP
 \fB--seal-all, --all\fP: Seal every secret from its plaintext as it is, stale and diverged ones included
@@ -2007,7 +2007,8 @@ sesam --verify-mode no-disk seal
 .EE
 
 .PP
-The default mode is \fBdisk\fR\&. The environment variable \fBSESAM_VERIFY_MODE\fR sets
+The default mode is \fBdisk\fR, except for \fBsesam log\fR, which only reads the audit
+log and defaults to \fBno-disk\fR\&. The environment variable \fBSESAM_VERIFY_MODE\fR sets
 the mode as well; the option wins over it.
 
 .PP

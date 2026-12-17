@@ -16,6 +16,17 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+// countingIdentity counts how often it is asked to unwrap a header.
+type countingIdentity struct {
+	age.Identity
+	unwraps int
+}
+
+func (c *countingIdentity) Unwrap(stanzas []*age.Stanza) ([]byte, error) {
+	c.unwraps++
+	return c.Identity.Unwrap(stanzas)
+}
+
 func testSecretManager(t *testing.T) *SecretManager {
 	t.Helper()
 	sesamDir := testRepo(t)
@@ -663,4 +674,23 @@ func TestSealRevealFooterSizeLimit(t *testing.T) {
 		require.NoError(t, err, "path length %d", n)
 		require.NoError(t, fd.Close())
 	}
+}
+
+// Each unwrap is an asymmetric decryption (or a plugin round trip), and git's
+// textconv reveals once per blob, so RevealStream must unwrap only once.
+func TestRevealStreamUnwrapsOnce(t *testing.T) {
+	u := newTestUser(t, "u")
+	fd, err := os.Create(filepath.Join(t.TempDir(), "obj"))
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = fd.Close() })
+
+	_, err = SealStream(strings.NewReader("x"), fd, "p", Recipients{u.Recipient}, nil, u.Signer, "u")
+	require.NoError(t, err)
+
+	id := &countingIdentity{Identity: u.Identity.Identity}
+	var out bytes.Buffer
+	_, _, _, err = RevealStream(fd, &out, []age.Identity{id})
+	require.NoError(t, err)
+	require.Equal(t, "x", out.String())
+	require.Equal(t, 1, id.unwraps)
 }

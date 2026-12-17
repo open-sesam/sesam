@@ -25,6 +25,14 @@ cp garbage .sesam/objects/s.txt.sesam
 ! exec sesam --verify-mode no-disk verify --integrity
 stderr 'Integrity:.*error'
 
+# log only reads the audit log, so it skips the disk check unless asked for it.
+exec sesam log
+! exec sesam --verify-mode disk log
+stderr 'try --verify-mode no-disk'
+env SESAM_VERIFY_MODE=disk
+! exec sesam log
+stderr 'try --verify-mode no-disk'
+
 -- s.txt --
 top secret
 -- garbage --

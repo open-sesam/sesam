@@ -450,7 +450,9 @@ func RevealStream(srcFd io.ReadSeeker, dstFd io.Writer, ageIds []age.Identity) (
 	cipherTextHash := newHash()
 	tr := io.TeeReader(ageRd, cipherTextHash)
 
-	encR, err := age.Decrypt(tr, ageIds...)
+	// Reuse the file key: unwrapping the header again costs another
+	// asymmetric decryption (or plugin round trip) per secret.
+	encR, err := age.Decrypt(tr, age.NewInjectedFileKeyIdentity(ageKey))
 	if err != nil {
 		return nil, nil, nil, fmt.Errorf("failed to decrypt %s: %w", sigDesc.RevealedPath, err)
 	}
