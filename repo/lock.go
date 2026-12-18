@@ -40,7 +40,10 @@ func (r *Repo) acquireLock(ctx context.Context) error {
 // TryAcquireMergeLock grabs the repo lock without waiting or fails immediately.
 func TryAcquireMergeLock(sesamDir string) (*flock.Flock, error) {
 	lockPath := filepath.Join(sesamDir, sesamLockName)
-	fl := flock.New(lockPath)
+	fl, err := newLock(lockPath)
+	if err != nil {
+		return nil, err
+	}
 
 	locked, err := fl.TryLock()
 	if err != nil {
@@ -57,7 +60,11 @@ func acquireRepoLock(ctx context.Context, lockPath string, timeout time.Duration
 	lockCtx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 
-	fl := flock.New(lockPath)
+	fl, err := newLock(lockPath)
+	if err != nil {
+		return nil, err
+	}
+
 	locked, err := fl.TryLockContext(lockCtx, 150*time.Millisecond)
 	switch {
 	case err == nil && locked:
@@ -69,4 +76,14 @@ func acquireRepoLock(ctx context.Context, lockPath string, timeout time.Duration
 	default:
 		return nil, fmt.Errorf("failed to acquire repository lock %s: %w", lockPath, err)
 	}
+}
+
+// newLock refuses a lock path that is not a regular file: flock follows
+// symlinks, so a committed one would create files outside the repo.
+func newLock(lockPath string) (*flock.Flock, error) {
+	if info, err := os.Lstat(lockPath); err == nil && !info.Mode().IsRegular() {
+		return nil, fmt.Errorf("lock file %s is not a regular file; remove it", lockPath)
+	}
+
+	return flock.New(lockPath), nil
 }
