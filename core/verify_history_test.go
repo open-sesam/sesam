@@ -100,6 +100,22 @@ func (f *historyFixture) deleteLog(t *testing.T) {
 	gitRemove(t, f.SesamDir, filepath.Join(".sesam", "audit", "log.jsonl"))
 }
 
+// plantForeignLog replaces log.jsonl with another vault's log, which f.Ids
+// cannot decrypt. The returned func puts the original bytes back.
+func (f *historyFixture) plantForeignLog(t *testing.T) func() {
+	t.Helper()
+	logPath := filepath.Join(f.SesamDir, ".sesam", "audit", "log.jsonl")
+	orig, err := os.ReadFile(logPath)
+	require.NoError(t, err)
+
+	other := newHistoryFixture(t)
+	foreign, err := os.ReadFile(filepath.Join(other.SesamDir, ".sesam", "audit", "log.jsonl"))
+	require.NoError(t, err)
+	require.NoError(t, os.WriteFile(logPath, foreign, 0o600))
+
+	return func() { require.NoError(t, os.WriteFile(logPath, orig, 0o600)) }
+}
+
 // truncateLog drops the last entry from log.jsonl on disk, simulating a
 // truncation attack. Closes the audit log because the in-memory handle is
 // no longer in sync with disk. Caller must commit afterwards.
@@ -377,7 +393,7 @@ func TestAuditLogHistory(t *testing.T) {
 			wantErr: "resolve revision",
 		},
 		{
-			name: "non-matching identity stops gracefully",
+			name: "non-matching identity is walked past",
 			setup: func(t *testing.T, f *historyFixture) {
 				f.addSeal(t)
 				f.commit(t, "seal")
@@ -385,12 +401,12 @@ func TestAuditLogHistory(t *testing.T) {
 			fromRev: "HEAD",
 			ids: func(t *testing.T, f *historyFixture) Identities {
 				// stranger is not a recipient of any audit log entry; loading
-				// will fail with age.NoIdentityMatchError, which the iterator
-				// treats as "no access from this point back" and stops cleanly.
+				// fails with age.NoIdentityMatchError, which the iterator yields
+				// as a snapshot without Log and walks on.
 				stranger := newTestUser(t, "stranger")
 				return Identities{stranger.Identity}
 			},
-			wantSnaps: []int{-1},
+			wantSnaps: []int{-1, -1},
 		},
 	}
 
@@ -411,7 +427,7 @@ func TestAuditLogHistory(t *testing.T) {
 			for snap, err := range iter {
 				require.NoError(t, err)
 				if snap.Log == nil {
-					gotSnaps = append(gotSnaps, -1) // no access: the walk ends here
+					gotSnaps = append(gotSnaps, -1) // no access at this commit
 					continue
 				}
 				gotSnaps = append(gotSnaps, len(snap.Log.Entries))
@@ -429,15 +445,16 @@ func TestAuditLogHistory(t *testing.T) {
 // ---------- VerifyHistory ----------
 
 // errOnly drops VerifyHistory's stoppedAt for tests that only check the error.
-func errOnly(_ string, err error) error { return err }
+func errOnly(_ string, _ []string, err error) error { return err }
 
 func TestVerifyHistory(t *testing.T) {
 	tests := []struct {
-		name        string
-		setup       func(t *testing.T, f *historyFixture)
-		wantErr     string // substring; empty means no error
-		wantStopped bool   // the walk ended at a log ids cannot read
-		worktree    bool   // also check the log on disk
+		name           string
+		setup          func(t *testing.T, f *historyFixture)
+		wantErr        string // substring; empty means no error
+		wantStopped    bool   // the walk ended at a log ids cannot read
+		wantUnreadable int    // unreadable logs skipped between readable ones
+		worktree       bool   // also check the log on disk
 	}{
 		{
 			name:  "single init commit",
@@ -560,14 +577,42 @@ func TestVerifyHistory(t *testing.T) {
 				// Tell alice. After this, log.jsonl line 1 is re-encrypted to
 				// include alice, but the init commit's version is still only
 				// encrypted to admin. We then run VerifyHistory as alice: she
-				// can read HEAD but not the init commit — the iterator stops
-				// gracefully on age.NoIdentityMatchError without erroring.
+				// can read HEAD but not the init commit, so the check ends
+				// there without error.
 				alice := newTestUser(t, "alice")
 				f.tellUser(t, alice, []string{"users"})
 				f.commit(t, "tell alice")
 				f.Ids = Identities{alice.Identity}
 			},
 			wantStopped: true,
+		},
+		{
+			name: "unreadable log between readable ones is skipped",
+			setup: func(t *testing.T, f *historyFixture) {
+				f.addSeal(t)
+				f.commit(t, "seal")
+				restore := f.plantForeignLog(t)
+				f.commit(t, "unreadable log")
+				restore()
+				f.addSeal(t)
+				f.commit(t, "restored log, one more seal")
+			},
+			wantUnreadable: 1,
+		},
+		{
+			name: "unreadable log does not hide a truncation behind it",
+			setup: func(t *testing.T, f *historyFixture) {
+				f.addSeal(t)
+				f.addSeal(t)
+				f.commit(t, "two seals")
+				restore := f.plantForeignLog(t)
+				f.commit(t, "unreadable log")
+				restore()
+				f.truncateLog(t)
+				f.commit(t, "restored, but truncated")
+			},
+			wantErr:        "not a prefix",
+			wantUnreadable: 1,
 		},
 	}
 
@@ -584,8 +629,9 @@ func TestVerifyHistory(t *testing.T) {
 				t.Cleanup(func() { _ = worktree.Close() })
 			}
 
-			stoppedAt, err := VerifyHistory(t.Context(), f.SesamDir, f.Repo, f.Ids, NewNonInteractivePluginUI(), "", worktree, InitExtensions{})
+			stoppedAt, unreadable, err := VerifyHistory(t.Context(), f.SesamDir, f.Repo, f.Ids, NewNonInteractivePluginUI(), "", worktree, InitExtensions{})
 			require.Equal(t, tt.wantStopped, stoppedAt != "", "stoppedAt=%q", stoppedAt)
+			require.Len(t, unreadable, tt.wantUnreadable)
 			if tt.wantErr == "" {
 				require.NoError(t, err)
 			} else {

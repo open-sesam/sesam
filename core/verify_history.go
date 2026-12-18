@@ -265,9 +265,10 @@ func auditLogHistory(
 					return
 				}
 
-				// Current user had no access at this commit — we have no way
-				// to verify further back, but this is not a verification failure.
-				if !yield(snap, nil) || snap.Log == nil {
+				// A log the current user cannot read is yielded without Log. The
+				// walk goes on: a readable older log still has to be covered by
+				// the newer one, or a planted unreadable log would end the check.
+				if !yield(snap, nil) {
 					return
 				}
 			}
@@ -478,8 +479,9 @@ func entryOriginKey(e *AuditEntrySigned) string {
 // finding it walks the whole history, and Verify already did that. Pass "" to
 // have it determined here, which also re-runs the init-file check.
 //
-// stoppedAt is the commit whose log ids cannot read, where the walk ended
-// early; empty when it reached the trust anchor.
+// stoppedAt is the newest of the oldest logs ids cannot read (users added
+// later); empty when the oldest log was readable. unreadable are the logs ids
+// cannot read between readable ones: the walk compares across them.
 //
 // CAVEAT: Right now we do not recognize renames: If the sesam repo was moved from secret/ to secrets/
 // then this function does not find the old audit log before that rename. We could use git's renames,
@@ -493,10 +495,10 @@ func VerifyHistory(
 	initCommitRev string,
 	worktree *os.Root,
 	extensions InitExtensions,
-) (stoppedAt string, err error) {
+) (stoppedAt string, unreadable []string, err error) {
 	prefix, err := SesamGitPrefix(g, sesamDir)
 	if err != nil {
-		return "", err
+		return "", nil, err
 	}
 	sesamPath := path.Join(prefix, ".sesam")
 
@@ -511,30 +513,39 @@ func VerifyHistory(
 		worktree,
 	)
 	if err != nil {
-		return "", fmt.Errorf("build audit log history: %w", err)
+		return "", nil, fmt.Errorf("build audit log history: %w", err)
 	}
 
+	// pending are unreadable logs since the last readable one: skipped gaps
+	// when a readable one follows, else where the check stopped.
 	var prev *auditLogSnapshot
+	var pending []string
 	for curr, err := range auditLogIter {
 		if err != nil {
-			return "", err
+			return "", nil, err
 		}
 
 		if curr.Log == nil {
-			return curr.Commit, nil
+			pending = append(pending, curr.Commit)
+			continue
 		}
+
+		if prev != nil {
+			unreadable = append(unreadable, pending...)
+		}
+		pending = nil
 
 		if prev == nil {
 			// First iteration yields the newest log. We chain-verify it once;
 			// older logs inherit validity by being prefixes of it (transitively).
 			if _, err := VerifyChain(curr.Log, EmptyKeyring(), pluginUI); err != nil {
-				return "", fmt.Errorf("verify audit log chain at %s: %w", snapshotName(curr.Commit), err)
+				return "", nil, fmt.Errorf("verify audit log chain at %s: %w", snapshotName(curr.Commit), err)
 			}
 		} else {
 			// Walking backward: prev is the newer log, curr is the older one
 			// whose entries it has to account for.
 			if err := auditLogCovers(extensions, prev.Log, curr.Log); err != nil {
-				return "", &AuditLogRewrittenError{
+				return "", unreadable, &AuditLogRewrittenError{
 					Older:     curr.Commit,
 					Newer:     prev.Commit,
 					SesamPath: sesamPath,
@@ -546,5 +557,9 @@ func VerifyHistory(
 		prev = curr
 	}
 
-	return "", nil
+	if len(pending) > 0 {
+		stoppedAt = pending[0]
+	}
+
+	return stoppedAt, unreadable, nil
 }
