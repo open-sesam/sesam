@@ -244,7 +244,7 @@ func copyToClipboard(ctx context.Context, content []byte, opts clipboardOpts) er
 	}
 
 	if !opts.wait {
-		return spawnUnclip(content, opts.ttl)
+		return spawnUnclip(content, opts)
 	}
 
 	slog.Info("waiting for clipboard to expire", slog.Duration("ttl", opts.ttl))
@@ -291,7 +291,7 @@ func clearClipboard(ctx context.Context, cb clipboardBackend, matches func([]byt
 
 // spawnUnclip records a digest of the copied content and starts a detached
 // `sesam unclip` that clears the clipboard once the ttl is up.
-func spawnUnclip(content []byte, ttl time.Duration) error {
+func spawnUnclip(content []byte, opts clipboardOpts) error {
 	digest := hashClipboard(content)
 
 	raw := make([]byte, 16)
@@ -322,8 +322,17 @@ func spawnUnclip(content []byte, ttl time.Duration) error {
 	// Background, not the caller's context: the child has to survive this
 	// process exiting, which is the whole point of detaching it.
 	//nolint:gosec // re-exec of our own binary
-	child := exec.CommandContext(context.Background(), exe, "unclip", "--ttl", ttl.String(), "--token", token)
+	child := exec.CommandContext(context.Background(), exe, "unclip", "--ttl", opts.ttl.String(), "--token", token)
 	child.SysProcAttr = detachedProcAttr()
+
+	// The child must clear the clipboard we wrote to, also when the commands
+	// came as flags. Later entries win, so this overrides an inherited env.
+	if opts.copyCmd != "" {
+		child.Env = append(os.Environ(),
+			"SESAM_CLIPBOARD_COPY_CMD="+opts.copyCmd,
+			"SESAM_CLIPBOARD_PASTE_CMD="+opts.pasteCmd,
+		)
+	}
 
 	// `show` doubles as git's textconv driver, so nothing it spawns may write
 	// to our stdio - and a log line arriving in the terminal a minute later
@@ -340,7 +349,7 @@ func spawnUnclip(content []byte, ttl time.Duration) error {
 		slog.Debug("release unclip child failed", slog.Any("error", err))
 	}
 
-	slog.Info("clipboard will be cleared", slog.Duration("ttl", ttl), slog.Int("pid", pid))
+	slog.Info("clipboard will be cleared", slog.Duration("ttl", opts.ttl), slog.Int("pid", pid))
 	return nil
 }
 
