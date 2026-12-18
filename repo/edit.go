@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"log/slog"
 	"path/filepath"
 
 	"opensesam.org/sesam/core"
@@ -77,6 +78,30 @@ func (r *Repo) HideManual(ctx context.Context, paths []string) error {
 		CheckFunc: func(path string) (bool, error) { return hide[path], nil },
 	})
 	return err
+}
+
+// RevealForReseal reveals stale and missing plaintext before an operation that
+// drops or replaces signing keys: the seal re-signs only objects with current
+// plaintext beside them, the others it would verify against keys that are gone.
+// The returned func hides the manual secrets again; auto ones stay revealed,
+// as after any hook.
+func (r *Repo) RevealForReseal(ctx context.Context, sync SyncOpts) (func(), error) {
+	states, err := r.SyncStates(ctx, sync)
+	if err != nil {
+		return func() {}, err
+	}
+
+	hide := func() {
+		if err := r.HideManual(ctx, states.Paths(SecretStateNoRevealedPath)); err != nil {
+			slog.Warn("failed to hide manual secrets again, see »sesam clean«", slog.Any("err", err))
+		}
+	}
+
+	if err := r.RevealPaths(ctx, states.Paths(SecretStateNoRevealedPath, SecretStateStale)); err != nil {
+		return hide, fmt.Errorf("reveal secrets before resealing: %w - every secret gets re-signed, so fix this one or remove it with »sesam rm«", err)
+	}
+
+	return hide, nil
 }
 
 // stageForEdit puts the secret's current content into .sesam/tmp: the plaintext

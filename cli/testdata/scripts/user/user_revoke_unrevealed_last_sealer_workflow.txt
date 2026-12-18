@@ -1,0 +1,59 @@
+# Changing a user's keys (tell -k, remove-recipient, kick) replaces or drops
+# their signing key and re-signs every secret. A secret that user sealed last
+# and that has no plaintext here (manual reveal, or deleted) is revealed first,
+# so its footer is verified while the key still exists, and hidden again.
+
+sesam-repo admin a.txt b.txt
+exec sesam tell bob --recipient $BOB_PUBKEY --group dev
+cp $TMPDIR/a.txt man.txt
+exec sesam add --reveal=manual man.txt --group dev
+rm man.txt
+exec git add -A
+exec git commit -m 'manual dev secret'
+
+# bob edits the manual secret, then hides it again.
+exec sesam --identity $BOB_KEY reveal man.txt
+cp $TMPDIR/b.txt man.txt
+exec sesam --identity $BOB_KEY seal
+rm man.txt
+exec git add -A
+exec git commit -m 'bob edits man.txt'
+
+# bob's signing key gets regenerated when a recipient is added.
+exec sesam tell bob --recipient $CAROL_PUBKEY
+! exists man.txt
+exec git add -A
+exec git commit -m 'bob gets carol key'
+exec sesam --identity $BOB_KEY reveal man.txt
+exec sesam --identity $BOB_KEY seal man.txt
+rm man.txt
+exec git add -A
+exec git commit -m 'bob reseals man.txt'
+
+exec sesam user remove-recipient bob --recipient $CAROL_PUBKEY
+! exists man.txt
+! exec sesam --identity $CAROL_KEY show .sesam/objects/man.txt.sesam
+exec sesam --identity $BOB_KEY show .sesam/objects/man.txt.sesam
+stdout BOBVALUE
+exec git add -A
+exec git commit -m 'drop carol key'
+
+# bob seals it again with his regenerated key, then gets kicked.
+exec sesam --identity $BOB_KEY reveal man.txt
+cp $TMPDIR/a.txt man.txt
+exec sesam --identity $BOB_KEY seal
+rm man.txt
+exec git add -A
+exec git commit -m 'bob edits man.txt again'
+
+exec sesam kick bob
+! exists man.txt
+! exec sesam --identity $BOB_KEY show .sesam/objects/man.txt.sesam
+exec sesam show .sesam/objects/man.txt.sesam
+stdout SECRET
+exec sesam verify
+
+-- a.txt --
+SECRET
+-- b.txt --
+BOBVALUE

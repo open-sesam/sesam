@@ -54,6 +54,14 @@ func HandleTell(ctx context.Context, cmd *cli.Command, r *repo.Repo) error {
 	}
 
 	noSeal := cmd.Bool("no-seal")
+	if !noSeal {
+		// Adding a recipient to a user regenerates their signing key.
+		hide, err := r.RevealForReseal(ctx, syncOpts(ctx, r.SesamDir()))
+		defer hide()
+		if err != nil {
+			return err
+		}
+	}
 
 	// tell + reseal commit atomically as a single .sesam swap.
 	return r.Update(func(s *repo.Stage) error {
@@ -73,6 +81,13 @@ func HandleKill(ctx context.Context, cmd *cli.Command, r *repo.Repo) error {
 		return fmt.Errorf("need <user>")
 	}
 	noSeal := cmd.Bool("no-seal")
+	if !noSeal {
+		hide, err := r.RevealForReseal(ctx, syncOpts(ctx, r.SesamDir()))
+		defer hide()
+		if err != nil {
+			return err
+		}
+	}
 
 	// kill + reseal commit atomically as a single .sesam swap.
 	return r.Update(func(s *repo.Stage) error {
@@ -149,6 +164,14 @@ func HandleUserRemoveRecipient(ctx context.Context, cmd *cli.Command, r *repo.Re
 		return nil
 	}
 
+	if !noSeal {
+		hide, err := r.RevealForReseal(ctx, syncOpts(ctx, r.SesamDir()))
+		defer hide()
+		if err != nil {
+			return err
+		}
+	}
+
 	return r.Update(func(s *repo.Stage) error {
 		if err := s.UserRmRecipient(ctx, user, recipients); err != nil {
 			return err
@@ -175,21 +198,10 @@ func HandleUserRegenerateSignKey(ctx context.Context, cmd *cli.Command, r *repo.
 		return fmt.Errorf("need exactly one of <user>, --all or --non-pq")
 	}
 
-	// New signing keys orphan the footers the old ones signed, and the seal
-	// re-signs only those with current plaintext beside them. So stale and
-	// missing plaintext is revealed first, and manual secrets hidden again.
-	states, err := r.SyncStates(ctx, syncOpts(ctx, r.SesamDir()))
+	hide, err := r.RevealForReseal(ctx, syncOpts(ctx, r.SesamDir()))
+	defer hide()
 	if err != nil {
 		return err
-	}
-
-	defer func() {
-		if err := r.HideManual(ctx, states.Paths(repo.SecretStateNoRevealedPath)); err != nil {
-			slog.Warn("failed to hide manual secrets again, see »sesam clean«", slog.Any("err", err))
-		}
-	}()
-	if err := r.RevealPaths(ctx, states.Paths(repo.SecretStateNoRevealedPath, repo.SecretStateStale)); err != nil {
-		return fmt.Errorf("reveal secrets before regenerating signing keys: %w - the regen re-signs every secret, so fix this one or remove it with »sesam rm«", err)
 	}
 
 	return r.Update(func(s *repo.Stage) error {
