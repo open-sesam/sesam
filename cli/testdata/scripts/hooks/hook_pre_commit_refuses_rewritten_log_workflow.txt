@@ -27,7 +27,8 @@ exec git add -A
 stderr 'is not a prefix of the staged changes'
 stderr 'audit log may only grow'
 stderr 'git checkout <rev> -- .sesam'
-stderr 'git checkout HEAD -- .:/.sesam. && sesam seal'
+stderr '^git checkout HEAD -- :/.sesam$'
+stderr '^sesam seal$'
 
 # The hook refuses the commit.
 ! exec git commit -m 'oops'

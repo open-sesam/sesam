@@ -608,6 +608,37 @@ func TestAuditMergeNonAdminRejected(t *testing.T) {
 	require.ErrorContains(t, err, "not an admin")
 }
 
+// TestIsTruncation: a `git revert` of a commit hands the driver the commit's
+// parent as theirs and the commit as base.
+func TestIsTruncation(t *testing.T) {
+	parent, admin, _ := mergeBase(t)
+
+	commit := cloneLog(parent)
+	feed(t, commit, admin.Signer, "admin", &DetailUserKill{User: "bob"})
+	feed(t, commit, admin.Signer, "admin", &DetailSeal{FilesSealed: 1})
+
+	other := cloneLog(parent)
+	feed(t, other, admin.Signer, "admin", &DetailSecretAdd{RevealedPath: "s", AccessGroups: []string{"dev"}})
+
+	tests := []struct {
+		name         string
+		newer, older *AuditLog
+		want         bool
+	}{
+		{"revert: newer is a strict prefix", parent, commit, true},
+		{"ordinary merge: newer extends older", commit, parent, false},
+		{"equal", commit, cloneLog(commit), false},
+		{"diverged", other, commit, false},
+		{"no base", parent, nil, false},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			require.Equal(t, tt.want, IsTruncation(tt.newer, tt.older))
+		})
+	}
+}
+
 func TestAuditMergeDifferentInitRejected(t *testing.T) {
 	base, admin, _ := mergeBase(t)
 	other, _, _ := mergeBase(t) // independent init -> different init hash

@@ -147,7 +147,7 @@ func HandleHookPreCommit(ctx context.Context, cmd *cli.Command) error {
 		}
 
 		if !report.OK() {
-			printReport(verifyOpts, report)
+			printReport(ctx, r, verifyOpts, report)
 			return fmt.Errorf("verification failed - please fix before committing")
 		}
 

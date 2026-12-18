@@ -1574,6 +1574,60 @@ $ git commit -am 'merge'
 - Secrets only the other side changed keep your plaintext until you finish: `sesam status` lists them as stale (S) and the finalize takes the incoming version. Edit one of them before finishing and it is diverged (!) - the finalize refuses, and you pick per secret: `sesam reveal <path>` takes the incoming version, `sesam seal <path>` keeps yours (`--force-diverged` for all of them).
 - A rebase or cherry-pick uses the same machinery, but `git` runs no hook when they finish. Check `sesam status` afterwards: it names the operation and what is left to do. Secrets that lag behind show as stale there; `sesam reveal` refreshes them and `sesam seal` leaves them alone until you do.
 
+### Reverting commits
+
+`git revert <commit>` undoes a commit by applying its diff in reverse. For the
+audit log that would mean removing the entries the commit appended, which an
+append-only log must never do. A sesam change is undone with *new* entries
+instead. `git` cannot write those, so `sesam` does not stop you from running
+`git revert`, but it tells you how to undo the commit with sesam:
+
+- **Reverting the latest vault commit** takes its parent's audit log. The revert
+  commits fine (`git revert` runs no `pre-commit` hook), but `sesam verify`, and
+  with it the `pre-commit` hook of every later commit, reports a truncated log.
+- **Reverting an older vault commit** runs the audit log merge driver. It keeps
+  the log as it is and prints the same note. The rest of the vault, signing keys
+  for instance, is still reverted by `git`, so the vault is inconsistent until
+  you undo the change with `sesam`.
+
+`git` has already reverted `sesam.yml`, so the fix is to put the vault back and
+let `sesam apply` record what the reverted config says:
+
+```shell
+cd "$(git rev-parse --show-toplevel)"
+git reset --soft HEAD^       # only if the revert is already committed
+git checkout --no-overlay HEAD -- :/.sesam
+sesam config diff            # what `sesam apply` will record
+sesam apply
+sesam seal
+git add :/.sesam ':(top,glob)**/sesam.yml'
+git revert --continue        # or `git commit -C ORIG_HEAD` after the reset
+```
+
+`sesam.yml` does not know a secret's content, so two things need a hand before
+`sesam apply`: a removed secret would come back empty, and changed content is
+not reverted at all. The note lists a command restoring each such secret:
+
+```shell
+git show --textconv '<commit>^:.sesam/objects/<path>.sesam' > <path>
+```
+
+A moved secret counts as removed at its old path. To tell changed content from
+a mere re-encryption, sesam decrypts both versions of every secret the commit
+touched; secrets your identity cannot read are left out.
+
+When reverting an older commit, `git` keeps `sesam.yml` as it is if a later
+commit changed it too (it merges as "ours"). Undo the commit's changes in it by
+hand then; `git show <commit> -- sesam.yml` shows them. A user rename shows up
+as a removed and an added user, which `sesam apply` refuses: run
+`sesam user rename <new> <old>` instead, as its error says.
+
+> **Warning**
+>
+> Fixing a committed revert rewrites history. If it was pushed already, you will
+> have to force-push - which a protected branch does not allow. There the
+> truncated log stays in the history for good, so prefer `git revert --no-commit`.
+
 # VERIFYING
 
 Since `sesam` is a tool focused on security, we need to constantly check whether we have been compromised
@@ -1910,7 +1964,9 @@ verified state and what's on disk disagree; the cause is usually one of:
   `git revert` of a vault commit or an audit log merge conflict resolved by
   taking one side, followed by a sesam command that writes on top of it. The
   pre-commit hook refuses such a commit; `git checkout HEAD -- .sesam` and
-  redoing the change with sesam fixes it.
+  redoing the change with sesam fixes it. For a `git revert`, verify explains how to
+  undo the reverted commit with sesam instead (see
+  Reverting commits).
 - **Genuine tampering.** Truncation or substitution of the audit log (see below).
 
 If verify reports the **audit log was truncated** or the **init file changed**,

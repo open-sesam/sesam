@@ -1,0 +1,87 @@
+# A plain `git revert` of an older vault commit runs the audit log merge
+# driver with the reverted commit as base and its parent as theirs. The driver
+# cannot undo entries: it keeps our log untouched, lets git go on and warns
+# with the recipe. Following it records a real kick.
+
+env GIT_EDITOR=true
+sesam-repo admin recipe.awk
+
+exec sesam tell carol --recipient $CAROL_PUBKEY --group dev
+exec git add -A
+exec git commit -m 'tell carol'
+
+exec sesam add extra.txt
+exec git add -A
+exec git commit -m 'add extra'
+
+exec git rev-parse HEAD:.sesam/audit/log.jsonl
+cp stdout log-before
+
+exec git revert --no-edit HEAD~1
+stderr '^sesam: This .git revert. drops entries'
+stderr '^# git reset --soft HEAD\^   \(only if git committed the revert\)$'
+! stderr 'removed or changed these secrets'
+stderr 'or .git commit -C ORIG_HEAD. after the reset'
+stderr 'git keeps sesam.yml as it is if a later commit changed it too'
+! stderr '<commit>'
+! stderr 'semantically merged'
+cp stderr $TMPDIR/hints.txt
+
+# No merge entry, no re-encryption: the log is byte for byte HEAD's. git still
+# reverted the rest, so carol is recorded while her signing key is gone.
+exec git rev-parse HEAD:.sesam/audit/log.jsonl
+cmp stdout log-before
+! exists .sesam/signkeys/carol.age
+exec sesam user list
+stdout carol
+
+# git committed the revert, so the commented out reset is run first. 'add
+# extra' changed sesam.yml too, so git kept it: undo 'tell carol' in it by hand.
+exec git reset --soft HEAD^
+exec sh -c 'git show HEAD~1 -- sesam.yml | git apply -R'
+exec awk -f $TMPDIR/recipe.awk $TMPDIR/hints.txt
+cp stdout $TMPDIR/recipe.sh
+exec sh -e $TMPDIR/recipe.sh
+exec git commit -C ORIG_HEAD
+
+exec git log -1 --format=%s
+stdout 'Revert "tell carol"'
+exec sesam verify --all
+! stderr 'truncated'
+exec sesam user list
+! stdout carol
+
+# A non-admin may run git revert too: the warning comes before the signer.
+# bob has to be able to read the parent's log, so he is told first.
+exec sesam tell bob --recipient $BOB_PUBKEY --group dev
+exec git add -A
+exec git commit -m 'tell bob'
+exec sesam tell carol --recipient $CAROL_PUBKEY --group dev
+exec git add -A
+exec git commit -m 'tell carol again'
+exec sesam rm extra.txt
+exec git add -A
+exec git commit -m 'rm extra'
+
+env SESAM_ID=$BOB_KEY
+exec git revert --no-commit HEAD~1
+stderr 'drops entries'
+! stderr 'not an admin'
+exec git revert --abort
+
+-- recipe.awk --
+# Prints the command blocks of sesam's hints: paragraphs set off by blank
+# lines on both sides with no line carrying a prose prefix.
+/^$/ {
+	if (para && startblank && !prose) printf "%s", buf
+	para = 0; buf = ""; prevblank = 1
+	next
+}
+{
+	if (!para) { para = 1; prose = 0; startblank = prevblank }
+	if ($0 ~ /^(‼|sesam: |ℹ|●|»)/) prose = 1
+	buf = buf $0 "\n"
+	prevblank = 0
+}
+-- extra.txt --
+an unrelated secret
