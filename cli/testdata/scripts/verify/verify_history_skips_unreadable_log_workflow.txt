@@ -1,0 +1,62 @@
+# A log the verifier cannot decrypt in the middle of history must not end the
+# history check: a removed user could plant one and then restore the pre-kick
+# vault, and nothing would compare it with the kick commit. The walk skips the
+# unreadable log with a warning and still catches the rollback.
+
+sesam-repo admin db.txt new.txt evil.txt
+
+exec sesam tell bob --recipient $BOB_PUBKEY --group dev
+cp $TMPDIR/db.txt db.txt
+exec sesam add db.txt --group dev
+exec git add -A
+exec git commit -m 'bob + db'
+exec git tag prekill
+
+exec sesam kick bob
+exec git add -A
+exec git commit -m 'kick bob'
+! exec sesam --identity $BOB_KEY show .sesam/audit/log.jsonl
+
+# --- attacker side: plain git clone, bob's own (revoked) identity ---
+# An age-wrapped log the admin cannot read: bob inits his own vault anywhere.
+mkdir $TMPDIR/junk
+cd $TMPDIR/junk
+exec git init -q
+exec git config user.email bob@sesam.dev
+exec git config user.name bob
+exec sesam --identity $BOB_KEY init --user bob --install-hooks=false
+
+exec git clone -q $WORK $TMPDIR/mallory
+cd $TMPDIR/mallory
+exec git config user.email bob@sesam.dev
+exec git config user.name bob
+cp $TMPDIR/junk/.sesam/audit/log.jsonl .sesam/audit/log.jsonl
+exec git commit -q -am 'C1: unreadable log'
+exec git checkout prekill -- .
+exec git commit -q -am 'C2: restore pre-kill vault'
+exec sesam --identity $BOB_KEY reveal db.txt
+cp $TMPDIR/evil.txt db.txt
+exec sesam --identity $BOB_KEY seal
+exec git add -A
+exec git commit -q -m 'C3: bob writes with his revoked key'
+
+# --- victim side: normal fast-forward pull (hooks run) ---
+cd $WORK
+exec git pull -q --ff-only $TMPDIR/mallory master
+
+! exec sesam verify
+stderr 'cannot decrypt the audit log of 1 commit between readable ones'
+stderr 'old audit log is bigger'
+
+cp $TMPDIR/new.txt new.txt
+exec sesam add new.txt --group dev
+exec git add -A
+! exec git commit -m 'rotate: new dev secret'
+stderr 'verification failed'
+
+-- db.txt --
+old-db-password
+-- evil.txt --
+db-password-chosen-by-killed-bob
+-- new.txt --
+rotated-db-password-bob-must-not-see

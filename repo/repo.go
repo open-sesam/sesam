@@ -698,9 +698,12 @@ type VerifyReport struct {
 	HistoryError error                 `json:"history_error,omitempty"`
 	SignKeyError error                 `json:"sign_key_error,omitempty"`
 	// HistoryStoppedAt is the commit the history check could not read past.
-	HistoryStoppedAt string                 `json:"history_stopped_at,omitempty"`
-	KeySources       *core.KeySourceReport  `json:"key_sources,omitempty"`
-	SharedPublicKeys []core.SharedPublicKey `json:"shared_public_keys,omitempty"`
+	HistoryStoppedAt string `json:"history_stopped_at,omitempty"`
+	// HistoryUnreadable are commits between readable ones whose audit log the
+	// identity could not decrypt; the check compared across them.
+	HistoryUnreadable []string               `json:"history_unreadable,omitempty"`
+	KeySources        *core.KeySourceReport  `json:"key_sources,omitempty"`
+	SharedPublicKeys  []core.SharedPublicKey `json:"shared_public_keys,omitempty"`
 
 	// CommittedConfigChanges are steps sesam.yml currently declares that the
 	// config committed at HEAD would already carry out on its own. Verify only

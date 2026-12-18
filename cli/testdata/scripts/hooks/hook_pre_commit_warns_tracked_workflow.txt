@@ -1,0 +1,51 @@
+# A file someone committed at a secret's revealed path is tracked, so
+# .gitignore no longer covers it: git overwrites the plaintext on pull and
+# commits it on »git commit -a«. Seal (via pre-commit, and with --seal-all)
+# warns about it.
+
+exec git init --bare remote.git
+exec git clone remote.git admin
+cd admin
+exec git config user.email admin@sesam.dev
+exec git config user.name admin
+exec sesam init --user admin
+cp $WORK/secret.env app.env
+cp $WORK/db.env db.env
+exec sesam add app.env db.env --group admin
+! stderr 'tracked by git'
+exec git add -A
+exec git commit -m 'add secrets'
+exec git push origin HEAD
+
+cd $WORK
+exec git clone remote.git other
+cd other
+exec git config user.email eve@sesam.dev
+exec git config user.name eve
+cp $WORK/other.env app.env
+exec git add -f app.env
+exec git commit -m 'add example env'
+exec git push origin HEAD
+
+cd $WORK/admin
+exec git pull origin HEAD
+cp $WORK/db2.env db.env
+cp $WORK/db2.env notes.txt
+exec git add -f notes.txt
+exec git commit -m 'rotate db'
+stderr 'tracked by git.*path=app.env'
+! stderr 'path=db.env'
+
+# --seal-all takes every plaintext as it is: the tracked one included.
+exec sesam seal --seal-all
+stderr 'tracked by git.*path=app.env'
+! stderr 'path=db.env'
+
+-- secret.env --
+TOKEN=super-secret
+-- other.env --
+TOKEN=other
+-- db.env --
+DB=old
+-- db2.env --
+DB=new

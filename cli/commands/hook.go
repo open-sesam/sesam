@@ -232,6 +232,11 @@ func HandleHookPostCheckout(ctx context.Context, cmd *cli.Command) error {
 			return nil
 		}
 
+		if isCommitHash(prev) && trustAnchorChanged(ctx, r.SesamDir(), prev) {
+			warnTrustAnchorChanged()
+			return nil
+		}
+
 		sync := syncOpts(ctx, r.SesamDir())
 		if branchCheckout && isCommitHash(prev) {
 			sync.Before = prev
@@ -285,6 +290,10 @@ func HandleHookPostCheckout(ctx context.Context, cmd *cli.Command) error {
 	})(ctx, cmd)
 }
 
+func warnTrustAnchorChanged() {
+	slog.Warn(".sesam/audit/init changed, this is not the same vault - not revealing anything; check with »sesam verify«")
+}
+
 // currentSecrets is the plaintext a branch switch must not clean: every secret
 // the user can read on the new branch. Leftovers of secrets they lost access to
 // are not in it and go.
@@ -333,9 +342,15 @@ func HandleHookPostMerge(ctx context.Context, cmd *cli.Command) error {
 			return nil
 		}
 
+		beforeRev := resolveRev(ctx, sesamDir, before)
+		if trustAnchorChanged(ctx, sesamDir, beforeRev) {
+			warnTrustAnchorChanged()
+			return nil
+		}
+
 		sync := syncOpts(ctx, sesamDir)
 		sync.Paths = paths
-		sync.Before = resolveRev(ctx, sesamDir, before)
+		sync.Before = beforeRev
 
 		states, err := r.SyncStates(ctx, sync)
 		if err != nil {

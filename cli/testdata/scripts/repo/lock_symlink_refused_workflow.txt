@@ -1,0 +1,33 @@
+# A committed .sesam.lock symlink replaces the ignored lock file on pull. flock
+# would follow it and create a file outside the repo, so sesam refuses it.
+
+exec git init --bare remote.git
+exec git clone remote.git admin
+cd admin
+exec git config user.email admin@sesam.dev
+exec git config user.name admin
+exec sesam init --user admin
+exec git add -A
+exec git commit -m 'init sesam'
+exec git push origin HEAD
+exists .sesam.lock
+
+# Attacker: plain repo write access, no sesam identity.
+cd $WORK
+exec git clone remote.git attacker
+cd attacker
+exec git config user.email eve@sesam.dev
+exec git config user.name eve
+symlink .sesam.lock -> ../planted-by-sesam
+exec git add -f .sesam.lock
+exec git commit -m tidy
+exec git push origin HEAD
+
+# Victim: an ordinary pull (fast-forward) runs the post-merge hook.
+cd $WORK/admin
+! exists $WORK/planted-by-sesam
+exec git pull origin HEAD
+! exists $WORK/planted-by-sesam
+stderr 'is not a regular file'
+! exec sesam status
+stderr 'is not a regular file'

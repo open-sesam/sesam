@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io/fs"
 	"log/slog"
+	"maps"
 	"os"
 	"path"
 	"path/filepath"
@@ -398,6 +399,12 @@ func (s *Stage) Seal(ctx context.Context, opts SealOpts) (*SealResult, error) {
 	defer s.mu.Unlock()
 
 	if opts.All {
+		paths := make([]string, 0, len(s.vstate.Secrets))
+		for _, sec := range s.vstate.Secrets {
+			paths = append(paths, sec.RevealedPath)
+		}
+		s.warnTracked(ctx, paths)
+
 		if err := s.secret.Seal(ctx, true, nil); err != nil {
 			return nil, fmt.Errorf("failed to seal secrets: %w", err)
 		}
@@ -412,6 +419,8 @@ func (s *Stage) Seal(ctx context.Context, opts SealOpts) (*SealResult, error) {
 			return nil, err
 		}
 	}
+
+	s.warnTracked(ctx, slices.Sorted(maps.Keys(states)))
 
 	force, err := forcedPaths(states, opts)
 	if err != nil {
@@ -525,19 +534,16 @@ func (s *Stage) SecretAdd(ctx context.Context, revealedPaths, groups []string, m
 		files = append(files, expanded...)
 	}
 
-	var added []string
 	for _, rel := range files {
 		if err := core.IsForbiddenPath(rel); err != nil {
 			continue
 		}
-		added = append(added, rel)
 
 		if err := s.addSecret(cfg, rel, groups, mode, revealMode, additive, nested); err != nil {
 			return err
 		}
 	}
 
-	s.warnTracked(ctx, added)
 	return nil
 }
 

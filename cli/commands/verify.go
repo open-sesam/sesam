@@ -178,6 +178,8 @@ func printReport(opts repo.VerifyOptions, report *repo.VerifyReport) {
 				report.HistoryStoppedAt,
 			))
 		}
+
+		warnHistoryUnreadable(report)
 	}
 
 	printKeySourceEntries := func(name string, entries []core.KeySourceReportEntry) {
@@ -312,4 +314,18 @@ func HandleVerify(ctx context.Context, cmd *cli.Command, r *repo.Repo) error {
 	}
 
 	return nil
+}
+
+// warnHistoryUnreadable names audit logs the history check had to skip between
+// readable ones: legit after losing access for a while, odd otherwise.
+func warnHistoryUnreadable(report *repo.VerifyReport) {
+	n := len(report.HistoryUnreadable)
+	if n == 0 {
+		return
+	}
+
+	slog.Warn(fmt.Sprintf(
+		"History: cannot decrypt the audit log of %d %s between readable ones (first: %s) - checked across them",
+		n, pluralize("commit", n), report.HistoryUnreadable[0],
+	))
 }

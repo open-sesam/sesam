@@ -515,7 +515,7 @@ func (v *View) Verify(ctx context.Context, opts VerifyOptions) (*VerifyReport, e
 
 		// The anchor comes from the load-time Verify, which already walked the
 		// history for it - VerifyHistory would otherwise walk it a second time.
-		stoppedAt, err := core.VerifyHistory(
+		stoppedAt, unreadable, err := core.VerifyHistory(
 			ctx,
 			v.sesamDir,
 			v.gitRepo,
@@ -530,6 +530,7 @@ func (v *View) Verify(ctx context.Context, opts VerifyOptions) (*VerifyReport, e
 		}
 
 		report.HistoryStoppedAt = stoppedAt
+		report.HistoryUnreadable = unreadable
 	}
 
 	if opts.KeyReuse {

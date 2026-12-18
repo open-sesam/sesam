@@ -221,6 +221,26 @@ func resolveRev(ctx context.Context, sesamDir, ref string) string {
 	return sha
 }
 
+// trustAnchorChanged reports whether .sesam/audit/init in the index differs
+// from the one at rev: the checkout or merge brought in another vault, which
+// the no-disk verify of the hooks cannot tell. No anchor at rev (clone, first
+// commit) counts as unchanged.
+func trustAnchorChanged(ctx context.Context, sesamDir, rev string) bool {
+	root, prefix, err := worktreePrefix(ctx, sesamDir)
+	if err != nil || rev == "" {
+		return false
+	}
+
+	initPath := filepath.ToSlash(filepath.Join(prefix, ".sesam", "audit", "init"))
+	before, ok := gitProbe(ctx, root, "rev-parse", "--verify", "--quiet", rev+":"+initPath)
+	if !ok {
+		return false
+	}
+
+	after, ok := gitProbe(ctx, root, "rev-parse", "--verify", "--quiet", ":"+initPath)
+	return !ok || before != after
+}
+
 // gitProbe is gitOutput for questions git may well answer with an error - a ref
 // that does not exist, an unborn HEAD. Its stderr is dropped, and an empty
 // answer counts as none.

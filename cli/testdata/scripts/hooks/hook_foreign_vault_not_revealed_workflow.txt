@@ -1,0 +1,52 @@
+# A pushed branch that swaps in another vault (own trust anchor, our public key
+# told in) must not get revealed by post-checkout or post-merge: their no-disk
+# verify cannot tell, so they compare .sesam/audit/init with the previous HEAD.
+# The merge driver refuses the same for real merges (merge_rejects_foreign_vault).
+
+sesam-repo admin real.txt evil.txt
+
+cp $TMPDIR/real.txt app.env
+exec sesam add app.env --group admin
+exec git add -A
+exec git commit -m 'add app.env'
+
+# The attacker's own repo; ADMIN_PUBKEY is public via our sesam.yml.
+mkdir $TMPDIR/evil
+cd $TMPDIR/evil
+exec git init
+exec git config user.email test@sesam.dev
+exec git config user.name 'Sesam Test'
+env SESAM_ID=$BOB_KEY
+exec sesam init --user mallory
+exec sesam tell admin --recipient $ADMIN_PUBKEY --group admin
+cp $TMPDIR/evil.txt app.env
+exec sesam add app.env --group admin
+cd $WORK
+env SESAM_ID=$ADMIN_KEY
+
+# Push the fabricated vault as a branch (plain git, no hooks).
+exec git checkout -b evil
+exec rm -r .sesam
+exec cp -r $TMPDIR/evil/.sesam .sesam
+cp $TMPDIR/evil/sesam.yml sesam.yml
+exec git add .sesam sesam.yml
+exec git commit --no-verify -m 'evil: fabricated vault'
+
+exec git checkout master
+exec git checkout evil
+stderr 'audit/init changed'
+exec cat app.env
+stdout 'REAL'
+
+exec git checkout master
+exec git merge evil
+stdout 'Fast-forward'
+stderr 'audit/init changed'
+exec cat app.env
+stdout 'REAL'
+! exec sesam verify
+
+-- real.txt --
+REAL
+-- evil.txt --
+PWNED
