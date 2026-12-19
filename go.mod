@@ -22,8 +22,12 @@ require (
 	github.com/multiformats/go-multihash v0.2.3
 	github.com/neilotoole/jsoncolor v0.9.1
 	github.com/rogpeppe/go-internal v1.16.0
+	// Upstream compiles every draft's metaschemas in init(), ~3 ms in each sesam
+	// process. The fork adds santhosh-tekuri/jsonschema#283 (lazy compile) under
+	// its own module path, as a replace directive would break `go install`.
+	// Back to upstream once #283 is released.
+	github.com/sahib/jsonschema/v6 v6.1.0
 	github.com/sahib/renameio/v2 v2.1.0
-	github.com/santhosh-tekuri/jsonschema/v6 v6.0.3
 	github.com/stretchr/testify v1.12.1
 	github.com/urfave/cli-docs/v3 v3.1.0
 	github.com/urfave/cli/v3 v3.11.0
@@ -58,9 +62,3 @@ require (
 	go.yaml.in/yaml/v3 v3.0.5 // indirect
 	golang.org/x/tools v0.51.0 // indirect
 )
-
-// jsonschema compiles every draft's metaschemas in init(), ~3 ms in each sesam
-// process. Drop this once santhosh-tekuri/jsonschema#283 (lazy compile) is
-// released. While it is here, `go install opensesam.org/sesam@<tag>` fails.
-// See the PR here: https://github.com/santhosh-tekuri/jsonschema/pull/283
-replace github.com/santhosh-tekuri/jsonschema/v6 => github.com/ninadingole/jsonschema/v6 v6.0.0-20261011091533-2a28a82e6f89
