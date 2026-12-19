@@ -32,7 +32,10 @@ secrets. It is more capable [than existing decentralized secret
 managers](https://opensesam.org/docs/alternatives.html) and provides a large
 number of convenience features.
 
-<a href="https://asciinema.org/a/1251104" target="_blank"><img src="https://asciinema.org/a/1251104.svg" /></a>
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/demo/demo-dark.gif">
+  <img alt="sesam demo" src="docs/demo/demo-light.gif">
+</picture>
 
 ## Features
 

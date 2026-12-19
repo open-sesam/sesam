@@ -35,7 +35,7 @@ type prettyHandler struct {
 // Both the slog handler below and main's top-level printError use it, so the
 // two cannot drift apart.
 func ErrorPrefix(out *termenv.Output) string {
-	return out.String("●").Foreground(out.Color("#800000")).String()
+	return out.String("●").Foreground(termenv.ANSIRed).String()
 }
 
 func newPrettyHandler(w io.Writer, level slog.Level) *prettyHandler {
@@ -44,9 +44,9 @@ func newPrettyHandler(w io.Writer, level slog.Level) *prettyHandler {
 		w:           w,
 		level:       level,
 		errPrefix:   ErrorPrefix(out) + " ",
-		warnPrefix:  out.String("‼ ").Foreground(out.Color("#808000")).String(),
-		infoPrefix:  out.String("ℹ ").Foreground(termenv.ANSIBrightBlue).String(),
-		debugPrefix: out.String("» ").Foreground(termenv.ANSIBrightMagenta).String(),
+		warnPrefix:  out.String("‼ ").Foreground(termenv.ANSIYellow).String(),
+		infoPrefix:  out.String("ℹ ").Foreground(termenv.ANSIBlue).String(),
+		debugPrefix: out.String("» ").Foreground(termenv.ANSIMagenta).String(),
 	}
 }
 

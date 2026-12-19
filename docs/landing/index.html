@@ -61,9 +61,6 @@
   --logo-inner:    #f8f5ef;
   --arabic:        url("arabic-pattern.svg");
   --term-bg:       #fbf9f4;
-  /* terminal accent hues, tuned to harmonise with the brand palette */
-  --t-user:        #2f8f7d;
-  --t-secret:      #b5683c;
   /* theme-driven visuals (day defaults): sun shown, moon & stars hidden */
   --sun-display:   block;
   --moon-display:  none;
@@ -111,8 +108,6 @@
   --logo-inner:    #1e1c17;
   --arabic:        url("arabic-pattern-dark.svg");
   --term-bg:       #16140f;
-  --t-user:        #5ec9b4;
-  --t-secret:      #d99a6a;
   --sun-display:   none;
   --moon-display:  block;
   --sky-display:   block;
@@ -152,8 +147,6 @@
     --logo-inner:    #1e1c17;
     --arabic:        url("arabic-pattern-dark.svg");
     --term-bg:       #16140f;
-    --t-user:        #5ec9b4;
-    --t-secret:      #d99a6a;
     --sun-display:   none;
     --moon-display:  block;
     --sky-display:   block;
@@ -300,9 +293,9 @@ h1 .fn-mark {
     font-weight: 500; color: var(--emerald-hover);
 }
 /* --- Terminal --- */
+/* wider than main's column: the video is 108 columns of terminal */
 .term {
-  width: 100%;
-  max-width: 560px;
+  width: min(820px, calc(100vw - 2rem));
   text-align: left;
   background: var(--term-bg);
   border: 1px solid var(--border-subtle);
@@ -334,48 +327,12 @@ h1 .fn-mark {
   color: var(--text-muted);
   letter-spacing: 0.04em;
 }
-.term-body {
-  padding: 1.05em 1.15em 1.25em;
-  line-height: 1.75;
-  overflow-x: auto;
-}
-/* semantic colours, mirroring `sesam log` / `sesam status` */
-.term-body .prompt { color: var(--emerald); font-weight: 600; }
-.term-body .seq    { color: var(--text-muted); }
-.term-body .time   { color: var(--emerald-muted); }
-.term-body .hash   { color: var(--text-muted); }
-.term-body .user   { color: var(--t-user); font-weight: 500; }
-.term-body .secret { color: var(--t-secret); }
-.term-body .group  { color: var(--gold); }
-.term-body .repo   { color: var(--emerald-hover); font-weight: 600; }
-.term-body .dim    { color: var(--text-muted); }
-.term-body .warn   { color: var(--orange); }
-.term-body .dir    { color: var(--emerald-muted); font-weight: 500; }
-/* fixed-width cell so the action/status glyph (+, ~, →, ✓, ★, M) never throws
-   the columns off, whatever advance width the font gives those symbols */
-.term-body .gl  { display: inline-block; width: 1.3ch; text-align: center; }
-/* each command's output; the script shows one at a time */
-.term-body .out { display: none; }
-.term-body .out.show { display: block; }
-
-/* typed command — text is driven by the loop script below; the cursor is a
-   blinking right border that sits after whatever has been typed so far. */
-.typed {
-  display: inline-block;
-  white-space: pre;
-  border-right: 2px solid var(--emerald);
-  animation: blink 0.9s step-end infinite;
-  vertical-align: bottom;
-}
-@keyframes blink { 50% { border-color: transparent; } }
-
-/* output rows fade in one after another (toggled by the script) */
-.row { display: block; white-space: pre; opacity: 0; transition: opacity 0.35s ease; }
-
-@media (prefers-reduced-motion: reduce) {
-  .typed { animation: none; border-right: none; }
-  .row { opacity: 1; transition: none; }
-}
+/* the rendered demo (docs/demo), one video per theme like the sun and moon */
+/* phones scroll the video sideways rather than shrink its text below ~10px */
+.term-body { overflow-x: auto; }
+.term-body video { width: 100%; min-width: 680px; height: auto; }
+.term-body .demo-day   { display: var(--sun-display); }
+.term-body .demo-night { display: var(--moon-display); }
 
 /* --- CTAs --- */
 .cta {
@@ -786,12 +743,6 @@ h1 .fn-mark {
 }
 </style>
 
-<!-- Without JS the loop can't run, so show the log command + output statically. -->
-<noscript><style>
-  .typed::after { content: "sesam log"; }
-  .out-log { display: block !important; }
-  .row { opacity: 1 !important; }
-</style></noscript>
 </head>
 <body>
 <div class="sky" aria-hidden="true"></div>
@@ -829,26 +780,19 @@ h1 .fn-mark {
     <a href="/docs/alternatives.html">Why another tool?</a>
   </nav>
 
-  <div class="term" aria-hidden="true">
-    <div class="term-bar"><i></i><i></i><i></i><span>~/work/secrets</span></div>
+  <!-- ../demo/ is docs/demo/ when previewing locally and /demo/ on the site,
+       where the docs workflow copies the videos. -->
+  <div class="term">
+    <div class="term-bar"><i></i><i></i><i></i><span>~/sesam-demo</span></div>
     <div class="term-body">
-      <div class="cmdline"><span class="prompt">$</span> <span class="cmd typed"></span></div>
-      <div class="out out-log">
-        <div class="row"><span class="seq">#6</span> <span class="gl user">~</span> <span class="time">2026 Apr 19 08:30</span>  <span class="user">alice</span>  set groups of <span class="user">bob</span> to <span class="group">backend, ops</span></div>
-        <div class="row"><span class="seq">#5</span> <span class="gl secret">→</span> <span class="time">2026 Mar 02 10:48</span>  <span class="user">bob</span>    renamed <span class="secret">db/prod.env</span> → <span class="secret">db/prod.toml</span></div>
-        <div class="row"><span class="seq">#4</span> <span class="gl repo">✓</span> <span class="time">2026 Feb 08 14:22</span>  <span class="user">bob</span>    <span class="repo">sealed 2 secrets</span> <span class="hash">9f2c1a0b</span></div>
-        <div class="row"><span class="seq">#3</span> <span class="gl secret">+</span> <span class="time">2026 Feb 08 14:22</span>  <span class="user">bob</span>    added <span class="secret">db/prod.env</span> (<span class="group">backend, admin</span>)</div>
-        <div class="row"><span class="seq">#2</span> <span class="gl user">+</span> <span class="time">2026 Jan 06 09:15</span>  <span class="user">alice</span>  told <span class="user">bob</span> into <span class="group">backend</span></div>
-        <div class="row"><span class="seq">#1</span> <span class="gl repo">★</span> <span class="time">2026 Jan 06 09:14</span>  <span class="user">alice</span>  <span class="repo">initialized repo</span> <span class="hash">7f3a9c2e</span></div>
-      </div>
-      <div class="out out-status">
-        <div class="row"><span class="dim">.</span></div>
-        <div class="row"><span class="dim">├─</span> <span class="gl repo">✓</span> <span class="secret">.env</span> <span class="dim">(</span><span class="group">admin</span><span class="dim">)</span></div>
-        <div class="row"><span class="dim">╰─</span> <span class="dir">db</span></div>
-        <div class="row"><span class="dim">   ├─</span> <span class="gl warn">M</span> <span class="secret">prod.toml</span> <span class="dim">(</span><span class="group">backend, admin</span><span class="dim">)</span></div>
-        <div class="row"><span class="dim">   ╰─</span> <span class="gl repo">✓</span> <span class="secret">staging.toml</span> <span class="dim">(</span><span class="group">backend, ops</span><span class="dim">)</span></div>
-        <div class="row">  <span class="warn">1 modified</span> <span class="dim">·</span> <span class="repo">2 in sync</span></div>
-      </div>
+      <video class="demo-day" autoplay muted loop playsinline width="1500" height="760" aria-label="sesam demo">
+        <source src="../demo/landing-light.webm" type="video/webm" />
+        <source src="../demo/landing-light.mp4" type="video/mp4" />
+      </video>
+      <video class="demo-night" autoplay muted loop playsinline width="1500" height="760" aria-label="sesam demo">
+        <source src="../demo/landing-dark.webm" type="video/webm" />
+        <source src="../demo/landing-dark.mp4" type="video/mp4" />
+      </video>
     </div>
   </div>
 
@@ -859,66 +803,14 @@ h1 .fn-mark {
 </main>
 
 <script>
-// Replays the terminal, alternating between `sesam log` and `sesam status`:
-// type the command, stream that command's rows in, hold, then move on.
-(function () {
-  var typed = document.querySelector(".typed");
-  if (!typed) return;
-
-  var COMMANDS = [
-    { cmd: "sesam log",    out: document.querySelector(".out-log") },
-    { cmd: "sesam status --all", out: document.querySelector(".out-status") },
-  ].filter(function (c) { return c.out; });
-  if (!COMMANDS.length) return;
-
-  var rowsOf = function (c) {
-    return Array.prototype.slice.call(c.out.querySelectorAll(".row"));
-  };
-
-  // Respect reduced-motion: render the log output once, no looping.
-  if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-    typed.textContent = COMMANDS[0].cmd;
-    COMMANDS[0].out.classList.add("show");
-    rowsOf(COMMANDS[0]).forEach(function (r) { r.style.opacity = 1; });
-    return;
-  }
-
-  var sleep = function (ms) { return new Promise(function (res) { setTimeout(res, ms); }); };
-
-  async function loop() {
-    var i = 0;
-    while (true) {
-      var c = COMMANDS[i % COMMANDS.length];
-      var rows = rowsOf(c);
-
-      // reset: clear prompt, show only this command's (hidden) output
-      typed.textContent = "";
-      COMMANDS.forEach(function (other) { other.out.classList.remove("show"); });
-      rows.forEach(function (r) { r.style.opacity = 0; });
-      c.out.classList.add("show");
-      await sleep(700);
-
-      for (var k = 0; k < c.cmd.length; k++) {
-        typed.textContent += c.cmd[k];
-        await sleep(50);
-      }
-      await sleep(450);
-
-      for (var j = 0; j < rows.length; j++) {
-        rows[j].style.opacity = 1;
-        await sleep(173);
-      }
-
-      await sleep(2500);                                   // hold the output
-      typed.textContent = "";                              // clear the command too
-      rows.forEach(function (r) { r.style.opacity = 0; }); // fade out together
-      await sleep(900);                                    // pause before next
-      i++;
-    }
-  }
-
-  loop();
-})();
+// Reduced motion: no autoplay, the visitor starts the demo from its controls.
+if (window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches) {
+  document.querySelectorAll(".term video").forEach(function (v) {
+    v.removeAttribute("autoplay");
+    v.pause();
+    v.controls = true;
+  });
+}
 
 // Easter egg: clicking the sun (day) or moon (night) toggles the theme. The
 // current theme may come from an explicit choice (data-theme) or, if unset,

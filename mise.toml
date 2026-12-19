@@ -11,6 +11,9 @@ git-cliff = "2.13.1"
 # release (local, via `task release`):
 goreleaser = "2.17.0"
 
+# demo (task demo), also needs ffmpeg and starship:
+vhs = "2.0.1"
+
 # docs:
 cargo-binstall = "1.19.1"
 mdbook = "0.4.52"

@@ -144,6 +144,30 @@ tasks:
     cmds:
       - git diff --exit-code -- cli/manual/ docs/src/cli_ref.md docs/src/config_ref.md
 
+  demo:
+    desc: "Render the README and the landing page demo (both themes, or one - task demo THEME=dark|light)"
+    cmds:
+      - task: demo:readme
+      - task: demo:landing
+
+  demo:readme:
+    desc: "Render the README/social demo as GIF + MP4 (THEME=dark|light, default both)"
+    vars:
+      THEMES: '{{.THEME | default "dark light"}}'
+    cmds:
+      - for: { var: THEMES }
+        cmd: vhs docs/demo/{{.ITEM}}.tape
+
+  demo:landing:
+    desc: "Render the opensesam.org demo with a plain prompt as WebM + MP4 (THEME=dark|light, default both)"
+    vars:
+      THEMES: '{{.THEME | default "dark light"}}'
+    env:
+      DEMO_PROMPT: simple
+    cmds:
+      - for: { var: THEMES }
+        cmd: vhs docs/demo/{{.ITEM}}.tape -o docs/demo/landing-{{.ITEM}}.webm -o docs/demo/landing-{{.ITEM}}.mp4
+
   vuln:
     desc: Scan dependencies and stdlib usage for known vulnerabilities (govulncheck)
     cmds:

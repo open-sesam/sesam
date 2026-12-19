@@ -41,7 +41,7 @@ func HandleInit(ctx context.Context, cmd *cli.Command) (err error) {
 			RevealOverride:  sesamConf.RevealMode(cmd.String("reveal-override")),
 		},
 		InitStep: func(format string, args ...any) {
-			prefix := output.String("✓ ").Foreground(output.Color("#008000")).String()
+			prefix := output.String("✓ ").Foreground(output.Color(colorGreen)).String()
 			format = prefix + format + "\n"
 			fmt.Printf(format, args...)
 		},
@@ -84,7 +84,7 @@ func HandleInit(ctx context.Context, cmd *cli.Command) (err error) {
 		slog.Warn("close repo failed", slog.Any("error", closeErr))
 	}()
 
-	fmt.Print(output.String(asciiLogo).Foreground(termenv.ANSIBrightGreen))
+	fmt.Print(output.String(asciiLogo).Foreground(termenv.ANSIGreen))
 
 	if len(ids) == 0 {
 		return nil
@@ -106,7 +106,7 @@ func HandleInit(ctx context.Context, cmd *cli.Command) (err error) {
 		}
 
 		out := termenv.NewOutput(os.Stdout)
-		export := out.String(`export SESAM_ID="`+id).Foreground(termenv.ANSIBrightBlue).String() + `"`
+		export := out.String(`export SESAM_ID="`+id).Foreground(termenv.ANSIBlue).String() + `"`
 		fmt.Println()
 		printInfo("Tip: Put %s in your shell config", export)
 	}

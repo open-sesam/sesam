@@ -117,11 +117,11 @@ func printReport(opts repo.VerifyOptions, report *repo.VerifyReport) {
 	out := termenv.NewOutput(os.Stdout)
 
 	orange := func(s string) string {
-		return out.String(s).Foreground(out.Color("#B08000")).String()
+		return out.String(s).Foreground(out.Color(colorYellow)).String()
 	}
 
 	red := func(s string) string {
-		return out.String(s).Foreground(out.Color("#800000")).String()
+		return out.String(s).Foreground(out.Color(colorRed)).String()
 	}
 
 	// Passed checks get a check mark instead of the info prefix; -q still hides them.
@@ -130,7 +130,7 @@ func printReport(opts repo.VerifyOptions, report *repo.VerifyReport) {
 		if !slog.Default().Enabled(context.Background(), slog.LevelInfo) {
 			return
 		}
-		green := stderr.Color("#008000")
+		green := stderr.Color(colorGreen)
 		fmt.Fprintf(os.Stderr, "%s %s: %s\n",
 			stderr.String("✓").Foreground(green), check, stderr.String("ok").Foreground(green))
 	}

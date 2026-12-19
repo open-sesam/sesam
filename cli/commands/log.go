@@ -127,10 +127,10 @@ func shortKeyMaterial(key string, full bool) string {
 // (+ add, - remove, ~ change, → rename, ★ init, ✓ seal); color encodes the
 // object (cyan = user, magenta = secret, green = repo/seal).
 func describeLogEntry(out *termenv.Output, e *core.AuditEntrySigned, full bool) logLine {
-	userColor := termenv.ANSIBrightCyan
-	secretColor := termenv.ANSIBrightMagenta
-	repoColor := termenv.ANSIBrightGreen
-	groupColor := termenv.ANSIBrightYellow
+	userColor := termenv.ANSICyan
+	secretColor := termenv.ANSIMagenta
+	repoColor := termenv.ANSIGreen
+	groupColor := termenv.ANSIYellow
 	dim := out.Color(colorGrey)
 
 	c := func(v any, col termenv.Color) string {
@@ -317,8 +317,8 @@ func HandleLog(ctx context.Context, cmd *cli.Command, r *repo.Repo) error {
 // renderFlatLog renders one aligned line per entry, newest first.
 func renderFlatLog(out *termenv.Output, entries []*core.AuditEntrySigned, full bool) string {
 	dim := out.Color(colorGrey)
-	timeColor := out.Color("#008000")
-	userColor := termenv.ANSIBrightCyan
+	timeColor := out.Color(colorGreen)
+	userColor := termenv.ANSICyan
 
 	t := table.NewWriter()
 	t.SuppressTrailingSpaces()
@@ -367,8 +367,8 @@ func renderFlatLog(out *termenv.Output, entries []*core.AuditEntrySigned, full b
 // the day they arrived and show their own date on the line.
 func renderGroupedLog(out *termenv.Output, entries []*core.AuditEntrySigned, full bool, now time.Time) string {
 	dim := out.Color(colorGrey)
-	timeColor := out.Color("#008000")
-	sealColor := termenv.ANSIBrightGreen
+	timeColor := out.Color(colorGreen)
+	sealColor := termenv.ANSIGreen
 
 	// Newest first, so the first entry has the widest seq id.
 	seqWidth := 0

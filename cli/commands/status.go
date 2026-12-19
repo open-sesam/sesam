@@ -100,7 +100,7 @@ func glyphFor(state repo.SecretState) (glyph, color string) {
 	case repo.SecretStateNotInSync:
 		return "M", colorYellow // modified - needs seal
 	case repo.SecretStateStale:
-		return "S", "#00AAFF" // stale - the object moved on, reveal takes it
+		return "S", colorBlue // stale - the object moved on, reveal takes it
 	case repo.SecretStateRecipientsChanged:
 		return "R", colorYellow // recipients changed - needs reseal
 	case repo.SecretStateFileModeChanged:
@@ -108,7 +108,7 @@ func glyphFor(state repo.SecretState) (glyph, color string) {
 	case repo.SecretStateNoSealedPath:
 		return "A", colorGreen // added - never sealed
 	case repo.SecretStateNoRevealedPath:
-		return "∅", "#00AAFF" // sealed, not revealed here
+		return "∅", colorBlue // sealed, not revealed here
 	case repo.SecretStateUserHasNoAccess:
 		return "x", colorRed // not a recipient
 	case repo.SecretStateInSync:
@@ -180,7 +180,7 @@ func (n *statusNode) emit(out *termenv.Output, l list.Writer, showUsers bool) {
 			continue
 		}
 
-		l.AppendItem(out.String(name + "/").Foreground(out.Color("#888888")).String())
+		l.AppendItem(out.String(name + "/").Foreground(out.Color(colorGrey)).String())
 		l.Indent()
 		child.emit(out, l, showUsers)
 		l.UnIndent()
@@ -240,7 +240,7 @@ func printStatusTree(w *strings.Builder, sesamDir string, status *repo.Status, a
 		l.SetStyle(style)
 		root.emit(out, l, showUsers)
 
-		fmt.Fprintln(w, out.String(".").Foreground(out.Color("#888888")).String())
+		fmt.Fprintln(w, out.String(".").Foreground(out.Color(colorGrey)).String())
 		fmt.Fprintln(w, l.Render())
 	}
 

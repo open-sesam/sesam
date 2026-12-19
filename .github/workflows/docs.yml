@@ -97,6 +97,9 @@ jobs:
           cp docs/landing/index.html docs/landing/bg.png docs/landing/bg.webp public/
           cp docs/src/sesam_bg.png docs/src/arabic-pattern.svg docs/src/arabic-pattern-dark.svg public/
           cp docs/book/favicon.svg docs/book/favicon.png public/
+          # The landing page plays the demo (task demo:landing) from /demo/.
+          mkdir -p public/demo
+          cp docs/demo/landing-dark.webm docs/demo/landing-dark.mp4 docs/demo/landing-light.webm docs/demo/landing-light.mp4 public/demo/
 
       # One book per vX.Y.Z tag under /docs/<tag>/, plus the version dropdown
       # injected into every page (main at /docs/ included).

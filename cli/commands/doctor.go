@@ -1016,8 +1016,8 @@ func runCheckRecursive(check DoctorCheck, depth int, skipped bool, out *termenv.
 func printSummary(out *termenv.Output, sum *doctorSummary) {
 	fmt.Printf("## Summary\n\n")
 
-	color := func(text, hex string) string {
-		return out.String(text).Foreground(out.Color(hex)).String()
+	color := func(text, c string) string {
+		return out.String(text).Foreground(out.Color(c)).String()
 	}
 
 	parts := []string{
