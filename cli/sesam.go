@@ -322,7 +322,7 @@ we assume 'sesam show path/to/secret' as convenience.`,
 				Category: catSecrets,
 				Flags:    flagsListSecrets,
 				Action:   commands.WithRepoAllowNoGit(commands.HandleListSecrets),
-				Usage:    "List known secrets and metadata",
+				Usage:    "List secrets below the current directory and their metadata",
 				Arguments: []cli.Argument{
 					&cli.StringArgs{
 						Name:      "dir",

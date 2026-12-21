@@ -339,7 +339,14 @@ var flagsKill = []cli.Flag{
 }
 
 // flagsListSecrets contains output controls for secret listing.
-var flagsListSecrets = []cli.Flag{flagJSON}
+var flagsListSecrets = []cli.Flag{
+	&cli.BoolFlag{
+		Name:    "all",
+		Aliases: []string{"a"},
+		Usage:   "List every secret, not only those below the current directory",
+	},
+	flagJSON,
+}
 
 // flagsListUsers contains output controls for user listing.
 var flagsListUsers = []cli.Flag{flagJSON}

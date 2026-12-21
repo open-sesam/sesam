@@ -2,6 +2,7 @@ package commands
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"sort"
@@ -14,7 +15,18 @@ import (
 
 // HandleListSecrets prints tracked secret metadata.
 func HandleListSecrets(ctx context.Context, cmd *cli.Command, r *repo.Repo) error {
-	dirs, err := toRepoPaths(r.SesamDir(), cmd.StringArgs("dir"))
+	args := cmd.StringArgs("dir")
+	all := cmd.Bool("all")
+	if all && len(args) > 0 {
+		return errors.New("--all lists every secret, it takes no paths")
+	}
+
+	// Like `git ls-files`: without paths, list what is below the cwd.
+	if !all && len(args) == 0 {
+		args = []string{"."}
+	}
+
+	dirs, err := toRepoPaths(r.SesamDir(), args)
 	if err != nil {
 		return err
 	}

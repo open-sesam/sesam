@@ -221,6 +221,9 @@ sesam ls
 ╰─────────────────────────────────┴───────────────┴───────────┴────────┴─────────────╯
 ```
 
+Like `git ls-files`, `sesam ls` only lists the secrets below the current
+directory. Pass paths to list those instead, or `--all` to list every secret.
+
 You can also use the ``--json`` switch to print it in a more scriptable way.
 The description comes from the config, if filled.
 

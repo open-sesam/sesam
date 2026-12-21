@@ -464,7 +464,10 @@ Show objects managed by sesam
 \fB--wait, -w\fP: Wait for the password to be cleared instead of forking to the background
 
 .SS ls
-List known secrets and metadata
+List secrets below the current directory and their metadata
+
+.PP
+\fB--all, -a\fP: List every secret, not only those below the current directory
 
 .PP
 \fB--help, -h\fP: show help
@@ -1250,6 +1253,10 @@ sesam ls
 │                                 │               │           │        │ 3 secrets   │
 ╰─────────────────────────────────┴───────────────┴───────────┴────────┴─────────────╯
 .EE
+
+.PP
+Like \fBgit ls-files\fR, \fBsesam ls\fR only lists the secrets below the current
+directory. Pass paths to list those instead, or \fB--all\fR to list every secret.
 
 .PP
 You can also use the \fB--json\fR switch to print it in a more scriptable way.

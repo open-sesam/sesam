@@ -311,7 +311,9 @@ Show objects managed by sesam
 
 ## ls
 
-List known secrets and metadata
+List secrets below the current directory and their metadata
+
+**--all, -a**: List every secret, not only those below the current directory
 
 **--help, -h**: show help
 

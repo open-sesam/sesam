@@ -368,7 +368,9 @@ Show objects managed by sesam
 
 ### ls
 
-List known secrets and metadata
+List secrets below the current directory and their metadata
+
+**--all, -a**: List every secret, not only those below the current directory
 
 **--help, -h**: show help
 
@@ -996,6 +998,9 @@ sesam ls
 │                                 │               │           │        │ 3 secrets   │
 ╰─────────────────────────────────┴───────────────┴───────────┴────────┴─────────────╯
 ```
+
+Like `git ls-files`, `sesam ls` only lists the secrets below the current
+directory. Pass paths to list those instead, or `--all` to list every secret.
 
 You can also use the ``--json`` switch to print it in a more scriptable way.
 The description comes from the config, if filled.
