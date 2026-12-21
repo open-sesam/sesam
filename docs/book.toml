@@ -1,7 +1,7 @@
 [book]
-title = "Sesam - a clever git secrets manager"
+title = "Sesam - a git-native secrets manager"
 authors = ["Chris Pahl"]
-description = "Documentation for sesam, a git-based secret manager"
+description = "Documentation for sesam, a git-native secret manager"
 language = "en"
 
 [preprocessor.admonish]
@@ -23,7 +23,7 @@ time-format = "%H:%M:%S"
 # Use HEAD, not a branch name: CI checks out a detached HEAD (no local "main"
 # ref), so "main" would make gitinfo fail and render "Built unknown • commit:".
 branch = "HEAD"
-hyperlink = true         # make hash/branch clickable when possible
+hyperlink = true # make hash/branch clickable when possible
 
 # optional timezone handling
 timezone = "local" # "local" (default) | "utc" | "source" | "fixed:+02:00"

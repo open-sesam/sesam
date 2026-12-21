@@ -1,4 +1,4 @@
-# sesam: A clever git secrets manager
+# sesam: A git-native secrets manager
 
 [![CI](https://github.com/open-sesam/sesam/actions/workflows/ci.yml/badge.svg)](https://github.com/open-sesam/sesam/actions/workflows/ci.yml)
 [![Docs](https://img.shields.io/badge/docs-mdBook-blue)](https://opensesam.org/docs/)
@@ -19,7 +19,7 @@
 </p>
 
 > [!WARNING]  
-> This software is not at version 1.0. It works well enough for us (we use it at our company), but consider it as open beta.
+> This software is not at version 1.0. It works well enough for us (we use it at our company), but consider it an open beta.
 > There is no guarantee before v1.0 that APIs and storage will stay fully backwards compatible, although we aim to avoid that.
 > Use at your own risk for now. If you decide to already use it, then we would be happy about short feedback on your use-case.
 
