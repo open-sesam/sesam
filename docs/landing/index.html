@@ -21,7 +21,7 @@
 <!-- Open Graph / social -->
 <meta property="og:type" content="website" />
 <meta property="og:title" content="sesam - a git-native secrets manager" />
-<meta property="og:description" content="Encrypted, multi-user secrets that live in your git repo." />
+<meta property="og:description" content="Secrets in git, with access control and a tamper-proof audit log." />
 <meta property="og:url" content="https://opensesam.org/" />
 <meta property="og:image" content="https://opensesam.org/social_preview.png" />
 
@@ -259,6 +259,12 @@ h1 {
 }
 h1 .open {
     color: var(--gold); font-weight: 500;
+}
+/* pronunciation under the wordmark; pulls up into h1's bottom margin */
+.pron {
+  margin: -0.8cm 0 0.6cm;
+  font-size: 0.95rem;
+  color: var(--text-muted);
 }
 h1 .fn-mark {
   font-size: 0.3em;
@@ -772,7 +778,8 @@ h1 .fn-mark {
 </div>
 <main>
   <h1><span class="open">open</span>sesam</h1>
-  <p class="tagline">Encrypted, multi-user secrets that <br /><b>live in your git repo</b>.</p>
+  <p class="pron">sesam [ˈzeːzam], <i>ZAY-zahm</i></p>
+  <p class="tagline">Secrets in git, <br /><b>with access control <br />and a <span style="white-space: nowrap">tamper-proof</span> audit log</b>.</p>
 
   <nav class="subnav">
     <a href="/docs/whatis.html">What is it?</a> ·

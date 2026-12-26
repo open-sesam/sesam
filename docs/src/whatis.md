@@ -110,4 +110,7 @@ In this story the cave opens upon calling the passphrase *"Open, Sesam!"* reveal
 
 You see this scene depicted on the [landing page](https://opensesam.org/).
 
+`sesam` is the german (and scandinavian way) of writing *sesame*. We pronounce
+it the German way: [ˈzeːzam], roughly *ZAY-zahm*.
+
 The logo is a sesame pod, with the seeds replaced by cute little keys.

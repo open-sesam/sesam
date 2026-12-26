@@ -9,7 +9,7 @@
 
 ![Sesam](sesam.png)
 
-<p align="center"><b>Encrypted, multi-user secrets that live in your git repo</b></p>
+<p align="center"><b>Secrets in git, with access control and a tamper-proof audit log</b></p>
 
 <p align="center">
   <a href="https://opensesam.org/docs/">Documentation</a> ·
@@ -25,7 +25,7 @@
 
 # What is it?
 
-`sesam` is a tool to manage `secret` (as in encrypted) files in `git`, so that
+`sesam` (pronounced [ˈzeːzam], *ZAY-zahm*) is a tool to manage `secret` (as in encrypted) files in `git`, so that
 no unauthorised persons have access to them. Other than a password manager,
 which targets a single user, it is targeting teams that need access to a set of
 secrets. It is more capable [than existing decentralized secret
