@@ -400,7 +400,9 @@ type DetailSecretRemove struct {
 //
 // Note:
 //
-// - FilesSealed, Sealed, Kept and NoAccess are purely informative.
+//   - FilesSealed, Sealed, Kept and NoAccess are purely informative.
+//   - Every path in NeedsRotationAndChanged must need rotation and be sealable
+//     by the author.
 type DetailSeal struct {
 	// This hash is build from the sorted list of all signature footers after seal.
 	RootHash string `json:"root_hash"`
@@ -414,6 +416,10 @@ type DetailSeal struct {
 	Sealed   int `json:"sealed,omitzero"`
 	Kept     int `json:"kept,omitzero"`
 	NoAccess int `json:"no_access,omitzero"`
+
+	// NeedsRotationAndChanged lists the secrets that needed rotation and whose
+	// plaintext this seal changed, sorted.
+	NeedsRotationAndChanged []string `json:"needs_rotation_and_changed,omitzero"`
 }
 
 // MergeAction records what a merge did with one of theirs' entries, or the kind

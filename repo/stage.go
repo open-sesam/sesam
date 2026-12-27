@@ -441,7 +441,7 @@ func (s *Stage) Seal(ctx context.Context, opts SealOpts) (*SealResult, error) {
 	advice := make(map[string]core.SealAdvice, len(states))
 	for p, state := range states {
 		if force[p] {
-			advice[p] = core.AdviceChanged
+			advice[p] = core.AdviceForced
 			continue
 		}
 

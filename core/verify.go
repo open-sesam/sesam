@@ -1221,6 +1221,19 @@ func verifySeal(log *AuditLog, state *VerifiedState, entry *AuditEntrySigned) er
 		return fmt.Errorf("parse detail: %w", err)
 	}
 
+	for _, path := range sealDetails.NeedsRotationAndChanged {
+		secret, ok := state.SecretExists(path)
+		if !ok || len(secret.Rotation) == 0 {
+			return fmt.Errorf("seal lists %q as changed, but it does not need rotation (seq_id=%d)", path, entry.SeqID)
+		}
+
+		if !state.SealerAuthorized(entry.ChangedBy, path) {
+			return fmt.Errorf("user %s has no access to %q, cannot seal it (seq_id=%d)", entry.ChangedBy, path, entry.SeqID)
+		}
+
+		secret.ChangedAt = entry.SeqID
+	}
+
 	state.SealRequiredSeqID = 0
 	state.LastSealRootHash = sealDetails.RootHash
 	return nil

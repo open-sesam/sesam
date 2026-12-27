@@ -2248,3 +2248,49 @@ func TestVerifyMarkNeedsRotateNegative(t *testing.T) {
 		})
 	}
 }
+
+func TestVerifySealNeedsRotationAndChanged(t *testing.T) {
+	tests := []struct {
+		name    string
+		mark    bool
+		sealer  string
+		wantErr string
+	}{
+		{name: "flagged secret moves ChangedAt", mark: true, sealer: "admin"},
+		{name: "unflagged secret is rejected", sealer: "admin", wantErr: "does not need rotation"},
+		{name: "sealer without access is rejected", mark: true, sealer: "bob", wantErr: "no access"},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			sesamDir := testRepo(t)
+			admin := newTestUser(t, "admin")
+			al := initAuditLog(t, sesamDir, admin)
+			bob := newTestUser(t, "bob")
+			tellUser(t, al, admin, bob, []string{"dev"})
+			_, err := al.AddEntry(admin.Signer, newAuditEntry("admin", &DetailSecretAdd{RevealedPath: "s/admin"}), nil)
+			require.NoError(t, err)
+			if tc.mark {
+				_, err = al.AddEntry(admin.Signer, newAuditEntry("admin", &DetailMarkNeedsRotate{RevealedPath: "s/admin"}), nil)
+				require.NoError(t, err)
+			}
+
+			signer := map[string]*testUser{"admin": admin, "bob": bob}[tc.sealer]
+			seal, err := al.AddEntry(signer.Signer, newAuditEntry(tc.sealer, &DetailSeal{
+				RootHash: "x", NeedsRotationAndChanged: []string{"s/admin"},
+			}), nil)
+			require.NoError(t, err)
+
+			if tc.wantErr != "" {
+				require.ErrorContains(t, verifyStateFail(t, al, EmptyKeyring()), tc.wantErr)
+				return
+			}
+
+			state := verifyState(t, al, EmptyKeyring())
+			sec, ok := state.SecretExists("s/admin")
+			require.True(t, ok)
+			require.Equal(t, seal.SeqID, sec.ChangedAt)
+			require.Equal(t, RotationProbablyDone, sec.RotationState())
+		})
+	}
+}

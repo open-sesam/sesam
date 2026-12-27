@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 
@@ -65,6 +66,9 @@ const (
 
 	// AdviceKeep: the plaintext is older than the object, leave the object alone.
 	AdviceKeep
+
+	// AdviceForced: seal it without knowing whether the plaintext changed.
+	AdviceForced
 )
 
 // sealOutcome is what Seal did with one secret, counted into DetailSeal.
@@ -74,6 +78,9 @@ const (
 	sealKept sealOutcome = iota
 	sealResealed
 	sealNoAccess
+
+	// sealChanged is sealResealed for a plaintext known to differ from the object.
+	sealChanged
 )
 
 // ObjectMatch is how the plaintext of a secret relates to one sealed object -
@@ -286,6 +293,7 @@ func (sm *SecretManager) Seal(ctx context.Context, all bool, advice map[string]S
 	wanted := make(map[string]bool, len(sm.State.Secrets))
 	sigs := make([]*secretFooter, 0, len(sm.State.Secrets))
 	outcomes := map[sealOutcome]int{}
+	var changed []string
 
 	for _, vsecret := range sm.State.Secrets {
 		errg.Go(func() error {
@@ -302,6 +310,9 @@ func (sm *SecretManager) Seal(ctx context.Context, all bool, advice map[string]S
 			wanted[sm.cryptPath(vsecret.RevealedPath)] = true
 			sigs = append(sigs, sig)
 			outcomes[outcome]++
+			if outcome == sealChanged && vsecret.RotationState() == RotationNeeded {
+				changed = append(changed, vsecret.RevealedPath)
+			}
 			mu.Unlock()
 			return nil
 		})
@@ -327,14 +338,16 @@ func (sm *SecretManager) Seal(ctx context.Context, all bool, advice map[string]S
 		return nil
 	}
 
+	slices.Sort(changed)
 	return sm.State.FeedEntry(
 		sm.Signer,
 		newAuditEntry(sm.Signer.UserName(), &DetailSeal{
-			RootHash:    rootHash,
-			FilesSealed: len(sigs),
-			Sealed:      outcomes[sealResealed],
-			Kept:        outcomes[sealKept],
-			NoAccess:    outcomes[sealNoAccess],
+			RootHash:                rootHash,
+			FilesSealed:             len(sigs),
+			Sealed:                  outcomes[sealResealed] + outcomes[sealChanged],
+			Kept:                    outcomes[sealKept],
+			NoAccess:                outcomes[sealNoAccess],
+			NeedsRotationAndChanged: changed,
 		}),
 	)
 }
@@ -357,17 +370,17 @@ func (sm *SecretManager) sealOrPreserve(revealedPath string, all bool, advice Se
 	case err == nil:
 		sealer := sm.Signer.UserName()
 		if sm.State.SealerAuthorized(sealer, revealedPath) {
-			seal, footer, err := sm.decideSeal(revealedPath, all, advice)
+			outcome, footer, err := sm.decideSeal(revealedPath, all, advice)
 			if err != nil {
 				return nil, 0, fmt.Errorf("failed to check whether reseal is needed: %w", err)
 			}
 
-			if !seal {
+			if outcome == sealKept {
 				return footer, sealKept, nil
 			}
 
 			footer, err = sealSecret(sm, revealedPath, sm.recipientsFor(revealedPath), dest, sealer)
-			return footer, sealResealed, err
+			return footer, outcome, err
 		}
 
 		// Expected for non-recipients: they cannot re-seal what they cannot
@@ -442,29 +455,36 @@ func (sm *SecretManager) resealObject(revealedPath, dest string, footer *secretF
 	return footer, sealResealed, err
 }
 
-// decideSeal says whether the plaintext at revealedPath has to be sealed. When
-// it read the existing object's footer on the way, it hands that back so the
-// caller need not read it again.
-func (sm *SecretManager) decideSeal(revealedPath string, all bool, advice SealAdvice) (bool, *secretFooter, error) {
+// decideSeal says whether the plaintext at revealedPath has to be sealed
+// (sealKept if not), and whether it is known to have changed (sealChanged).
+// When it read the existing object's footer on the way, it hands that back so
+// the caller need not read it again.
+func (sm *SecretManager) decideSeal(revealedPath string, all bool, advice SealAdvice) (sealOutcome, *secretFooter, error) {
 	switch {
-	case all, advice == AdviceChanged:
-		return true, nil, nil
+	case all, advice == AdviceForced:
+		return sealResealed, nil, nil
+	case advice == AdviceChanged:
+		return sealChanged, nil, nil
 	case advice == AdviceKeep, advice == AdviceUnchanged:
 		footer, err := sm.readSecretFooter(sm.cryptPath(revealedPath))
 		if errors.Is(err, os.ErrNotExist) {
 			// Nothing to keep or compare with; the plaintext is all there is.
-			return true, nil, nil
+			return sealChanged, nil, nil
 		}
 		if err != nil {
-			return false, nil, err
+			return sealKept, nil, err
 		}
 
 		if advice == AdviceKeep {
-			return false, footer, nil
+			return sealKept, footer, nil
 		}
 
 		outdated, err := sm.footerOutdated(footer, revealedPath)
-		return outdated, footer, err
+		if outdated {
+			return sealResealed, footer, err
+		}
+
+		return sealKept, footer, err
 	default:
 		return sm.needsSeal(revealedPath)
 	}
@@ -810,48 +830,56 @@ func openForShow(root *os.Root, path string) (*os.File, error) {
 
 // needsSeal is the fallback when nothing is known about a plaintext: the object
 // has to be resealed if the recipients changed or the plaintext is not what it
-// was sealed from. A missing plaintext or object counts as "needs seal" rather
-// than an error. When the object is read, its footer is returned so the caller
+// was sealed from (sealChanged). A missing plaintext or object counts as "needs
+// seal" rather than an error. When the object is read, its footer is returned so the caller
 // can reuse it instead of reading it again.
 //
 // The recipient check works off the signed footer alone (no decryption), so it
 // holds even when the current sealer cannot read the existing object; only the
 // plaintext comparison decrypts the sealed file's age key.
-func (sm *SecretManager) needsSeal(revealedPath string) (bool, *secretFooter, error) {
+func (sm *SecretManager) needsSeal(revealedPath string) (sealOutcome, *secretFooter, error) {
 	// TODO: During seal we can get the file key directly without re-reading, should be a parameter here.
 	sealFd, err := sm.root.Open(sm.cryptPath(revealedPath))
 	if errors.Is(err, os.ErrNotExist) {
-		return true, nil, nil
+		return sealChanged, nil, nil
 	}
 	if err != nil {
-		return false, nil, err
+		return sealKept, nil, err
 	}
 	defer closeLogged(sealFd)
 
 	if _, err := sm.root.Stat(revealedPath); err != nil {
 		if errors.Is(err, os.ErrNotExist) {
-			return true, nil, nil
+			return sealResealed, nil, nil
 		}
 
-		return false, nil, err
+		return sealKept, nil, err
 	}
 
 	_, footer, err := readFooter(sealFd)
 	if err != nil {
-		return false, nil, err
+		return sealKept, nil, err
 	}
 
+	// An outdated footer is resealed without comparing: whether the content
+	// changed stays unknown rather than costing a decrypt.
 	outdated, err := sm.footerOutdated(footer, revealedPath)
-	if err != nil || outdated {
-		return outdated, footer, err
+	if err != nil {
+		return sealKept, footer, err
+	}
+	if outdated {
+		return sealResealed, footer, nil
 	}
 
 	matches, err := sm.plaintextMatches(revealedPath, sealFd, footer)
 	if err != nil {
-		return false, footer, err
+		return sealKept, footer, err
+	}
+	if matches {
+		return sealKept, footer, nil
 	}
 
-	return !matches, footer, nil
+	return sealChanged, footer, nil
 }
 
 // MatchObject compares the plaintext at revealedPath with one sealed object,

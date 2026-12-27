@@ -1197,57 +1197,57 @@ func TestNeedsSeal(t *testing.T) {
 
 	t.Run("identical content needs no seal and returns the footer", func(t *testing.T) {
 		mgr, path := seal(t, "secret-value")
-		needs, footer, err := mgr.needsSeal(path)
+		outcome, footer, err := mgr.needsSeal(path)
 		require.NoError(t, err)
-		require.False(t, needs)
+		require.Equal(t, sealKept, outcome)
 		require.NotNil(t, footer, "footer must be returned so the caller can reuse it")
 	})
 
 	t.Run("empty content round-trips as unchanged", func(t *testing.T) {
 		mgr, path := seal(t, "")
-		needs, _, err := mgr.needsSeal(path)
+		outcome, _, err := mgr.needsSeal(path)
 		require.NoError(t, err)
-		require.False(t, needs)
+		require.Equal(t, sealKept, outcome)
 	})
 
 	t.Run("modified content needs a seal", func(t *testing.T) {
 		mgr, path := seal(t, "secret-value")
 		writeSecret(t, mgr.SesamDir, path, "secret-value-CHANGED")
-		needs, _, err := mgr.needsSeal(path)
+		outcome, _, err := mgr.needsSeal(path)
 		require.NoError(t, err)
-		require.True(t, needs)
+		require.Equal(t, sealChanged, outcome)
 	})
 
 	t.Run("trailing whitespace change is detected", func(t *testing.T) {
 		mgr, path := seal(t, "value")
 		writeSecret(t, mgr.SesamDir, path, "value ")
-		needs, _, err := mgr.needsSeal(path)
+		outcome, _, err := mgr.needsSeal(path)
 		require.NoError(t, err)
-		require.True(t, needs)
+		require.Equal(t, sealChanged, outcome)
 	})
 
 	t.Run("missing revealed file needs a seal, not an error", func(t *testing.T) {
 		mgr, path := seal(t, "x")
 		require.NoError(t, os.Remove(filepath.Join(mgr.SesamDir, path)))
-		needs, _, err := mgr.needsSeal(path)
+		outcome, _, err := mgr.needsSeal(path)
 		require.NoError(t, err)
-		require.True(t, needs)
+		require.Equal(t, sealResealed, outcome)
 	})
 
 	t.Run("missing sealed file needs a seal, not an error", func(t *testing.T) {
 		mgr, path := seal(t, "x")
 		require.NoError(t, os.Remove(filepath.Join(mgr.SesamDir, mgr.cryptPath(path))))
-		needs, _, err := mgr.needsSeal(path)
+		outcome, _, err := mgr.needsSeal(path)
 		require.NoError(t, err)
-		require.True(t, needs)
+		require.Equal(t, sealChanged, outcome)
 	})
 
 	t.Run("recipient set change needs a seal without decrypting", func(t *testing.T) {
 		mgr, path := seal(t, "x")
 
-		needs, _, err := mgr.needsSeal(path)
+		outcome, _, err := mgr.needsSeal(path)
 		require.NoError(t, err)
-		require.False(t, needs)
+		require.Equal(t, sealKept, outcome)
 
 		// Add a recipient to the secret's access: the plaintext is untouched,
 		// but recipientsFor now differs from the sealed footer's hash.
@@ -1255,9 +1255,9 @@ func TestNeedsSeal(t *testing.T) {
 		mustAddRecipient(t, mgr.Keyring, bob.Name, bob.Recipient)
 		mgr.State.addUser(VerifiedUser{Membership: Membership{Name: bob.Name, Groups: []string{"admin"}}})
 
-		needs, footer, err := mgr.needsSeal(path)
+		outcome, footer, err := mgr.needsSeal(path)
 		require.NoError(t, err)
-		require.True(t, needs)
+		require.Equal(t, sealResealed, outcome)
 		require.NotNil(t, footer)
 	})
 
@@ -1270,9 +1270,9 @@ func TestNeedsSeal(t *testing.T) {
 		data[bytes.LastIndexByte(data, '\n')-1] ^= 0xff
 		require.NoError(t, os.WriteFile(obj, data, 0o600))
 
-		needs, _, err := mgr.needsSeal(path)
+		outcome, _, err := mgr.needsSeal(path)
 		require.NoError(t, err)
-		require.True(t, needs)
+		require.Equal(t, sealResealed, outcome)
 	})
 }
 
@@ -1477,4 +1477,56 @@ func TestSecretUnmarkNeedsRotateRefusesUnflagged(t *testing.T) {
 	db, ok := mgr.State.SecretExists("secrets/test")
 	require.True(t, ok)
 	require.Equal(t, RotationNotNeeded, db.RotationState())
+}
+
+// TestSealRecordsRotatedSecrets pins when a seal says a secret that needed
+// rotation got new content: only when it knows the plaintext changed.
+func TestSealRecordsRotatedSecrets(t *testing.T) {
+	tests := []struct {
+		name    string
+		mark    bool
+		change  bool
+		all     bool
+		advice  SealAdvice
+		changed []string
+	}{
+		{name: "flagged and changed", mark: true, change: true, changed: []string{"secrets/test"}},
+		{name: "flagged and advised as changed", mark: true, change: true, advice: AdviceChanged, changed: []string{"secrets/test"}},
+		{name: "flagged but unchanged", mark: true},
+		{name: "changed but not flagged", change: true},
+		{name: "seal --all does not know", mark: true, change: true, all: true},
+		{name: "forced seal does not know", mark: true, change: true, advice: AdviceForced},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			mgr := sealedSecretManager(t)
+			if tc.mark {
+				require.NoError(t, mgr.SecretMarkNeedsRotate("secrets/test", ""))
+			}
+			if tc.change {
+				writeSecret(t, mgr.SesamDir, "secrets/test", "rotated")
+			}
+
+			before := len(mgr.AuditLog.Entries)
+			require.NoError(t, mgr.Seal(t.Context(), tc.all, map[string]SealAdvice{"secrets/test": tc.advice}))
+
+			var changed []string
+			if len(mgr.AuditLog.Entries) > before {
+				seal, err := parseDetail[DetailSeal](&mgr.AuditLog.Entries[len(mgr.AuditLog.Entries)-1])
+				require.NoError(t, err)
+				changed = seal.NeedsRotationAndChanged
+			}
+			require.Equal(t, tc.changed, changed)
+
+			sec, ok := mgr.State.SecretExists("secrets/test")
+			require.True(t, ok)
+			switch {
+			case tc.changed != nil:
+				require.Equal(t, RotationProbablyDone, sec.RotationState())
+			case tc.mark:
+				require.Equal(t, RotationNeeded, sec.RotationState())
+			}
+		})
+	}
 }
