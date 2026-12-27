@@ -2212,7 +2212,7 @@ We can model such a case using \fBtemplate secrets\fP:
 \fBWarning\fP
 
 .PP
-This feature is not yet implemented.
+Automated rotation is not yet implemented; sesam only tracks which secrets need it.
 
 .PP
 If you like, you can have a look at the plan to implement it here
@@ -2248,6 +2248,37 @@ For example, an ssh key that was rotated needs to be changed in \fIauthorized_ke
 
 .PP
 In reality there is therefore no way to not rotate and swap secrets from time to time. We gave \fBsesam\fR therefore features that help with automating this tedious process.
+
+.SS Tracking what needs rotation
+sesam flags a secret for rotation when someone who could read it loses access:
+.IP \(bu 2
+\fBsesam kick bob\fR flags every secret bob could read.
+.IP \(bu 2
+\fBsesam tell bob --group ops\fR flags what bob's dropped groups gave him.
+.IP \(bu 2
+Narrowing the access list of a secret flags it for every user it leaves out.
+
+.PP
+Both commands print what they flagged. \fBsesam ls\fR shows a \fIRotation\fP column and
+lists the audit entries behind it. To flag a secret by hand, e.g. because it
+was pasted into a chat, or all secrets of a user that lost a key:
+
+.EX
+$ sesam rotate mark --note 'pasted into chat' conf/api.key
+$ sesam user remove-recipient --needs-rotate bob --recipient age1...
+.EE
+
+.PP
+Once a flagged secret gets new content, \fBsesam ls\fR shows it as \fIprobably done\fP\&.
+sesam cannot know whether every value in the file was replaced, so the flag
+stays until you confirm it:
+
+.EX
+$ sesam rotate unmark --note 'rotated after offboarding' conf/api.key
+.EE
+
+.PP
+\fBunmark\fR also accepts a directory and then clears every flagged secret below it.
 
 
 .SH FREQUENTLY ASKED QUESTIONS

@@ -1,7 +1,7 @@
 # Rotation
 
 ```admonish warning
-This feature is not yet implemented.
+Automated rotation is not yet implemented; sesam only tracks which secrets need it.
 
 If you like, you can have a look at the plan to implement it [here](https://github.com/open-sesam/sesam/issues/40).
 ```
@@ -25,3 +25,29 @@ For example, an ssh key that was rotated needs to be changed in *authorized_keys
 
 In reality there is therefore no way to not rotate and swap secrets from time to time. We gave `sesam` therefore features that help with automating this tedious process.
 
+## Tracking what needs rotation
+
+sesam flags a secret for rotation when someone who could read it loses access:
+
+- `sesam kick bob` flags every secret bob could read.
+- `sesam tell bob --group ops` flags what bob's dropped groups gave him.
+- Narrowing the access list of a secret flags it for every user it leaves out.
+
+Both commands print what they flagged. `sesam ls` shows a *Rotation* column and
+lists the audit entries behind it. To flag a secret by hand, e.g. because it
+was pasted into a chat, or all secrets of a user that lost a key:
+
+```bash
+$ sesam rotate mark --note 'pasted into chat' conf/api.key
+$ sesam user remove-recipient --needs-rotate bob --recipient age1...
+```
+
+Once a flagged secret gets new content, `sesam ls` shows it as *probably done*.
+sesam cannot know whether every value in the file was replaced, so the flag
+stays until you confirm it:
+
+```bash
+$ sesam rotate unmark --note 'rotated after offboarding' conf/api.key
+```
+
+`unmark` also accepts a directory and then clears every flagged secret below it.

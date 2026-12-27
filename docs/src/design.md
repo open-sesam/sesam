@@ -304,7 +304,7 @@ renaming files atomically easier.
 | Quantum attacker forging audit entries                        | Partial      | Hybrid signing keys; older Ed25519 keys until regenerated, and signing key files encrypted to non-pq recipients |
 | Force-push that rewrites history                              | Out of scope | User must disable force-push at the forge                     |
 | Local machine compromise / identity-key extraction            | Out of scope | User responsibility (e.g. encrypted fs)                                           |
-| Removed user reading secrets they previously had access to    | Out of scope | Requires explicit `rotate`; see Confidentiality section       |
+| Removed user reading secrets they previously had access to    | Out of scope | Requires rotating the values; sesam flags which ones, see Confidentiality section |
 | Social engineering of an admin (e.g. `sesam tell attacker`)   | Out of scope | -                                                             |
 
 ### Aspects
@@ -331,8 +331,9 @@ previously read. Two reasons:
 2. Past commits in git history still contain those ciphertexts encrypted
    to their old recipient.
 
-To actually revoke access, follow `sesam kick` with `sesam rotate` for
-every secret the user could read. This is a property of any
+To actually revoke access, rotate every secret the user could read.
+`sesam kick` flags those secrets (see [Rotation tracking](#rotation-tracking));
+confirm each rotation with `sesam rotate unmark`. This is a property of any
 secret store - not unique to `sesam`.
 ```
 
@@ -532,11 +533,34 @@ Operation types:
 | `secret.change_mode`       | RevealedPath, Mode                  | Change the file mode a secret is revealed with.|
 | `secret.move`              | OldRevealedPath, NewRevealedPath    | Rename or move a secret.                        |
 | `secret.remove`            | RevealedPath                        | Only users with access may remove.             |
-| `seal`                     | RootHash, FilesSealed, Sealed, Kept, NoAccess | Hash over all sorted signatures. The counts are informative only. |
+| `secret.mark_needs_rotate` | RevealedPath, Note                  | Flag a secret for rotation. Needs access.      |
+| `secret.unmark_needs_rotate` | RevealedPath, Note                | Clear all rotation reasons of a secret. Needs access. |
+| `seal`                     | RootHash, FilesSealed, Sealed, Kept, NoAccess, NeedsRotationAndChanged | Hash over all sorted signatures. The counts are informative only. |
 
 Initial group membership is part of the `user.tell` detail; later changes go
 through `user.change_groups`. Admin status is determined by membership in the
 "admin" group.
+
+### Rotation tracking
+
+Replaying the log records on every secret why it needs rotation, each reason
+pointing at the entry that caused it:
+
+- `user.kill`: every secret the removed user could read.
+- `user.change_groups`: every secret the user could read before, but not after.
+- `secret.change_access`: one reason per user the new access list leaves out.
+- `secret.mark_needs_rotate`: an explicit reason.
+
+`user.rm_recipients` adds no reason on its own, as removing a key may just be
+an algorithm switch; `sesam user remove-recipient --needs-rotate` adds explicit
+marks for a lost key. A move keeps the reasons, a removal drops them.
+
+A seal lists in `NeedsRotationAndChanged` the secrets that needed rotation and
+whose plaintext it changed. A secret whose content changed after its newest
+reason is "probably rotated": new content does not prove a full rotation (think
+of one of ten values in an env file), so only `secret.unmark_needs_rotate`
+clears the reasons. Forced and `--all` seals do not compare content and list
+nothing.
 
 ### Merge specifics
 
@@ -550,6 +574,8 @@ through `user.change_groups`. Admin status is determined by membership in the
 - Some conflicts like us having revoked a user and their side having that user add a new secret should choose the most secure option (drop it).
 - Operations on their side that touch the merging user are not allowed and should abort or at the very least ignored.
 - Merges should be recorded as entry in the audit log to allow later introspection.
+- Their `secret.unmark_needs_rotate` is dropped if our side flagged that secret since the base: their rotation cannot cover a reason they never saw.
+  Their seals are dropped, so a rotation on their side shows up as "needs rotation" instead of "probably rotated" after the merge.
 - For now, the merge has to be done by an admin user.
 
 ## Extensions
