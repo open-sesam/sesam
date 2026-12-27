@@ -1189,7 +1189,7 @@ func TestVerifyUnknownOperation(t *testing.T) {
 	al.AddEntry(admin.Signer, newAuditEntry("admin", &DetailSeal{RootHash: "x", FilesSealed: 0}), nil)
 	al.Entries[len(al.Entries)-1].Operation = "unknown.op"
 
-	require.Error(t, verifyStateFail(t, al, EmptyKeyring()))
+	require.ErrorContains(t, verifyStateFail(t, al, EmptyKeyring()), "newer sesam version")
 }
 
 // --- VerifiedState helper tests ---
@@ -1984,4 +1984,179 @@ func BenchmarkVerifyBatch(b *testing.B) {
 			b.Fatal("corpus should verify")
 		}
 	}
+}
+
+// --- rotation tests ---
+
+func TestVerifyRotationReasons(t *testing.T) {
+	type reasons map[string][]RotationReason
+
+	tests := []struct {
+		name  string
+		entry *AuditEntry
+		want  reasons
+	}{
+		{
+			name:  "kill flags what the user could read",
+			entry: newAuditEntry("admin", &DetailUserKill{User: "bob"}),
+			want: reasons{
+				"s/dev":  {{Kind: RotationUserKilled, User: "bob"}},
+				"s/both": {{Kind: RotationUserKilled, User: "bob"}},
+			},
+		},
+		{
+			name:  "killing an admin flags everything",
+			entry: newAuditEntry("admin", &DetailUserKill{User: "dana"}),
+			want: reasons{
+				"s/dev":   {{Kind: RotationUserKilled, User: "dana"}},
+				"s/ops":   {{Kind: RotationUserKilled, User: "dana"}},
+				"s/both":  {{Kind: RotationUserKilled, User: "dana"}},
+				"s/admin": {{Kind: RotationUserKilled, User: "dana"}},
+			},
+		},
+		{
+			name:  "group cut flags only secrets no other group covers",
+			entry: newAuditEntry("admin", &DetailUserChangeGroups{User: "bob", NewGroups: []string{"ops"}}),
+			want: reasons{
+				"s/dev": {{Kind: RotationGroupsCut, User: "bob"}},
+			},
+		},
+		{
+			name:  "added groups flag nothing",
+			entry: newAuditEntry("admin", &DetailUserChangeGroups{User: "bob", NewGroups: []string{"dev", "ops"}}),
+			want:  reasons{},
+		},
+		{
+			name:  "losing admin is a group cut",
+			entry: newAuditEntry("admin", &DetailUserChangeGroups{User: "dana", NewGroups: []string{"dev"}}),
+			want: reasons{
+				"s/ops":   {{Kind: RotationGroupsCut, User: "dana"}},
+				"s/admin": {{Kind: RotationGroupsCut, User: "dana"}},
+			},
+		},
+		{
+			name:  "narrowed access flags each user that lost it",
+			entry: newAuditEntry("admin", &DetailSecretChangeAccess{RevealedPath: "s/both", AccessGroups: []string{"ops"}}),
+			want: reasons{
+				"s/both": {{Kind: RotationAccessCut, User: "bob"}},
+			},
+		},
+		{
+			name:  "widened access flags nothing",
+			entry: newAuditEntry("admin", &DetailSecretChangeAccess{RevealedPath: "s/dev", AccessGroups: []string{"dev", "ops"}}),
+			want:  reasons{},
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			sesamDir := testRepo(t)
+			admin := newTestUser(t, "admin")
+			al := initAuditLog(t, sesamDir, admin)
+			tellUser(t, al, admin, newTestUser(t, "bob"), []string{"dev"})
+			tellUser(t, al, admin, newTestUser(t, "carol"), []string{"ops"})
+			tellUser(t, al, admin, newTestUser(t, "dana"), []string{"admin"})
+			for path, groups := range map[string][]string{
+				"s/dev": {"dev"}, "s/ops": {"ops"}, "s/both": {"dev", "ops"}, "s/admin": nil,
+			} {
+				_, err := al.AddEntry(admin.Signer, newAuditEntry("admin", &DetailSecretAdd{
+					RevealedPath: path, AccessGroups: groups,
+				}), nil)
+				require.NoError(t, err)
+			}
+
+			entry, err := al.AddEntry(admin.Signer, tc.entry, nil)
+			require.NoError(t, err)
+
+			state := verifyState(t, al, EmptyKeyring())
+			got := reasons{}
+			for _, sec := range state.Secrets {
+				if len(sec.Rotation) > 0 {
+					got[sec.RevealedPath] = sec.Rotation
+				}
+			}
+
+			for _, rs := range tc.want {
+				for i := range rs {
+					rs[i].SeqID = entry.SeqID
+				}
+			}
+			require.Equal(t, tc.want, got)
+		})
+	}
+}
+
+func TestVerifyRotationFollowsSecret(t *testing.T) {
+	sesamDir := testRepo(t)
+	admin := newTestUser(t, "admin")
+	al := initAuditLog(t, sesamDir, admin)
+	tellUser(t, al, admin, newTestUser(t, "bob"), []string{"dev"})
+
+	add := func(path string) {
+		_, err := al.AddEntry(admin.Signer, newAuditEntry("admin", &DetailSecretAdd{
+			RevealedPath: path, AccessGroups: []string{"dev"},
+		}), nil)
+		require.NoError(t, err)
+	}
+	add("s/a")
+	add("s/b")
+
+	_, err := al.AddEntry(admin.Signer, newAuditEntry("admin", &DetailUserKill{User: "bob"}), nil)
+	require.NoError(t, err)
+	_, err = al.AddEntry(admin.Signer, newAuditEntry("admin", &DetailSecretMove{
+		OldRevealedPath: "s/a", NewRevealedPath: "s/moved",
+	}), nil)
+	require.NoError(t, err)
+	_, err = al.AddEntry(admin.Signer, newAuditEntry("admin", &DetailSecretRemove{RevealedPath: "s/b"}), nil)
+	require.NoError(t, err)
+	add("s/b")
+
+	state := verifyState(t, al, EmptyKeyring())
+	moved, ok := state.SecretExists("s/moved")
+	require.True(t, ok)
+	require.Len(t, moved.Rotation, 1, "a move keeps the reasons")
+
+	readded, ok := state.SecretExists("s/b")
+	require.True(t, ok)
+	require.Empty(t, readded.Rotation, "a removed secret takes its reasons along")
+}
+
+func TestVerifiedSecretRotationState(t *testing.T) {
+	tests := []struct {
+		name      string
+		reasons   []uint64
+		changedAt uint64
+		want      RotationState
+	}{
+		{name: "no reasons", want: RotationNotNeeded},
+		{name: "never changed", reasons: []uint64{5}, want: RotationNeeded},
+		{name: "changed before the reason", reasons: []uint64{5}, changedAt: 4, want: RotationNeeded},
+		{name: "changed after the reason", reasons: []uint64{5}, changedAt: 6, want: RotationProbablyDone},
+		{name: "changed between reasons", reasons: []uint64{5, 8}, changedAt: 6, want: RotationNeeded},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			vs := VerifiedSecret{ChangedAt: tc.changedAt}
+			for _, seq := range tc.reasons {
+				vs.Rotation = append(vs.Rotation, RotationReason{SeqID: seq, Kind: RotationMarked})
+			}
+			require.Equal(t, tc.want, vs.RotationState())
+		})
+	}
+}
+
+func TestCloneIsolatesRotation(t *testing.T) {
+	state := &VerifiedState{}
+	state.Secrets = []VerifiedSecret{{
+		SecretAccess: SecretAccess{RevealedPath: "s/a"},
+		Rotation:     make([]RotationReason, 1, 4), // spare capacity: append would share it
+	}}
+	state.BuildIndexes()
+
+	cloned := state.Clone(nil, EmptyKeyring())
+	cloned.Secrets[0].Rotation = append(cloned.Secrets[0].Rotation, RotationReason{SeqID: 2})
+	require.Len(t, state.Secrets[0].Rotation, 1)
+	require.Len(t, state.Secrets[0].Rotation[:2], 2)
+	require.Zero(t, state.Secrets[0].Rotation[:2][1].SeqID)
 }

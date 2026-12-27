@@ -131,6 +131,67 @@ func (sa SecretAccess) GetPath() string {
 // VerifiedSecret is a secret that has been verified by the audit log.
 type VerifiedSecret struct {
 	SecretAccess
+
+	// Rotation lists why the secret needs rotation, oldest first.
+	Rotation []RotationReason `json:"rotation,omitzero"`
+
+	// ChangedAt is the seq id of the last seal that changed the content while
+	// the secret needed rotation.
+	ChangedAt uint64 `json:"changed_at,omitzero"`
+}
+
+// RotationReasonKind says how a secret came to need rotation.
+type RotationReasonKind string
+
+const (
+	// RotationUserKilled: a user that could read the secret was removed.
+	RotationUserKilled = RotationReasonKind("user_killed")
+
+	// RotationGroupsCut: a user lost the groups that gave access to the secret.
+	RotationGroupsCut = RotationReasonKind("groups_cut")
+
+	// RotationAccessCut: the access list of the secret no longer covers a user.
+	RotationAccessCut = RotationReasonKind("access_cut")
+
+	// RotationMarked: someone marked the secret explicitly.
+	RotationMarked = RotationReasonKind("marked")
+)
+
+// RotationReason is one cause for rotating a secret.
+type RotationReason struct {
+	// SeqID is the audit entry that caused it.
+	SeqID uint64             `json:"seq_id"`
+	Kind  RotationReasonKind `json:"kind"`
+
+	// User is who lost access; empty for RotationMarked.
+	User string `json:"user,omitzero"`
+}
+
+// RotationState is the rotation status derived from a VerifiedSecret.
+type RotationState string
+
+const (
+	RotationNotNeeded = RotationState("")
+	RotationNeeded    = RotationState("needed")
+
+	// RotationProbablyDone: the content changed after every reason was
+	// recorded, but only an unmark says it was really rotated.
+	RotationProbablyDone = RotationState("probably_done")
+)
+
+// RotationState derives the rotation status from the reasons and ChangedAt.
+func (vs *VerifiedSecret) RotationState() RotationState {
+	if len(vs.Rotation) == 0 {
+		return RotationNotNeeded
+	}
+
+	for _, r := range vs.Rotation {
+		if r.SeqID > vs.ChangedAt {
+			return RotationNeeded
+		}
+	}
+
+	return RotationProbablyDone
 }
 
 // VerifiedUser is a user that has been verified by the audit log.
@@ -334,14 +395,31 @@ func (s *VerifiedState) UserHasAccess(user string, groups []string) bool {
 		return false
 	}
 
-	groupMap := groupsToMap(groups)
-	for _, group := range s.Users[idx].Groups {
+	return groupsGrant(s.Users[idx].Groups, groups)
+}
+
+// groupsGrant reports whether a member of userGroups may read a secret
+// restricted to accessGroups.
+func groupsGrant(userGroups, accessGroups []string) bool {
+	groupMap := groupsToMap(accessGroups)
+	for _, group := range userGroups {
 		if groupMap[group] {
 			return true
 		}
 	}
 
 	return false
+}
+
+// flagLostAccess records a rotation reason on every secret `user` could read
+// as a member of `before` but no longer as a member of `after`.
+func (s *VerifiedState) flagLostAccess(seqID uint64, kind RotationReasonKind, user string, before, after []string) {
+	for i := range s.Secrets {
+		sec := &s.Secrets[i]
+		if groupsGrant(before, sec.AccessGroups) && !groupsGrant(after, sec.AccessGroups) {
+			sec.Rotation = append(sec.Rotation, RotationReason{SeqID: seqID, Kind: kind, User: user})
+		}
+	}
 }
 
 func (s *VerifiedState) UsersForSecret(revealedPath string) []string {
@@ -783,7 +861,9 @@ func verifyUserChangeGroups(log *AuditLog, state *VerifiedState, entry *AuditEnt
 		}
 	}
 
-	user.Groups = Deduplicate(ucg.NewGroups)
+	newGroups := Deduplicate(ucg.NewGroups)
+	state.flagLostAccess(entry.SeqID, RotationGroupsCut, user.Name, user.Groups, newGroups)
+	user.Groups = newGroups
 	state.SealRequiredSeqID = entry.SeqID
 	return nil
 }
@@ -812,6 +892,7 @@ func verifyUserKill(log *AuditLog, state *VerifiedState, entry *AuditEntrySigned
 	}
 
 	// Looks good, change state:
+	state.flagLostAccess(entry.SeqID, RotationUserKilled, user.Name, user.Groups, nil)
 	kr.DeleteUser(user.Name)
 	state.SealRequiredSeqID = entry.SeqID
 	state.Users = slices.DeleteFunc(state.Users, func(vu VerifiedUser) bool {
@@ -985,6 +1066,14 @@ func verifySecretChangeAccess(log *AuditLog, state *VerifiedState, entry *AuditE
 			"would change access of %q to groups that %s has no access to",
 			sca.RevealedPath, entry.ChangedBy,
 		)
+	}
+
+	for _, u := range state.Users {
+		if groupsGrant(u.Groups, existingSecret.AccessGroups) && !groupsGrant(u.Groups, newGroups) {
+			existingSecret.Rotation = append(existingSecret.Rotation, RotationReason{
+				SeqID: entry.SeqID, Kind: RotationAccessCut, User: u.Name,
+			})
+		}
 	}
 
 	existingSecret.AccessGroups = newGroups
@@ -1214,6 +1303,7 @@ func cloneVerifiedSecrets(secrets []VerifiedSecret) []VerifiedSecret {
 	out := make([]VerifiedSecret, len(secrets))
 	for i, s := range secrets {
 		s.AccessGroups = slices.Clone(s.AccessGroups)
+		s.Rotation = slices.Clone(s.Rotation)
 		out[i] = s
 	}
 
@@ -1410,7 +1500,7 @@ func replay(state *VerifiedState, batched bool, upTo uint64) error {
 			// keys or the signer's own name, which the signature check needs
 			// to see in its pre-change form.
 		default:
-			err = fmt.Errorf("unexpected core.Operation: %#v", entry.Operation)
+			err = fmt.Errorf("unknown operation %q at seq_id=%d: written by a newer sesam version? please upgrade", entry.Operation, entry.SeqID)
 		}
 
 		if err != nil {
