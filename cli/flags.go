@@ -353,6 +353,10 @@ var flagsListSecrets = []cli.Flag{
 		Aliases: []string{"a"},
 		Usage:   "List every secret, not only those below the current directory",
 	},
+	&cli.BoolFlag{
+		Name:  "needs-rotation",
+		Usage: "List only secrets that need rotation, including probably rotated ones",
+	},
 	flagJSON,
 }
 

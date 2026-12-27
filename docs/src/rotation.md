@@ -33,8 +33,9 @@ sesam flags a secret for rotation when someone who could read it loses access:
 - `sesam tell bob --group ops` flags what bob's dropped groups gave him.
 - Narrowing the access list of a secret flags it for every user it leaves out.
 
-Both commands print what they flagged. `sesam ls` shows a *Rotation* column and
-lists the audit entries behind it. To flag a secret by hand, e.g. because it
+Both commands print how many secrets they flagged. `sesam ls` shows a
+*Rotation* column and lists the audit entries behind it;
+`sesam ls --all --needs-rotation` lists only the flagged secrets. To flag a secret by hand, e.g. because it
 was pasted into a chat, or all secrets of a user that lost a key:
 
 ```bash

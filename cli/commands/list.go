@@ -5,9 +5,11 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"slices"
 	"sort"
 	"strings"
 
+	"github.com/muesli/termenv"
 	"github.com/urfave/cli/v3"
 	"opensesam.org/sesam/core"
 	"opensesam.org/sesam/repo"
@@ -36,6 +38,10 @@ func HandleListSecrets(ctx context.Context, cmd *cli.Command, r *repo.Repo) erro
 		return err
 	}
 
+	if cmd.Bool("needs-rotation") {
+		secrets = slices.DeleteFunc(secrets, func(s repo.SecretInfo) bool { return len(s.Rotation) == 0 })
+	}
+
 	sort.Slice(secrets, func(i, j int) bool {
 		return secrets[i].RevealedPath < secrets[j].RevealedPath
 	})
@@ -52,14 +58,16 @@ func HandleListSecrets(ctx context.Context, cmd *cli.Command, r *repo.Repo) erro
 		return nil
 	}
 
+	out := termenv.NewOutput(os.Stdout)
 	t := newTable("Secrets", "Path", "Access Groups", "File mode", "Reveal", "Rotation", "Description")
+	t.Style().Options.SeparateRows = false
 	for _, secret := range secrets {
 		t.AppendRow([]any{
 			DisplayPath(r.SesamDir(), secret.RevealedPath),
 			strings.Join(secret.AccessGroups, ","),
 			secret.FileMode.String(),
 			secret.RevealMode,
-			dashify(rotationCell(secret.VerifiedSecret)),
+			dashify(rotationCell(out, secret.VerifiedSecret)),
 			dashify(secret.Config.Description),
 		})
 	}

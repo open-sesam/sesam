@@ -475,6 +475,9 @@ List secrets below the current directory and their metadata
 .PP
 \fB--json\fP: Print output as JSON
 
+.PP
+\fB--needs-rotation\fP: List only secrets that need rotation, including probably rotated ones
+
 .SS rotate
 Track which secrets need rotation
 
@@ -2259,8 +2262,9 @@ sesam flags a secret for rotation when someone who could read it loses access:
 Narrowing the access list of a secret flags it for every user it leaves out.
 
 .PP
-Both commands print what they flagged. \fBsesam ls\fR shows a \fIRotation\fP column and
-lists the audit entries behind it. To flag a secret by hand, e.g. because it
+Both commands print how many secrets they flagged. \fBsesam ls\fR shows a
+\fIRotation\fP column and lists the audit entries behind it;
+\fBsesam ls --all --needs-rotation\fR lists only the flagged secrets. To flag a secret by hand, e.g. because it
 was pasted into a chat, or all secrets of a user that lost a key:
 
 .EX

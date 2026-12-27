@@ -39,8 +39,8 @@ func markRotation(cmd *cli.Command, r *repo.Repo, mark func(*repo.Stage, []strin
 	})
 }
 
-// updateNotingRotation runs r.Update and then names the secrets the update
-// flagged for rotation.
+// updateNotingRotation runs r.Update and then tells how many secrets the
+// update flagged for rotation.
 func updateNotingRotation(r *repo.Repo, fn func(*repo.Stage) error) error {
 	vstate, err := r.VerifiedState()
 	if err != nil {
@@ -56,56 +56,33 @@ func updateNotingRotation(r *repo.Repo, fn func(*repo.Stage) error) error {
 		return err
 	}
 
-	var lines []string
+	flagged := 0
 	for _, sec := range vstate.Secrets {
-		flagged := false
-		var users []string
-		for _, reason := range sec.Rotation {
-			if reason.SeqID <= since {
-				continue
-			}
-
-			flagged = true
-			if reason.User != "" && !slices.Contains(users, reason.User) {
-				users = append(users, reason.User)
-			}
+		if slices.ContainsFunc(sec.Rotation, func(reason core.RotationReason) bool { return reason.SeqID > since }) {
+			flagged++
 		}
-
-		if !flagged {
-			continue
-		}
-
-		line := DisplayPath(r.SesamDir(), sec.RevealedPath)
-		if len(users) > 0 {
-			line += " (read by " + strings.Join(users, ", ") + ")"
-		}
-		lines = append(lines, line)
 	}
 
-	if len(lines) == 0 {
-		return nil
+	switch {
+	case flagged == 1:
+		fmt.Println("1 secret needs rotation now, see »sesam ls --all --needs-rotation«.")
+	case flagged > 1:
+		fmt.Printf("%d secrets need rotation now, see »sesam ls --all --needs-rotation«.\n", flagged)
 	}
-
-	slices.Sort(lines)
-	printNote(
-		fmt.Sprintf("%d %s should be rotated now:", len(lines), pluralize("secret", len(lines))),
-		lines,
-		"once rotated, run »sesam rotate unmark <path>«.",
-	)
 	return nil
 }
 
 // rotationCell describes the rotation state of sec for a table cell, naming
 // the audit entries behind it.
-func rotationCell(sec core.VerifiedSecret) string {
-	var state string
+func rotationCell(out *termenv.Output, sec core.VerifiedSecret) string {
+	var state, color string
 	switch sec.RotationState() {
 	case core.RotationNotNeeded:
 		return ""
 	case core.RotationNeeded:
-		state = "needed"
+		state, color = "needed", colorYellow
 	case core.RotationProbablyDone:
-		state = "probably done"
+		state, color = "probably done", colorBlue
 	}
 
 	seqIDs := make([]string, 0, len(sec.Rotation))
@@ -113,7 +90,7 @@ func rotationCell(sec core.VerifiedSecret) string {
 		seqIDs = append(seqIDs, "#"+strconv.FormatUint(reason.SeqID, 10))
 	}
 
-	return state + " " + strings.Join(seqIDs, ",")
+	return out.String(state + " " + strings.Join(seqIDs, ",")).Foreground(out.Color(color)).String()
 }
 
 // renderRotationReasons renders the audit entries that made any of secrets
