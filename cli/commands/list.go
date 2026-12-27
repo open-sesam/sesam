@@ -60,7 +60,6 @@ func HandleListSecrets(ctx context.Context, cmd *cli.Command, r *repo.Repo) erro
 
 	out := termenv.NewOutput(os.Stdout)
 	t := newTable("Secrets", "Path", "Access Groups", "File mode", "Reveal", "Rotation", "Description")
-	t.Style().Options.SeparateRows = false
 	for _, secret := range secrets {
 		t.AppendRow([]any{
 			DisplayPath(r.SesamDir(), secret.RevealedPath),
