@@ -310,7 +310,7 @@ func (sm *SecretManager) Seal(ctx context.Context, all bool, advice map[string]S
 			wanted[sm.cryptPath(vsecret.RevealedPath)] = true
 			sigs = append(sigs, sig)
 			outcomes[outcome]++
-			if outcome == sealChanged && vsecret.RotationState() == RotationNeeded {
+			if outcome == sealChanged {
 				changed = append(changed, vsecret.RevealedPath)
 			}
 			mu.Unlock()
@@ -342,12 +342,12 @@ func (sm *SecretManager) Seal(ctx context.Context, all bool, advice map[string]S
 	return sm.State.FeedEntry(
 		sm.Signer,
 		newAuditEntry(sm.Signer.UserName(), &DetailSeal{
-			RootHash:                rootHash,
-			FilesSealed:             len(sigs),
-			Sealed:                  outcomes[sealResealed] + outcomes[sealChanged],
-			Kept:                    outcomes[sealKept],
-			NoAccess:                outcomes[sealNoAccess],
-			NeedsRotationAndChanged: changed,
+			RootHash:       rootHash,
+			FilesSealed:    len(sigs),
+			Sealed:         outcomes[sealResealed] + outcomes[sealChanged],
+			Kept:           outcomes[sealKept],
+			NoAccess:       outcomes[sealNoAccess],
+			ContentChanged: changed,
 		}),
 	)
 }

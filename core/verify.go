@@ -135,8 +135,7 @@ type VerifiedSecret struct {
 	// Rotation lists why the secret needs rotation, oldest first.
 	Rotation []RotationReason `json:"rotation,omitzero"`
 
-	// ChangedAt is the seq id of the last seal that changed the content while
-	// the secret needed rotation.
+	// ChangedAt is the seq id of the last seal that changed the content.
 	ChangedAt uint64 `json:"changed_at,omitzero"`
 }
 
@@ -1187,7 +1186,6 @@ func verifyUnmarkNeedsRotate(log *AuditLog, state *VerifiedState, entry *AuditEn
 	}
 
 	secret.Rotation = nil
-	secret.ChangedAt = 0
 	return nil
 }
 
@@ -1221,10 +1219,10 @@ func verifySeal(log *AuditLog, state *VerifiedState, entry *AuditEntrySigned) er
 		return fmt.Errorf("parse detail: %w", err)
 	}
 
-	for _, path := range sealDetails.NeedsRotationAndChanged {
+	for _, path := range sealDetails.ContentChanged {
 		secret, ok := state.SecretExists(path)
-		if !ok || len(secret.Rotation) == 0 {
-			return fmt.Errorf("seal lists %q as changed, but it does not need rotation (seq_id=%d)", path, entry.SeqID)
+		if !ok {
+			return fmt.Errorf("seal lists unknown secret %q as changed (seq_id=%d)", path, entry.SeqID)
 		}
 
 		if !state.SealerAuthorized(entry.ChangedBy, path) {

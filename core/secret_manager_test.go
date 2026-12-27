@@ -1103,7 +1103,10 @@ func TestSealCountsKept(t *testing.T) {
 	entries := mgr.AuditLog.Entries
 	seal, err := parseDetail[DetailSeal](&entries[len(entries)-1])
 	require.NoError(t, err)
-	require.Equal(t, DetailSeal{RootHash: seal.RootHash, FilesSealed: 2, Sealed: 1, Kept: 1}, *seal)
+	require.Equal(t, DetailSeal{
+		RootHash: seal.RootHash, FilesSealed: 2, Sealed: 1, Kept: 1,
+		ContentChanged: []string{"secrets/other"},
+	}, *seal)
 }
 
 func TestShowSecretSuccessSesamPath(t *testing.T) {
@@ -1479,9 +1482,9 @@ func TestSecretUnmarkNeedsRotateRefusesUnflagged(t *testing.T) {
 	require.Equal(t, RotationNotNeeded, db.RotationState())
 }
 
-// TestSealRecordsRotatedSecrets pins when a seal says a secret that needed
-// rotation got new content: only when it knows the plaintext changed.
-func TestSealRecordsRotatedSecrets(t *testing.T) {
+// TestSealRecordsContentChanged pins when a seal says a secret got new
+// content: only when it knows the plaintext changed.
+func TestSealRecordsContentChanged(t *testing.T) {
 	tests := []struct {
 		name    string
 		mark    bool
@@ -1493,7 +1496,7 @@ func TestSealRecordsRotatedSecrets(t *testing.T) {
 		{name: "flagged and changed", mark: true, change: true, changed: []string{"secrets/test"}},
 		{name: "flagged and advised as changed", mark: true, change: true, advice: AdviceChanged, changed: []string{"secrets/test"}},
 		{name: "flagged but unchanged", mark: true},
-		{name: "changed but not flagged", change: true},
+		{name: "changed but not flagged", change: true, changed: []string{"secrets/test"}},
 		{name: "seal --all does not know", mark: true, change: true, all: true},
 		{name: "forced seal does not know", mark: true, change: true, advice: AdviceForced},
 	}
@@ -1515,17 +1518,26 @@ func TestSealRecordsRotatedSecrets(t *testing.T) {
 			if len(mgr.AuditLog.Entries) > before {
 				seal, err := parseDetail[DetailSeal](&mgr.AuditLog.Entries[len(mgr.AuditLog.Entries)-1])
 				require.NoError(t, err)
-				changed = seal.NeedsRotationAndChanged
+				changed = seal.ContentChanged
 			}
 			require.Equal(t, tc.changed, changed)
 
 			sec, ok := mgr.State.SecretExists("secrets/test")
 			require.True(t, ok)
 			switch {
-			case tc.changed != nil:
+			case tc.mark && tc.changed != nil:
 				require.Equal(t, RotationProbablyDone, sec.RotationState())
+
+				// Unmarking clears the reasons, not the content history.
+				changedAt := sec.ChangedAt
+				require.NoError(t, mgr.SecretUnmarkNeedsRotate("secrets/test", ""))
+				sec, _ = mgr.State.SecretExists("secrets/test")
+				require.Equal(t, changedAt, sec.ChangedAt)
+				require.Equal(t, RotationNotNeeded, sec.RotationState())
 			case tc.mark:
 				require.Equal(t, RotationNeeded, sec.RotationState())
+			default:
+				require.Equal(t, RotationNotNeeded, sec.RotationState())
 			}
 		})
 	}

@@ -1,6 +1,7 @@
 package core
 
 import (
+	"cmp"
 	"crypto/ed25519"
 	"crypto/rand"
 	"strings"
@@ -2249,15 +2250,17 @@ func TestVerifyMarkNeedsRotateNegative(t *testing.T) {
 	}
 }
 
-func TestVerifySealNeedsRotationAndChanged(t *testing.T) {
+func TestVerifySealContentChanged(t *testing.T) {
 	tests := []struct {
 		name    string
 		mark    bool
+		path    string
 		sealer  string
 		wantErr string
 	}{
-		{name: "flagged secret moves ChangedAt", mark: true, sealer: "admin"},
-		{name: "unflagged secret is rejected", sealer: "admin", wantErr: "does not need rotation"},
+		{name: "flagged secret is probably rotated", mark: true, sealer: "admin"},
+		{name: "unflagged secret moves ChangedAt", sealer: "admin"},
+		{name: "unknown secret is rejected", path: "s/nope", sealer: "admin", wantErr: "unknown secret"},
 		{name: "sealer without access is rejected", mark: true, sealer: "bob", wantErr: "no access"},
 	}
 
@@ -2277,7 +2280,7 @@ func TestVerifySealNeedsRotationAndChanged(t *testing.T) {
 
 			signer := map[string]*testUser{"admin": admin, "bob": bob}[tc.sealer]
 			seal, err := al.AddEntry(signer.Signer, newAuditEntry(tc.sealer, &DetailSeal{
-				RootHash: "x", NeedsRotationAndChanged: []string{"s/admin"},
+				RootHash: "x", ContentChanged: []string{cmp.Or(tc.path, "s/admin")},
 			}), nil)
 			require.NoError(t, err)
 
@@ -2290,7 +2293,11 @@ func TestVerifySealNeedsRotationAndChanged(t *testing.T) {
 			sec, ok := state.SecretExists("s/admin")
 			require.True(t, ok)
 			require.Equal(t, seal.SeqID, sec.ChangedAt)
-			require.Equal(t, RotationProbablyDone, sec.RotationState())
+			if tc.mark {
+				require.Equal(t, RotationProbablyDone, sec.RotationState())
+			} else {
+				require.Equal(t, RotationNotNeeded, sec.RotationState())
+			}
 		})
 	}
 }

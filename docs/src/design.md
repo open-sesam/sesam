@@ -535,7 +535,7 @@ Operation types:
 | `secret.remove`            | RevealedPath                        | Only users with access may remove.             |
 | `secret.mark_needs_rotate` | RevealedPath, Note                  | Flag a secret for rotation. Needs access.      |
 | `secret.unmark_needs_rotate` | RevealedPath, Note                | Clear all rotation reasons of a secret. Needs access. |
-| `seal`                     | RootHash, FilesSealed, Sealed, Kept, NoAccess, NeedsRotationAndChanged | Hash over all sorted signatures. The counts are informative only. |
+| `seal`                     | RootHash, FilesSealed, Sealed, Kept, NoAccess, ContentChanged | Hash over all sorted signatures. The counts are informative only. |
 
 Initial group membership is part of the `user.tell` detail; later changes go
 through `user.change_groups`. Admin status is determined by membership in the
@@ -555,12 +555,15 @@ pointing at the entry that caused it:
 an algorithm switch; `sesam user remove-recipient --needs-rotate` adds explicit
 marks for a lost key. A move keeps the reasons, a removal drops them.
 
-A seal lists in `NeedsRotationAndChanged` the secrets that needed rotation and
-whose plaintext it changed. A secret whose content changed after its newest
-reason is "probably rotated": new content does not prove a full rotation (think
-of one of ten values in an env file), so only `secret.unmark_needs_rotate`
-clears the reasons. Forced and `--all` seals do not compare content and list
-nothing.
+A seal lists in `ContentChanged` the secrets whose plaintext it changed, which
+gives every secret the seq id of its last content change. Forced and `--all`
+seals do not compare content and list nothing. Readers of the log learn when
+each secret changed, also for secrets they cannot decrypt.
+
+A secret whose content changed after its newest reason is "probably rotated":
+new content does not prove a full rotation (think of one of ten values in an
+env file), so only `secret.unmark_needs_rotate` clears the reasons. It keeps
+the last change.
 
 ### Merge specifics
 
