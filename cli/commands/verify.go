@@ -189,7 +189,7 @@ func printReport(opts repo.VerifyOptions, report *repo.VerifyReport) {
 
 		slog.Warn(fmt.Sprintf("  - %s", name))
 		for _, entry := range entries {
-			slog.Warn(fmt.Sprintf("    - %s: %s", entry.User, entry.PubKey))
+			slog.Warn(fmt.Sprintf("    - %s: %s", entry.User, shortKeyMaterial(entry.PubKey, false)))
 		}
 	}
 
