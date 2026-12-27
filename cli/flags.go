@@ -276,6 +276,14 @@ var flagsAdd = []cli.Flag{
 	},
 }
 
+var flagsRotate = []cli.Flag{
+	&cli.StringFlag{
+		Name:    "note",
+		Aliases: []string{"m"},
+		Usage:   "Record why in the audit log",
+	},
+}
+
 var flagsRm = []cli.Flag{
 	&cli.BoolFlag{
 		Name:    "force",

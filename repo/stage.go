@@ -676,6 +676,78 @@ func (s *Stage) SecretRemove(revealedPaths []string) error {
 	return nil
 }
 
+// SecretMarkNeedsRotate marks the secret(s) at each path as needing rotation.
+func (s *Stage) SecretMarkNeedsRotate(revealedPaths []string, note string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	targets, err := s.rotationTargets(revealedPaths, false)
+	if err != nil {
+		return err
+	}
+
+	for _, rel := range targets {
+		if err := s.secret.SecretMarkNeedsRotate(rel, note); err != nil {
+			return err
+		}
+	}
+
+	return nil
+}
+
+// SecretUnmarkNeedsRotate clears the rotation need of the secret(s) at each
+// path. A directory only unmarks the secrets below it that need rotation.
+func (s *Stage) SecretUnmarkNeedsRotate(revealedPaths []string, note string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	targets, err := s.rotationTargets(revealedPaths, true)
+	if err != nil {
+		return err
+	}
+
+	for _, rel := range targets {
+		if err := s.secret.SecretUnmarkNeedsRotate(rel, note); err != nil {
+			return err
+		}
+	}
+
+	return nil
+}
+
+// rotationTargets returns the secrets at or beneath each path; with
+// onlyFlagged just those that need rotation. A path without any is an error.
+func (s *Stage) rotationTargets(revealedPaths []string, onlyFlagged bool) ([]string, error) {
+	if len(revealedPaths) == 0 {
+		return nil, fmt.Errorf("missing secret path: pass at least one path")
+	}
+
+	var targets []string
+	for _, p := range revealedPaths {
+		secrets := s.secretsUnder(p)
+		if len(secrets) == 0 {
+			return nil, fmt.Errorf("no secrets found for %q", p)
+		}
+
+		found := false
+		for _, sec := range secrets {
+			if onlyFlagged && sec.RotationState() == core.RotationNotNeeded {
+				continue
+			}
+			targets = append(targets, sec.RevealedPath)
+			found = true
+		}
+
+		if !found {
+			return nil, fmt.Errorf("%s needs no rotation", p)
+		}
+	}
+
+	// Overlapping paths name a secret twice; unmarking it twice would fail.
+	slices.Sort(targets)
+	return slices.Compact(targets), nil
+}
+
 // SecretMove relocates the secret(s) at oldRevealedPath to newRevealedPath. A
 // single secret is renamed directly; a directory moves every secret beneath it,
 // preserving each one's path relative to the source root.

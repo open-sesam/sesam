@@ -333,22 +333,38 @@ we assume 'sesam show path/to/secret' as convenience.`,
 			},
 			{
 				Name:     "rotate",
-				Hidden:   true,
 				Category: catSecrets,
-				Action:   commands.HandleStub,
-				Usage:    "Plan and execute secret rotation",
+				Usage:    "Track which secrets need rotation",
 				Commands: []*cli.Command{
+					{
+						Name:          "mark",
+						Flags:         flagsRotate,
+						ArgsUsage:     "<path> [<path>]...",
+						Action:        commands.WithRepo(commands.HandleRotateMark),
+						ShellComplete: completeSecrets,
+						Usage:         "Mark secrets as needing rotation",
+					},
+					{
+						Name:          "unmark",
+						Flags:         flagsRotate,
+						ArgsUsage:     "<path> [<path>]...",
+						Action:        commands.WithRepo(commands.HandleRotateUnmark),
+						ShellComplete: completeSecrets,
+						Usage:         "Mark secrets as rotated, or as not needing rotation",
+					},
 					{
 						Name:   "plan",
 						Hidden: true,
 						Action: commands.HandleStub,
 						Usage:  "Show the rotation and exchange plan",
-					}, {
+					},
+					{
 						Name:   "exec",
 						Hidden: true,
 						Action: commands.HandleStub,
 						Usage:  "Execute the planned rotation",
-					}, {
+					},
+					{
 						Name:   "todo",
 						Hidden: true,
 						Action: commands.HandleStub,

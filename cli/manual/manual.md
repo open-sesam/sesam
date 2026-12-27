@@ -376,6 +376,28 @@ List secrets below the current directory and their metadata
 
 **--json**: Print output as JSON
 
+### rotate
+
+Track which secrets need rotation
+
+**--help, -h**: show help
+
+### rotate mark
+
+Mark secrets as needing rotation
+
+**--help, -h**: show help
+
+**--note, -m**="": Record why in the audit log
+
+### rotate unmark
+
+Mark secrets as rotated, or as not needing rotation
+
+**--help, -h**: show help
+
+**--note, -m**="": Record why in the audit log
+
 ### tell
 
 Add or update a user and re-encrypt files
