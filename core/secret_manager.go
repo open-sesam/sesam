@@ -154,7 +154,7 @@ func (sm *SecretManager) SealedPath(path string) string {
 // SecretAdd adds a new secret to be managed by sesam. It returns the resulting
 // verified secret, or nil when nothing changed. mode is only recorded for a new
 // secret; an existing one keeps its mode (see SecretChangeFileMode).
-func (sm *SecretManager) SecretAdd(revealedPath string, groups []string, mode SecretFileMode, additive bool) (*SecretAccess, error) {
+func (sm *SecretManager) SecretAdd(revealedPath string, groups []string, mode SecretFileMode, additive bool) (*VerifiedSecret, error) {
 	return sm.addOrChangeSecret(revealedPath, groups, mode, additive)
 }
 
@@ -192,7 +192,7 @@ func (sm *SecretManager) SecretChangeGroups(revealedPath string, groups []string
 // whether the secret is already known. When additive and the secret exists, the
 // given groups are merged into its current access list rather than replacing
 // it. It returns the resulting verified secret.
-func (sm *SecretManager) addOrChangeSecret(revealedPath string, groups []string, mode SecretFileMode, additive bool) (*SecretAccess, error) {
+func (sm *SecretManager) addOrChangeSecret(revealedPath string, groups []string, mode SecretFileMode, additive bool) (*VerifiedSecret, error) {
 	if err := validSecretPath(sm.root, revealedPath); err != nil {
 		return nil, fmt.Errorf("invalid secret path (%s): %w", revealedPath, err)
 	}

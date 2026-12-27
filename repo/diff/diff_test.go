@@ -50,7 +50,10 @@ func newSSHRecipient(t *testing.T) *core.Recipient {
 // indexes in place. A bare literal answers "not found" to every lookup, so
 // every hand-built state in these tests goes through here.
 func verifiedState(users []core.VerifiedUser, secrets []core.SecretAccess) *core.VerifiedState {
-	state := &core.VerifiedState{Users: users, Secrets: secrets}
+	state := &core.VerifiedState{Users: users}
+	for _, s := range secrets {
+		state.Secrets = append(state.Secrets, core.VerifiedSecret{SecretAccess: s})
+	}
 	state.BuildIndexes()
 
 	return state
@@ -496,9 +499,9 @@ func applyTo(t *testing.T, vstate *core.VerifiedState, c Change) {
 			return slices.Contains(c.Keys, r.String())
 		})
 	case core.OpSecretAdd:
-		vstate.Secrets = append(vstate.Secrets, core.SecretAccess{RevealedPath: c.Path, AccessGroups: normalized(append(slices.Clone(c.Groups), "admin")), FileMode: c.FileMode})
+		vstate.Secrets = append(vstate.Secrets, core.VerifiedSecret{SecretAccess: core.SecretAccess{RevealedPath: c.Path, AccessGroups: normalized(append(slices.Clone(c.Groups), "admin")), FileMode: c.FileMode}})
 	case core.OpSecretRemove:
-		vstate.Secrets = slices.DeleteFunc(vstate.Secrets, func(s core.SecretAccess) bool {
+		vstate.Secrets = slices.DeleteFunc(vstate.Secrets, func(s core.VerifiedSecret) bool {
 			return s.RevealedPath == c.Path
 		})
 	case core.OpSecretChangeAccess:

@@ -197,11 +197,11 @@ func (v *View) ListSecrets(paths []string) ([]SecretInfo, error) {
 		return nil, err
 	}
 
-	combinedInfo := func(vs core.SecretAccess) SecretInfo {
+	combinedInfo := func(vs core.VerifiedSecret) SecretInfo {
 		return SecretInfo{
-			SecretAccess: vs,
-			Config:       cfgSecrets[filepath.Clean(vs.RevealedPath)],
-			RevealMode:   revealModes[vs.RevealedPath],
+			VerifiedSecret: vs,
+			Config:         cfgSecrets[filepath.Clean(vs.RevealedPath)],
+			RevealMode:     revealModes[vs.RevealedPath],
 		}
 	}
 
@@ -907,7 +907,7 @@ func (v *View) Status(ctx context.Context, opts StatusOpts) (*Status, error) {
 
 	var status Status
 
-	secretMap := make(map[string]*core.SecretAccess)
+	secretMap := make(map[string]*core.VerifiedSecret)
 	for idx := range v.vstate.Secrets {
 		secretMap[v.vstate.Secrets[idx].RevealedPath] = &v.vstate.Secrets[idx]
 	}
@@ -1049,10 +1049,10 @@ func (v *View) expandSecretFiles(rel string) ([]string, error) {
 
 // secretsUnder returns every managed secret at or beneath the sesam-relative
 // path rel, enumerated from verified state.
-func (v *View) secretsUnder(rel string) []core.SecretAccess {
+func (v *View) secretsUnder(rel string) []core.VerifiedSecret {
 	target := filepath.Clean(rel)
 
-	var out []core.SecretAccess
+	var out []core.VerifiedSecret
 	for _, s := range v.vstate.Secrets {
 		secretRel := filepath.Clean(s.RevealedPath)
 		if secretRel == target || isUnder(target, secretRel) {
@@ -1060,7 +1060,7 @@ func (v *View) secretsUnder(rel string) []core.SecretAccess {
 		}
 	}
 
-	slices.SortFunc(out, func(a, b core.SecretAccess) int {
+	slices.SortFunc(out, func(a, b core.VerifiedSecret) int {
 		return strings.Compare(a.RevealedPath, b.RevealedPath)
 	})
 

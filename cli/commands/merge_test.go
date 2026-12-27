@@ -92,11 +92,11 @@ func TestTheirStateRoundTrip(t *testing.T) {
 	sesamDir := t.TempDir()
 	require.NoError(t, os.MkdirAll(filepath.Join(sesamDir, core.SesamTmpDir()), 0o700))
 
-	want := &core.VerifiedState{BaseState: core.BaseState[core.VerifiedUser]{
+	want := &core.VerifiedState{BaseState: core.BaseState[core.VerifiedUser, core.VerifiedSecret]{
 		Users: []core.VerifiedUser{},
-		Secrets: []core.SecretAccess{
-			{RevealedPath: "default", AccessGroups: []string{"admin"}},
-			{RevealedPath: "explicit", AccessGroups: []string{"admin"}, FileMode: 0o644},
+		Secrets: []core.VerifiedSecret{
+			{SecretAccess: core.SecretAccess{RevealedPath: "default", AccessGroups: []string{"admin"}}},
+			{SecretAccess: core.SecretAccess{RevealedPath: "explicit", AccessGroups: []string{"admin"}, FileMode: 0o644}},
 		},
 	}}
 	require.NoError(t, writeJSONFile(filepath.Join(sesamDir, theirsVStatePath("abc")), want))

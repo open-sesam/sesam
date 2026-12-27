@@ -245,10 +245,10 @@ func TestRevealRejectsUnknownAndUnauthorized(t *testing.T) {
 		mgr := testSecretManager(t)
 		mgr.State.Users[0].Groups = []string{"dev"}
 		writeSecret(t, mgr.SesamDir, "secrets/admin", "payload")
-		mgr.State.addSecret(SecretAccess{
+		mgr.State.addSecret(VerifiedSecret{SecretAccess: SecretAccess{
 			RevealedPath: "secrets/admin",
 			AccessGroups: []string{"admin"},
-		})
+		}})
 		_, err := sealSecret(
 			mgr,
 			"secrets/admin",

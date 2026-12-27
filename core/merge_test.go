@@ -158,7 +158,7 @@ func TestResolveTheirs(t *testing.T) {
 		return state
 	}
 	secretState := func(secrets ...SecretAccess) *VerifiedState {
-		state := &VerifiedState{Secrets: secrets}
+		state := &VerifiedState{Secrets: verified(secrets...)}
 		state.rebuildUserIndex()
 		state.rebuildSecretIndex()
 		return state
@@ -403,7 +403,7 @@ func TestResolveTheirs(t *testing.T) {
 
 func TestResolveSecretChangeFileMode(t *testing.T) {
 	secretState := func(secrets ...SecretAccess) *VerifiedState {
-		state := &VerifiedState{Secrets: secrets}
+		state := &VerifiedState{Secrets: verified(secrets...)}
 		state.rebuildSecretIndex()
 		return state
 	}
@@ -1130,7 +1130,7 @@ func TestOpTableAdminOnlyMatchesVerify(t *testing.T) {
 // mergeState builds a VerifiedState for the guards below. The lookup indexes are
 // derived, so a hand-built state has to rebuild them or every lookup misses.
 func mergeState(users []VerifiedUser, secrets []SecretAccess) *VerifiedState {
-	state := &VerifiedState{Users: users, Secrets: secrets}
+	state := &VerifiedState{Users: users, Secrets: verified(secrets...)}
 	state.rebuildUserIndex()
 	state.rebuildSecretIndex()
 	return state

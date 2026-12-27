@@ -34,12 +34,17 @@ type Named interface {
 	GetName() string
 }
 
+// Pathed is implemented by any secret representation that carries a path.
+type Pathed interface {
+	GetPath() string
+}
+
 // BaseState is the shape shared by every representation of "what the
 // repository looks like": a user list and a secret list, each looked up by
 // name/path through an index built lazily on first lookup.
-type BaseState[U Named] struct {
-	Users   []U            `json:"users"`
-	Secrets []SecretAccess `json:"secrets"`
+type BaseState[U Named, S Pathed] struct {
+	Users   []U `json:"users"`
+	Secrets []S `json:"secrets"`
 
 	// userIdx / secretIdx map a Name / RevealedPath to its position in Users /
 	// Secrets. Built lazily, on first lookup, from whatever Users / Secrets
@@ -52,7 +57,7 @@ type BaseState[U Named] struct {
 }
 
 // User returns the entry in Users named name.
-func (s *BaseState[U]) User(name string) (*U, bool) {
+func (s *BaseState[U, S]) User(name string) (*U, bool) {
 	if s.userIdx == nil {
 		s.rebuildUserIndex()
 	}
@@ -65,18 +70,8 @@ func (s *BaseState[U]) User(name string) (*U, bool) {
 	return &s.Users[idx], true
 }
 
-// SecretPerm returns the permission bits revealedPath is revealed with:
-// DefaultSecretFileMode for an unknown secret.
-func (s *BaseState[U]) SecretPerm(revealedPath string) fs.FileMode {
-	if sec, ok := s.Secret(revealedPath); ok {
-		return sec.FileMode.Perm()
-	}
-
-	return DefaultSecretFileMode.Perm()
-}
-
 // Secret returns the entry in Secrets at revealedPath.
-func (s *BaseState[U]) Secret(revealedPath string) (*SecretAccess, bool) {
+func (s *BaseState[U, S]) Secret(revealedPath string) (*S, bool) {
 	if s.secretIdx == nil {
 		s.rebuildSecretIndex()
 	}
@@ -91,7 +86,7 @@ func (s *BaseState[U]) Secret(revealedPath string) (*SecretAccess, bool) {
 
 // rebuildUserIndex rebuilds userIdx from Users. Called after verify and after a
 // modification that shifts positions (a user removal).
-func (s *BaseState[U]) rebuildUserIndex() {
+func (s *BaseState[U, S]) rebuildUserIndex() {
 	s.userIdx = make(map[string]int, len(s.Users))
 	for i := range s.Users {
 		s.userIdx[s.Users[i].GetName()] = i
@@ -100,24 +95,25 @@ func (s *BaseState[U]) rebuildUserIndex() {
 
 // rebuildSecretIndex rebuilds secretIdx from Secrets. Called after verify and
 // after a modification that shifts positions (a secret removal).
-func (s *BaseState[U]) rebuildSecretIndex() {
+func (s *BaseState[U, S]) rebuildSecretIndex() {
 	s.secretIdx = make(map[string]int, len(s.Secrets))
 	s.secretFoldIdx = make(map[string]string, len(s.Secrets))
 	for i := range s.Secrets {
-		s.secretIdx[s.Secrets[i].RevealedPath] = i
-		s.secretFoldIdx[foldKey(s.Secrets[i].RevealedPath)] = s.Secrets[i].RevealedPath
+		path := s.Secrets[i].GetPath()
+		s.secretIdx[path] = i
+		s.secretFoldIdx[foldKey(path)] = path
 	}
 }
 
 // BuildIndexes (re)builds both lookup indexes from Users and Secrets.
-func (s *BaseState[U]) BuildIndexes() {
+func (s *BaseState[U, S]) BuildIndexes() {
 	s.rebuildUserIndex()
 	s.rebuildSecretIndex()
 }
 
 // SecretAccess is a secret the audit log and the config describe identically:
-// the path made sesam-relative, and the access list. Used directly as the
-// secret type on both sides
+// the path made sesam-relative, and the access list. The config uses it
+// directly, the verified state wraps it in VerifiedSecret.
 type SecretAccess struct {
 	RevealedPath string   `json:"revealed_path"`
 	AccessGroups []string `json:"access_groups"`
@@ -125,6 +121,16 @@ type SecretAccess struct {
 	// FileMode is the mode the plaintext is revealed with, in canonical form (zero
 	// for DefaultSecretFileMode, see SecretFileMode.Canonical).
 	FileMode SecretFileMode `json:"mode,omitzero"`
+}
+
+// GetPath satisfies Pathed.
+func (sa SecretAccess) GetPath() string {
+	return sa.RevealedPath
+}
+
+// VerifiedSecret is a secret that has been verified by the audit log.
+type VerifiedSecret struct {
+	SecretAccess
 }
 
 // VerifiedUser is a user that has been verified by the audit log.
@@ -141,7 +147,7 @@ type VerifiedUser struct {
 // - Config was edited by user locally (to add new secrets or users declaratively)
 // - Something was tampered with (e.g. Eve added herself as admin)
 type VerifiedState struct {
-	BaseState[VerifiedUser]
+	BaseState[VerifiedUser, VerifiedSecret]
 
 	// SealRequiredSeqID tells us the entry that required a seal but didn't have one yet.
 	// If a seal was provided, it is set back to 0.
@@ -217,7 +223,7 @@ func (s *VerifiedState) addUser(u VerifiedUser) {
 
 // addSecret appends sec and records its position in secretIdx. The index must
 // already be built (verify builds it before any modification runs).
-func (s *VerifiedState) addSecret(sec SecretAccess) {
+func (s *VerifiedState) addSecret(sec VerifiedSecret) {
 	s.secretIdx[sec.RevealedPath] = len(s.Secrets)
 	s.secretFoldIdx[foldKey(sec.RevealedPath)] = sec.RevealedPath
 	s.Secrets = append(s.Secrets, sec)
@@ -259,8 +265,18 @@ func (s *VerifiedState) UserExists(user string) (*VerifiedUser, bool) {
 }
 
 // SecretExists is BaseState.Secret
-func (s *VerifiedState) SecretExists(revealedPath string) (*SecretAccess, bool) {
+func (s *VerifiedState) SecretExists(revealedPath string) (*VerifiedSecret, bool) {
 	return s.Secret(revealedPath)
+}
+
+// SecretPerm returns the permission bits revealedPath is revealed with:
+// DefaultSecretFileMode for an unknown secret.
+func (s *VerifiedState) SecretPerm(revealedPath string) fs.FileMode {
+	if sec, ok := s.Secret(revealedPath); ok {
+		return sec.FileMode.Perm()
+	}
+
+	return DefaultSecretFileMode.Perm()
 }
 
 // secretCaseClash returns a secret other than except whose path equals p when
@@ -472,7 +488,7 @@ func (s *VerifiedState) requireUser(name, action string, entry *AuditEntrySigned
 // exists and that the entry's author may act on it. `action` reads as a verb,
 // e.g. "remove" or "change access of". Used by the mutating secret operations;
 // secret.add checks non-existence instead and does not use this.
-func (s *VerifiedState) requireSecretAccess(path, action string, entry *AuditEntrySigned) (*SecretAccess, error) {
+func (s *VerifiedState) requireSecretAccess(path, action string, entry *AuditEntrySigned) (*VerifiedSecret, error) {
 	secret, exists := s.SecretExists(path)
 	if !exists {
 		return nil, fmt.Errorf("cannot %s non-existing secret %q (seq_id=%d)", action, path, entry.SeqID)
@@ -935,11 +951,11 @@ func verifySecretAdd(log *AuditLog, state *VerifiedState, entry *AuditEntrySigne
 	}
 
 	// secret does not exist
-	state.addSecret(SecretAccess{
+	state.addSecret(VerifiedSecret{SecretAccess: SecretAccess{
 		RevealedPath: scd.RevealedPath,
 		AccessGroups: scd.AccessGroups,
 		FileMode:     scd.FileMode.Canonical(),
-	})
+	}})
 
 	state.SealRequiredSeqID = entry.SeqID
 	return nil
@@ -1046,7 +1062,7 @@ func verifySecretRemove(log *AuditLog, state *VerifiedState, entry *AuditEntrySi
 		return err
 	}
 
-	state.Secrets = slices.DeleteFunc(state.Secrets, func(s SecretAccess) bool {
+	state.Secrets = slices.DeleteFunc(state.Secrets, func(s VerifiedSecret) bool {
 		return s.RevealedPath == srd.RevealedPath
 	})
 	state.rebuildSecretIndex() // positions shifted
@@ -1194,8 +1210,8 @@ func cloneVerifiedUsers(users []VerifiedUser) []VerifiedUser {
 	return out
 }
 
-func cloneVerifiedSecrets(secrets []SecretAccess) []SecretAccess {
-	out := make([]SecretAccess, len(secrets))
+func cloneVerifiedSecrets(secrets []VerifiedSecret) []VerifiedSecret {
+	out := make([]VerifiedSecret, len(secrets))
 	for i, s := range secrets {
 		s.AccessGroups = slices.Clone(s.AccessGroups)
 		out[i] = s

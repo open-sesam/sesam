@@ -649,7 +649,7 @@ func (r *Repo) Close() error {
 }
 
 type SecretInfo struct {
-	core.SecretAccess
+	core.VerifiedSecret
 	Config sesamConf.Secret `json:"config"`
 
 	// RevealMode is the secret's effective reveal mode.

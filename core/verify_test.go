@@ -1217,7 +1217,7 @@ func TestUserExists(t *testing.T) {
 
 func TestSecretExists(t *testing.T) {
 	state := &VerifiedState{
-		Secrets: []SecretAccess{{RevealedPath: "secrets/a"}},
+		Secrets: verified(SecretAccess{RevealedPath: "secrets/a"}),
 	}
 	state.BuildIndexes()
 
@@ -1239,7 +1239,7 @@ func TestSecretExists(t *testing.T) {
 func TestUserExistsLazyIndexWithoutBuildIndexes(t *testing.T) {
 	state := &VerifiedState{
 		Users:   []VerifiedUser{{Membership: Membership{Name: "alice"}}},
-		Secrets: []SecretAccess{{RevealedPath: "secrets/a"}},
+		Secrets: verified(SecretAccess{RevealedPath: "secrets/a"}),
 	}
 
 	u, ok := state.UserExists("alice")
@@ -1275,9 +1275,9 @@ func TestUsersForSecret(t *testing.T) {
 			{Name: "bob", Groups: []string{"dev"}},
 			{Name: "carol", Groups: []string{"ops"}},
 		},
-		Secrets: []SecretAccess{
-			{RevealedPath: "secrets/db", AccessGroups: []string{"dev"}},
-		},
+		Secrets: verified(
+			SecretAccess{RevealedPath: "secrets/db", AccessGroups: []string{"dev"}},
+		),
 	}
 	state.BuildIndexes()
 

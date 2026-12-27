@@ -14,7 +14,7 @@ import (
 // State is the declared state of the repository: the normalized projection of
 // the config that can be compared against the verified state replayed from the
 // audit log.
-type State = core.BaseState[StateUser]
+type State = core.BaseState[StateUser, core.SecretAccess]
 
 // StateUser is one entry of users: joined with the group memberships declared
 // for it under groups:. What it adds to the shared membership is the one thing
