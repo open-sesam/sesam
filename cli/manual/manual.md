@@ -446,6 +446,8 @@ Remove a recipient from an existing user (may not be the last one)
 
 **--help, -h**: show help
 
+**--needs-rotate**: Mark every secret the user can read as needing rotation, e.g. for a lost key
+
 **--no-seal**: Do not run 'sesam seal' afterwards - useful when batching
 
 **--recipient, -k**="": Recipient key spec (e.g. github:alice) - can be given several times

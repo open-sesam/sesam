@@ -172,9 +172,28 @@ func HandleUserRemoveRecipient(ctx context.Context, cmd *cli.Command, r *repo.Re
 		}
 	}
 
-	return r.Update(func(s *repo.Stage) error {
+	var readable []string
+	if cmd.Bool("needs-rotate") {
+		vstate, err := r.VerifiedState()
+		if err != nil {
+			return err
+		}
+
+		for _, sec := range vstate.Secrets {
+			if vstate.UserHasAccess(user, sec.AccessGroups) {
+				readable = append(readable, sec.RevealedPath)
+			}
+		}
+	}
+
+	return updateNotingRotation(r, func(s *repo.Stage) error {
 		if err := s.UserRmRecipient(ctx, user, recipients); err != nil {
 			return err
+		}
+		if len(readable) > 0 {
+			if err := s.SecretMarkNeedsRotate(readable, "removed recipient of "+user); err != nil {
+				return err
+			}
 		}
 		if noSeal {
 			return nil

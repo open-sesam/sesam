@@ -58,16 +58,28 @@ func updateNotingRotation(r *repo.Repo, fn func(*repo.Stage) error) error {
 
 	var lines []string
 	for _, sec := range vstate.Secrets {
+		flagged := false
 		var users []string
 		for _, reason := range sec.Rotation {
-			if reason.SeqID > since && reason.User != "" && !slices.Contains(users, reason.User) {
+			if reason.SeqID <= since {
+				continue
+			}
+
+			flagged = true
+			if reason.User != "" && !slices.Contains(users, reason.User) {
 				users = append(users, reason.User)
 			}
 		}
 
-		if len(users) > 0 {
-			lines = append(lines, DisplayPath(r.SesamDir(), sec.RevealedPath)+" (read by "+strings.Join(users, ", ")+")")
+		if !flagged {
+			continue
 		}
+
+		line := DisplayPath(r.SesamDir(), sec.RevealedPath)
+		if len(users) > 0 {
+			line += " (read by " + strings.Join(users, ", ") + ")"
+		}
+		lines = append(lines, line)
 	}
 
 	if len(lines) == 0 {

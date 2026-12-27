@@ -39,3 +39,20 @@ exec sesam verify
 
 # The last remaining recipient cannot be removed.
 ! exec sesam user remove-recipient bob --recipient $BOB_PUBKEY
+
+# A lost key: --needs-rotate marks everything bob can read, nothing else.
+exec sesam add --group dev db.env
+exec sesam add admin.env
+exec sesam tell bob --recipient $CAROL_PUBKEY
+exec sesam user remove-recipient --needs-rotate bob --recipient $CAROL_PUBKEY
+stderr '1 secret should be rotated now'
+stderr 'db.env'
+! stderr 'admin.env'
+exec sesam log
+stdout 'marked db.env as needing rotation: "removed recipient of bob"'
+exec sesam verify
+
+-- db.env --
+db secret
+-- admin.env --
+admin secret

@@ -370,6 +370,10 @@ var flagsUserRemoveRecipient = []cli.Flag{
 		Aliases: []string{"a"},
 		Usage:   "Delete all except the recipients named by --recipient",
 	},
+	&cli.BoolFlag{
+		Name:  "needs-rotate",
+		Usage: "Mark every secret the user can read as needing rotation, e.g. for a lost key",
+	},
 }
 
 var flagsUserRegenerateSignKey = []cli.Flag{
