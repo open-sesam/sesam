@@ -8,6 +8,7 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/muesli/termenv"
 	"github.com/urfave/cli/v3"
@@ -58,26 +59,47 @@ func HandleListSecrets(ctx context.Context, cmd *cli.Command, r *repo.Repo) erro
 		return nil
 	}
 
+	seqIDs := map[uint64]bool{}
+	for _, secret := range secrets {
+		seqIDs[secret.ChangedAt] = true
+		for _, reason := range secret.Rotation {
+			seqIDs[reason.SeqID] = true
+		}
+	}
+
+	entries, err := logEntries(r, seqIDs)
+	if err != nil {
+		return err
+	}
+
 	out := termenv.NewOutput(os.Stdout)
-	t := newTable("Secrets", "Path", "Access Groups", "File mode", "Reveal", "Rotation", "Description")
+	now := time.Now()
+	t := newTable("Secrets", "Path", "Access Groups", "File mode", "Reveal", "Changed", "Rotation", "Description")
 	for _, secret := range secrets {
 		t.AppendRow([]any{
 			DisplayPath(r.SesamDir(), secret.RevealedPath),
 			strings.Join(secret.AccessGroups, ","),
 			secret.FileMode.String(),
 			secret.RevealMode,
+			dashify(changedCell(entries[secret.ChangedAt], now)),
 			dashify(rotationCell(out, secret.VerifiedSecret)),
 			dashify(secret.Config.Description),
 		})
 	}
-	t.AppendFooter([]any{"", "", "", "", "", fmt.Sprintf("%d secrets", len(secrets))})
+	t.AppendFooter([]any{"", "", "", "", "", "", fmt.Sprintf("%d secrets", len(secrets))})
 
-	reasons, err := renderRotationReasons(r, secrets)
-	if err != nil {
-		return err
+	reasons := renderRotationReasons(out, secrets, entries)
+	return page(ctx, os.Stdout, t.Render()+"\n"+reasons, usePager(cmd))
+}
+
+// changedCell is when e, the last content change of a secret, happened. Days
+// close by read relative, like the day headers of »sesam log«.
+func changedCell(e *core.AuditEntrySigned, now time.Time) string {
+	if e == nil {
+		return ""
 	}
 
-	return page(ctx, os.Stdout, t.Render()+"\n"+reasons, usePager(cmd))
+	return logDayLabel(e.Time, now) + " " + formatLogClock(e.Time, now, false, false)
 }
 
 // HandleListUsers lists users, groups, and access bindings.

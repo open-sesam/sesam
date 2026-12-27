@@ -556,7 +556,8 @@ an algorithm switch; `sesam user remove-recipient --needs-rotate` adds explicit
 marks for a lost key. A move keeps the reasons, a removal drops them.
 
 A seal lists in `ContentChanged` the secrets whose plaintext it changed, which
-gives every secret the seq id of its last content change. Forced and `--all`
+together with `secret.add` gives every secret the seq id of its last content
+change. Forced and `--all`
 seals do not compare content and list nothing. Readers of the log learn when
 each secret changed, also for secrets they cannot decrypt.
 

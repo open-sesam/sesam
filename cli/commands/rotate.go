@@ -1,9 +1,9 @@
 package commands
 
 import (
+	"cmp"
 	"context"
 	"fmt"
-	"os"
 	"slices"
 	"strconv"
 	"strings"
@@ -93,29 +93,36 @@ func rotationCell(out *termenv.Output, sec core.VerifiedSecret) string {
 	return out.String(state + " " + strings.Join(seqIDs, ",")).Foreground(out.Color(color)).String()
 }
 
-// renderRotationReasons renders the audit entries that made any of secrets
-// need rotation, the way »sesam log« does. Empty if none needs it.
-func renderRotationReasons(r *repo.Repo, secrets []repo.SecretInfo) (string, error) {
-	seqIDs := map[uint64]bool{}
-	for _, sec := range secrets {
-		for _, reason := range sec.Rotation {
-			seqIDs[reason.SeqID] = true
-		}
-	}
-
-	if len(seqIDs) == 0 {
-		return "", nil
-	}
-
-	var entries []*core.AuditEntrySigned
-	if err := r.Log(func(e *core.AuditEntrySigned) error {
+// logEntries returns the audit entries whose seq ids are in seqIDs.
+func logEntries(r *repo.Repo, seqIDs map[uint64]bool) (map[uint64]*core.AuditEntrySigned, error) {
+	entries := map[uint64]*core.AuditEntrySigned{}
+	err := r.Log(func(e *core.AuditEntrySigned) error {
 		if seqIDs[e.SeqID] {
-			entries = append(entries, e)
+			entries[e.SeqID] = e
 		}
 		return nil
-	}); err != nil {
-		return "", err
+	})
+	return entries, err
+}
+
+// renderRotationReasons renders the audit entries that made any of secrets
+// need rotation, newest first, the way »sesam log« does. Empty if none needs it.
+func renderRotationReasons(out *termenv.Output, secrets []repo.SecretInfo, entries map[uint64]*core.AuditEntrySigned) string {
+	var reasons []*core.AuditEntrySigned
+	seen := map[uint64]bool{}
+	for _, sec := range secrets {
+		for _, reason := range sec.Rotation {
+			if e := entries[reason.SeqID]; e != nil && !seen[reason.SeqID] {
+				seen[reason.SeqID] = true
+				reasons = append(reasons, e)
+			}
+		}
 	}
 
-	return "\nRotation reasons:\n" + renderFlatLog(termenv.NewOutput(os.Stdout), entries, false), nil
+	if len(reasons) == 0 {
+		return ""
+	}
+
+	slices.SortFunc(reasons, func(a, b *core.AuditEntrySigned) int { return cmp.Compare(b.SeqID, a.SeqID) })
+	return "\nRotation reasons:\n" + renderFlatLog(out, reasons, false)
 }

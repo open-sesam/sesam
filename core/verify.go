@@ -135,7 +135,8 @@ type VerifiedSecret struct {
 	// Rotation lists why the secret needs rotation, oldest first.
 	Rotation []RotationReason `json:"rotation,omitzero"`
 
-	// ChangedAt is the seq id of the last seal that changed the content.
+	// ChangedAt is the seq id of the add or of the last seal that changed the
+	// content.
 	ChangedAt uint64 `json:"changed_at,omitzero"`
 }
 
@@ -1031,11 +1032,14 @@ func verifySecretAdd(log *AuditLog, state *VerifiedState, entry *AuditEntrySigne
 	}
 
 	// secret does not exist
-	state.addSecret(VerifiedSecret{SecretAccess: SecretAccess{
-		RevealedPath: scd.RevealedPath,
-		AccessGroups: scd.AccessGroups,
-		FileMode:     scd.FileMode.Canonical(),
-	}})
+	state.addSecret(VerifiedSecret{
+		SecretAccess: SecretAccess{
+			RevealedPath: scd.RevealedPath,
+			AccessGroups: scd.AccessGroups,
+			FileMode:     scd.FileMode.Canonical(),
+		},
+		ChangedAt: entry.SeqID,
+	})
 
 	state.SealRequiredSeqID = entry.SeqID
 	return nil

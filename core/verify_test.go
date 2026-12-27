@@ -2250,6 +2250,18 @@ func TestVerifyMarkNeedsRotateNegative(t *testing.T) {
 	}
 }
 
+func TestVerifySecretAddSetsChangedAt(t *testing.T) {
+	sesamDir := testRepo(t)
+	admin := newTestUser(t, "admin")
+	al := initAuditLog(t, sesamDir, admin)
+	add, err := al.AddEntry(admin.Signer, newAuditEntry("admin", &DetailSecretAdd{RevealedPath: "s/admin"}), nil)
+	require.NoError(t, err)
+
+	sec, ok := verifyState(t, al, EmptyKeyring()).SecretExists("s/admin")
+	require.True(t, ok)
+	require.Equal(t, add.SeqID, sec.ChangedAt)
+}
+
 func TestVerifySealContentChanged(t *testing.T) {
 	tests := []struct {
 		name    string
