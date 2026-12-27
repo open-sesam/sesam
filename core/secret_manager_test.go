@@ -1465,3 +1465,16 @@ func TestSyncFileModesWidensDirs(t *testing.T) {
 	require.NoError(t, mgr.SyncFileModes())
 	require.Equal(t, os.FileMode(0o750), dirMode("a/b"))
 }
+
+func TestSecretUnmarkNeedsRotateRefusesUnflagged(t *testing.T) {
+	mgr := testSecretManagerFull(t)
+
+	require.ErrorContains(t, mgr.SecretUnmarkNeedsRotate("secrets/test", ""), "does not need rotation")
+
+	require.NoError(t, mgr.SecretMarkNeedsRotate("secrets/test", "leaked"))
+	require.NoError(t, mgr.SecretUnmarkNeedsRotate("secrets/test", "rotated"))
+
+	db, ok := mgr.State.SecretExists("secrets/test")
+	require.True(t, ok)
+	require.Equal(t, RotationNotNeeded, db.RotationState())
+}

@@ -2160,3 +2160,91 @@ func TestCloneIsolatesRotation(t *testing.T) {
 	require.Len(t, state.Secrets[0].Rotation[:2], 2)
 	require.Zero(t, state.Secrets[0].Rotation[:2][1].SeqID)
 }
+
+func TestVerifyMarkNeedsRotate(t *testing.T) {
+	sesamDir := testRepo(t)
+	admin := newTestUser(t, "admin")
+	al := initAuditLog(t, sesamDir, admin)
+	bob := newTestUser(t, "bob")
+	tellUser(t, al, admin, bob, []string{"dev"})
+	tellUser(t, al, admin, newTestUser(t, "carol"), []string{"dev"})
+	_, err := al.AddEntry(admin.Signer, newAuditEntry("admin", &DetailSecretAdd{
+		RevealedPath: "s/db", AccessGroups: []string{"dev"},
+	}), nil)
+	require.NoError(t, err)
+
+	_, err = al.AddEntry(admin.Signer, newAuditEntry("admin", &DetailUserKill{User: "carol"}), nil)
+	require.NoError(t, err)
+	mark, err := al.AddEntry(bob.Signer, newAuditEntry("bob", &DetailMarkNeedsRotate{RevealedPath: "s/db", Note: "leaked"}), nil)
+	require.NoError(t, err)
+
+	state := verifyState(t, al, EmptyKeyring())
+	db, ok := state.SecretExists("s/db")
+	require.True(t, ok)
+	require.Len(t, db.Rotation, 2)
+	require.Equal(t, RotationReason{SeqID: mark.SeqID, Kind: RotationMarked}, db.Rotation[1])
+	require.NotEqual(t, mark.SeqID, state.SealRequiredSeqID, "marking needs no seal")
+
+	_, err = al.AddEntry(bob.Signer, newAuditEntry("bob", &DetailUnmarkNeedsRotate{RevealedPath: "s/db"}), nil)
+	require.NoError(t, err)
+
+	state = verifyState(t, al, EmptyKeyring())
+	db, ok = state.SecretExists("s/db")
+	require.True(t, ok)
+	require.Empty(t, db.Rotation, "unmark clears every reason")
+	require.Equal(t, RotationNotNeeded, db.RotationState())
+}
+
+func TestVerifyMarkNeedsRotateNegative(t *testing.T) {
+	tests := []struct {
+		name   string
+		author string
+		entry  func(signer *testUser) *AuditEntry
+	}{
+		{
+			name:   "mark without access",
+			author: "bob",
+			entry: func(*testUser) *AuditEntry {
+				return newAuditEntry("bob", &DetailMarkNeedsRotate{RevealedPath: "s/admin"})
+			},
+		},
+		{
+			name:   "unmark without access",
+			author: "bob",
+			entry: func(*testUser) *AuditEntry {
+				return newAuditEntry("bob", &DetailUnmarkNeedsRotate{RevealedPath: "s/admin"})
+			},
+		},
+		{
+			name:   "mark of unknown secret",
+			author: "admin",
+			entry: func(*testUser) *AuditEntry {
+				return newAuditEntry("admin", &DetailMarkNeedsRotate{RevealedPath: "s/ghost"})
+			},
+		},
+		{
+			name:   "unmark of unknown secret",
+			author: "admin",
+			entry: func(*testUser) *AuditEntry {
+				return newAuditEntry("admin", &DetailUnmarkNeedsRotate{RevealedPath: "s/ghost"})
+			},
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			sesamDir := testRepo(t)
+			admin := newTestUser(t, "admin")
+			al := initAuditLog(t, sesamDir, admin)
+			bob := newTestUser(t, "bob")
+			tellUser(t, al, admin, bob, []string{"dev"})
+			_, err := al.AddEntry(admin.Signer, newAuditEntry("admin", &DetailSecretAdd{RevealedPath: "s/admin"}), nil)
+			require.NoError(t, err)
+
+			signer := map[string]*testUser{"admin": admin, "bob": bob}[tc.author]
+			_, err = al.AddEntry(signer.Signer, tc.entry(signer), nil)
+			require.NoError(t, err)
+			require.Error(t, verifyStateFail(t, al, EmptyKeyring()))
+		})
+	}
+}

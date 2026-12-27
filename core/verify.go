@@ -1160,6 +1160,37 @@ func verifySecretRemove(log *AuditLog, state *VerifiedState, entry *AuditEntrySi
 	return nil
 }
 
+func verifyMarkNeedsRotate(log *AuditLog, state *VerifiedState, entry *AuditEntrySigned) error {
+	d, err := parseDetail[DetailMarkNeedsRotate](entry)
+	if err != nil {
+		return fmt.Errorf("parse detail: %w", err)
+	}
+
+	secret, err := state.requireSecretAccess(d.RevealedPath, "mark", entry)
+	if err != nil {
+		return err
+	}
+
+	secret.Rotation = append(secret.Rotation, RotationReason{SeqID: entry.SeqID, Kind: RotationMarked})
+	return nil
+}
+
+func verifyUnmarkNeedsRotate(log *AuditLog, state *VerifiedState, entry *AuditEntrySigned) error {
+	d, err := parseDetail[DetailUnmarkNeedsRotate](entry)
+	if err != nil {
+		return fmt.Errorf("parse detail: %w", err)
+	}
+
+	secret, err := state.requireSecretAccess(d.RevealedPath, "unmark", entry)
+	if err != nil {
+		return err
+	}
+
+	secret.Rotation = nil
+	secret.ChangedAt = 0
+	return nil
+}
+
 // verifyMerge validates the informational OpMerge entry. It records a merge's
 // provenance and per-entry resolutions but carries no state of its own; the
 // only requirement is that it was authored by an admin (the merging user).
@@ -1495,6 +1526,10 @@ func replay(state *VerifiedState, batched bool, upTo uint64) error {
 			err = verifySecretChangeFileMode(log, &newState, entry)
 		case OpSecretMove:
 			err = verifySecretMove(log, &newState, entry)
+		case OpMarkNeedsRotate:
+			err = verifyMarkNeedsRotate(log, &newState, entry)
+		case OpUnmarkNeedsRotate:
+			err = verifyUnmarkNeedsRotate(log, &newState, entry)
 		case OpUserKill, OpUserRename, OpUserRegenerateSignKey:
 			// done later (after the signature check) - these mutate signing
 			// keys or the signer's own name, which the signature check needs

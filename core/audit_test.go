@@ -748,7 +748,7 @@ func BenchmarkAuditLog(b *testing.B) {
 // covers all of them, so any change to the entry layout, a detail struct, the
 // chaining, or the hash algorithm moves it. Updating the constant is fine; doing
 // so without meaning to is what this catches.
-const auditChainHeadHash = "HiBEyyrdHk608NzcBx/VTIy2cSuk9BOVZ//oNVz6ytbnaQ=="
+const auditChainHeadHash = "HiC/nEsMRt13BT4bhO0IRZ2jIgitv0nCkEGHuuuIYUq32w=="
 
 // fixedTime keeps the entries deterministic - Time is part of what gets signed.
 var fixedTime = time.Date(2026, time.January, 2, 3, 4, 5, 0, time.UTC)
@@ -828,6 +828,8 @@ func formatReferenceLog(t *testing.T) *AuditLog {
 		BaseSeqID: 1, OurTipSeqID: 2, TheirTipSeqID: 3, Applied: 1, Dropped: 0,
 	})
 	feedFixed(t, al, signer, &DetailUserKill{User: "bobby"})
+	feedFixed(t, al, signer, &DetailMarkNeedsRotate{RevealedPath: "s/db", Note: "reference"})
+	feedFixed(t, al, signer, &DetailUnmarkNeedsRotate{RevealedPath: "s/db", Note: "reference"})
 
 	return al
 }
@@ -855,6 +857,7 @@ func TestFormatReferenceCoversEveryOperation(t *testing.T) {
 		OpInit, OpUserTell, OpUserKill, OpSecretAdd, OpSecretRemove, OpSeal, OpMerge,
 		OpUserRename, OpUserChangeGroups, OpSecretMove, OpSecretChangeAccess,
 		OpUserAddRecipients, OpUserRmRecipients, OpUserRegenerateSignKey,
+		OpMarkNeedsRotate, OpUnmarkNeedsRotate,
 	} {
 		require.True(t, seen[op], "operation %s is missing from the format reference", op)
 	}

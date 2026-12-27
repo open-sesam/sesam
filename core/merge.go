@@ -92,6 +92,19 @@ func (s *mergeStates) oursRemovedAccess(path string) []string {
 	return stringSetMinus(secretAccess(s.base, path), secretAccess(s.ours, path))
 }
 
+// oursFlaggedSince reports whether our side recorded a rotation reason for path
+// since the base.
+func (s *mergeStates) oursFlaggedSince(path string) bool {
+	o, ok := s.ours.SecretExists(path)
+	if !ok {
+		return false
+	}
+
+	return slices.ContainsFunc(o.Rotation, func(r RotationReason) bool {
+		return r.SeqID > s.base.VerifiedUntil
+	})
+}
+
 // oursChangedMode reports whether our side set the mode of path since the
 // base, which includes adding the secret in the first place.
 func (s *mergeStates) oursChangedMode(path string) bool {
@@ -675,6 +688,16 @@ var mergeOpTable = map[Operation]opInfo{
 		secretTarget: detailField(func(d *DetailSecretMove) string { return d.OldRevealedPath }),
 		resolve:      resolveSecretMove,
 	},
+	OpMarkNeedsRotate: {
+		replayed:     true,
+		secretTarget: detailField(func(d *DetailMarkNeedsRotate) string { return d.RevealedPath }),
+		resolve:      resolveMarkNeedsRotate,
+	},
+	OpUnmarkNeedsRotate: {
+		replayed:     true,
+		secretTarget: detailField(func(d *DetailUnmarkNeedsRotate) string { return d.RevealedPath }),
+		resolve:      resolveUnmarkNeedsRotate,
+	},
 }
 
 func alwaysDrop(reason string, conflict bool) func(*AuditEntrySigned, *mergeStates) resolution {
@@ -1084,6 +1107,41 @@ func resolveSecretChangeFileMode(their *AuditEntrySigned, s *mergeStates) (r res
 
 	if s.oursChangedMode(d.RevealedPath) {
 		return dropWith("mode of "+d.RevealedPath+" changed on both sides; kept ours ("+cur.FileMode.String()+")", true)
+	}
+
+	return applyAs(their)
+}
+
+// resolveMarkNeedsRotate keeps theirs' mark unless the secret is gone.
+func resolveMarkNeedsRotate(their *AuditEntrySigned, s *mergeStates) (r resolution) {
+	d, err := parseDetail[DetailMarkNeedsRotate](their)
+	if err != nil {
+		return dropWith(err.Error(), true)
+	}
+	defer func() { r.Target = d.RevealedPath }()
+
+	if _, ok := s.merged.SecretExists(d.RevealedPath); !ok {
+		return dropWith("secret "+d.RevealedPath+" removed; dropped rotation mark", true)
+	}
+
+	return applyAs(their)
+}
+
+// resolveUnmarkNeedsRotate drops theirs' unmark when our side flagged the secret
+// since the base: theirs cannot have rotated for a reason it never saw.
+func resolveUnmarkNeedsRotate(their *AuditEntrySigned, s *mergeStates) (r resolution) {
+	d, err := parseDetail[DetailUnmarkNeedsRotate](their)
+	if err != nil {
+		return dropWith(err.Error(), true)
+	}
+	defer func() { r.Target = d.RevealedPath }()
+
+	if _, ok := s.merged.SecretExists(d.RevealedPath); !ok {
+		return dropWith("secret "+d.RevealedPath+" removed; dropped rotation unmark", true)
+	}
+
+	if s.oursFlaggedSince(d.RevealedPath) {
+		return dropWith(d.RevealedPath+" needs rotation for a reason from our side; dropped unmark", true)
 	}
 
 	return applyAs(their)

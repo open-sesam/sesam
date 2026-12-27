@@ -263,6 +263,20 @@ func describeLogEntry(out *termenv.Output, e *core.AuditEntrySigned, full bool) 
 			"changed mode of " + c(d.RevealedPath, secretColor) + " to " + d.FileMode.String(),
 		}
 
+	case core.OpMarkNeedsRotate:
+		d, ok := e.RawDetail().(*core.DetailMarkNeedsRotate)
+		if !ok {
+			return unknown
+		}
+		return logLine{"!", secretColor, "marked " + c(d.RevealedPath, secretColor) + " as needing rotation" + logNote(d.Note)}
+
+	case core.OpUnmarkNeedsRotate:
+		d, ok := e.RawDetail().(*core.DetailUnmarkNeedsRotate)
+		if !ok {
+			return unknown
+		}
+		return logLine{"✓", secretColor, "marked " + c(d.RevealedPath, secretColor) + " as not needing rotation" + logNote(d.Note)}
+
 	case core.OpSeal:
 		d, ok := e.RawDetail().(*core.DetailSeal)
 		if !ok {
@@ -453,6 +467,15 @@ func sealFoldsInto(seal, older *core.AuditEntrySigned) bool {
 
 // logAuthor names who made the change. Merged-in entries are re-signed by the
 // merger, so the original author comes first.
+// logNote renders an optional note of an entry.
+func logNote(note string) string {
+	if note == "" {
+		return ""
+	}
+
+	return fmt.Sprintf(": %q", note)
+}
+
 func logAuthor(e *core.AuditEntrySigned) string {
 	if e.ChangedByBeforeMerge != "" && e.ChangedByBeforeMerge != e.ChangedBy {
 		return e.ChangedByBeforeMerge + " (merged by " + e.ChangedBy + ")"

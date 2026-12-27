@@ -54,6 +54,8 @@ const (
 	OpUserAddRecipients     = Operation("user.add_recipients")
 	OpUserRmRecipients      = Operation("user.rm_recipients")
 	OpUserRegenerateSignKey = Operation("user.regenerate_sign_key")
+	OpMarkNeedsRotate       = Operation("secret.mark_needs_rotate")
+	OpUnmarkNeedsRotate     = Operation("secret.unmark_needs_rotate")
 )
 
 // AuditDetail is a type constraint covering all valid detail types.
@@ -72,6 +74,8 @@ type AuditDetail interface {
 		DetailUserAddRecipients |
 		DetailUserRmRecipients |
 		DetailUserRegenerateSignKey |
+		DetailMarkNeedsRotate |
+		DetailUnmarkNeedsRotate |
 		DetailMerge
 }
 
@@ -323,6 +327,27 @@ type DetailSecretChangeFileMode struct {
 	FileMode     SecretFileMode `json:"mode"`
 }
 
+// DetailMarkNeedsRotate marks a secret as needing rotation.
+//
+// Verification:
+//
+// - The secret must exist and the author must have access to it.
+type DetailMarkNeedsRotate struct {
+	RevealedPath string `json:"revealed_path"`
+	Note         string `json:"note,omitempty"`
+}
+
+// DetailUnmarkNeedsRotate clears every rotation reason a secret has so far,
+// e.g. because it was rotated.
+//
+// Verification:
+//
+// - The secret must exist and the author must have access to it.
+type DetailUnmarkNeedsRotate struct {
+	RevealedPath string `json:"revealed_path"`
+	Note         string `json:"note,omitempty"`
+}
+
 type DetailUserAddRecipients struct {
 	User    string       `json:"user"`
 	PubKeys []UserPubKey `json:"pub_keys"`
@@ -547,6 +572,10 @@ func operationFor(detail any) Operation {
 		return OpUserRmRecipients
 	case *DetailUserRegenerateSignKey:
 		return OpUserRegenerateSignKey
+	case *DetailMarkNeedsRotate:
+		return OpMarkNeedsRotate
+	case *DetailUnmarkNeedsRotate:
+		return OpUnmarkNeedsRotate
 	case *DetailMerge:
 		return OpMerge
 	default:

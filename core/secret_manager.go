@@ -174,6 +174,27 @@ func (sm *SecretManager) SecretChangeFileMode(revealedPath string, mode SecretFi
 	)
 }
 
+// SecretMarkNeedsRotate records that the secret at revealedPath needs rotation.
+func (sm *SecretManager) SecretMarkNeedsRotate(revealedPath, note string) error {
+	return sm.State.FeedEntry(
+		sm.Signer,
+		newAuditEntry(sm.Signer.UserName(), &DetailMarkNeedsRotate{RevealedPath: revealedPath, Note: note}),
+	)
+}
+
+// SecretUnmarkNeedsRotate records that the secret at revealedPath no longer
+// needs rotation. A secret that does not need it is refused.
+func (sm *SecretManager) SecretUnmarkNeedsRotate(revealedPath, note string) error {
+	if sec, ok := sm.State.SecretExists(revealedPath); ok && sec.RotationState() == RotationNotNeeded {
+		return fmt.Errorf("%s does not need rotation", revealedPath)
+	}
+
+	return sm.State.FeedEntry(
+		sm.Signer,
+		newAuditEntry(sm.Signer.UserName(), &DetailUnmarkNeedsRotate{RevealedPath: revealedPath, Note: note}),
+	)
+}
+
 // SecretChangeGroups changes the access groups for the secret at `revealedPath`.
 //
 // Unlike SecretAdd, an empty list is a meaningful value here, meaning "admin only"
