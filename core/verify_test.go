@@ -2132,7 +2132,7 @@ func TestVerifiedSecretRotationState(t *testing.T) {
 		{name: "no reasons", want: RotationNotNeeded},
 		{name: "never changed", reasons: []uint64{5}, want: RotationNeeded},
 		{name: "changed before the reason", reasons: []uint64{5}, changedAt: 4, want: RotationNeeded},
-		{name: "changed after the reason", reasons: []uint64{5}, changedAt: 6, want: RotationProbablyDone},
+		{name: "changed after the reason", reasons: []uint64{5}, changedAt: 6, want: RotationMaybeDone},
 		{name: "changed between reasons", reasons: []uint64{5, 8}, changedAt: 6, want: RotationNeeded},
 	}
 
@@ -2306,7 +2306,7 @@ func TestVerifySealContentChanged(t *testing.T) {
 			require.True(t, ok)
 			require.Equal(t, seal.SeqID, sec.ChangedAt)
 			if tc.mark {
-				require.Equal(t, RotationProbablyDone, sec.RotationState())
+				require.Equal(t, RotationMaybeDone, sec.RotationState())
 			} else {
 				require.Equal(t, RotationNotNeeded, sec.RotationState())
 			}

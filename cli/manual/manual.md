@@ -376,7 +376,7 @@ List secrets below the current directory and their metadata
 
 **--json**: Print output as JSON
 
-**--needs-rotation**: List only secrets that need rotation, including probably rotated ones
+**--needs-rotate**: List only secrets that need rotation, including maybe rotated ones
 
 ### rotate
 
@@ -1851,17 +1851,18 @@ sesam flags a secret for rotation when someone who could read it loses access:
 - `sesam tell bob --group ops` flags what bob's dropped groups gave him.
 - Narrowing the access list of a secret flags it for every user it leaves out.
 
-Both commands print how many secrets they flagged. `sesam ls` shows a
-*Rotation* column and lists the audit entries behind it;
-`sesam ls --all --needs-rotation` lists only the flagged secrets. To flag a secret by hand, e.g. because it
-was pasted into a chat, or all secrets of a user that lost a key:
+Any command that flags a secret, and `sesam status`, tells how many need
+rotation. `sesam ls` shows a *Rotation* column and lists the audit entries
+behind it; `sesam ls --all --needs-rotate` lists only the flagged secrets.
+To flag a secret by hand, e.g. because it was pasted into a chat, or all
+secrets of a user that lost a key:
 
 ```bash
 $ sesam rotate mark --note 'pasted into chat' conf/api.key
 $ sesam user remove-recipient --needs-rotate bob --recipient age1...
 ```
 
-Once a flagged secret gets new content, `sesam ls` shows it as *probably done*.
+Once a flagged secret gets new content, `sesam ls` shows it as *maybe done*.
 sesam cannot know whether every value in the file was replaced, so the flag
 stays until you confirm it:
 

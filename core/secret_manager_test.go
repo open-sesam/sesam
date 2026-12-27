@@ -1526,7 +1526,7 @@ func TestSealRecordsContentChanged(t *testing.T) {
 			require.True(t, ok)
 			switch {
 			case tc.mark && tc.changed != nil:
-				require.Equal(t, RotationProbablyDone, sec.RotationState())
+				require.Equal(t, RotationMaybeDone, sec.RotationState())
 
 				// Unmarking clears the reasons, not the content history.
 				changedAt := sec.ChangedAt

@@ -561,7 +561,7 @@ change. Forced and `--all`
 seals do not compare content and list nothing. Readers of the log learn when
 each secret changed, also for secrets they cannot decrypt.
 
-A secret whose content changed after its newest reason is "probably rotated":
+A secret whose content changed after its newest reason is "maybe rotated":
 new content does not prove a full rotation (think of one of ten values in an
 env file), so only `secret.unmark_needs_rotate` clears the reasons. It keeps
 the last change.
@@ -579,7 +579,7 @@ the last change.
 - Operations on their side that touch the merging user are not allowed and should abort or at the very least ignored.
 - Merges should be recorded as entry in the audit log to allow later introspection.
 - Their `secret.unmark_needs_rotate` is dropped if our side flagged that secret since the base: their rotation cannot cover a reason they never saw.
-  Their seals are dropped, so a rotation on their side shows up as "needs rotation" instead of "probably rotated" after the merge.
+  Their seals are dropped, so a rotation on their side shows up as "needs rotation" instead of "maybe rotated" after the merge.
 - For now, the merge has to be done by an admin user.
 
 ## Extensions

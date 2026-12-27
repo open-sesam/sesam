@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"fmt"
+	"log/slog"
 	"slices"
 	"strconv"
 	"strings"
@@ -24,7 +25,7 @@ func HandleRotateUnmark(_ context.Context, cmd *cli.Command, r *repo.Repo) error
 	return markRotation(cmd, r, (*repo.Stage).SecretUnmarkNeedsRotate)
 }
 
-func markRotation(cmd *cli.Command, r *repo.Repo, mark func(*repo.Stage, []string, string) error) error {
+func markRotation(cmd *cli.Command, r *repo.Repo, mark func(*repo.Stage, []string, string) ([]string, error)) error {
 	if cmd.Args().Len() == 0 {
 		return fmt.Errorf("missing secret path: pass a path argument")
 	}
@@ -34,14 +35,27 @@ func markRotation(cmd *cli.Command, r *repo.Repo, mark func(*repo.Stage, []strin
 		return err
 	}
 
-	return r.Update(func(s *repo.Stage) error {
-		return mark(s, paths, cmd.String("note"))
-	})
+	var noAccess []string
+	if err := r.Update(func(s *repo.Stage) error {
+		var err error
+		noAccess, err = mark(s, paths, cmd.String("note"))
+		return err
+	}); err != nil {
+		return err
+	}
+
+	if len(noAccess) > 0 {
+		for i, p := range noAccess {
+			noAccess[i] = DisplayPath(r.SesamDir(), p)
+		}
+		slog.Warn("skipped secrets you have no access to: " + strings.Join(noAccess, ", "))
+	}
+	return nil
 }
 
-// updateNotingRotation runs r.Update and then tells how many secrets the
-// update flagged for rotation.
-func updateNotingRotation(r *repo.Repo, fn func(*repo.Stage) error) error {
+// update runs r.Update for a command and points at the secrets that need
+// rotation if it flagged any.
+func update(r *repo.Repo, fn func(*repo.Stage) error) error {
 	vstate, err := r.VerifiedState()
 	if err != nil {
 		return err
@@ -56,20 +70,31 @@ func updateNotingRotation(r *repo.Repo, fn func(*repo.Stage) error) error {
 		return err
 	}
 
-	flagged := 0
 	for _, sec := range vstate.Secrets {
 		if slices.ContainsFunc(sec.Rotation, func(reason core.RotationReason) bool { return reason.SeqID > since }) {
-			flagged++
+			fmt.Print(rotationHint(vstate))
+			break
+		}
+	}
+	return nil
+}
+
+// rotationHint points at the secrets that need rotation, empty if none does.
+func rotationHint(vstate *core.VerifiedState) string {
+	n := 0
+	for _, sec := range vstate.Secrets {
+		if len(sec.Rotation) > 0 {
+			n++
 		}
 	}
 
 	switch {
-	case flagged == 1:
-		fmt.Println("1 secret needs rotation now, see »sesam ls --all --needs-rotation«.")
-	case flagged > 1:
-		fmt.Printf("%d secrets need rotation now, see »sesam ls --all --needs-rotation«.\n", flagged)
+	case n == 1:
+		return "1 secret needs rotation, see »sesam ls --all --needs-rotate«.\n"
+	case n > 1:
+		return fmt.Sprintf("%d secrets need rotation, see »sesam ls --all --needs-rotate«.\n", n)
 	}
-	return nil
+	return ""
 }
 
 // rotationCell describes the rotation state of sec for a table cell, naming
@@ -81,8 +106,8 @@ func rotationCell(out *termenv.Output, sec core.VerifiedSecret) string {
 		return ""
 	case core.RotationNeeded:
 		state, color = "needed", colorYellow
-	case core.RotationProbablyDone:
-		state, color = "probably done", colorBlue
+	case core.RotationMaybeDone:
+		state, color = "maybe done", colorBlue
 	}
 
 	seqIDs := make([]string, 0, len(sec.Rotation))

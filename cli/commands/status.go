@@ -293,8 +293,14 @@ func HandleStatus(ctx context.Context, cmd *cli.Command, r *repo.Repo) error {
 		return printDirectoryDiff(ctx, status, diffArgs)
 	}
 
+	vstate, err := r.VerifiedState()
+	if err != nil {
+		return err
+	}
+
 	var text strings.Builder
 	printStatusTree(&text, r.SesamDir(), status, cmd.Bool("all"), cmd.Bool("no-access"), cmd.Bool("users"))
+	text.WriteString(rotationHint(vstate))
 	// Objects git still lists as conflicted block finishing the operation, and
 	// git checks that before any hook could stage them for the user.
 	var unmergedDir string

@@ -183,6 +183,10 @@ func (sm *SecretManager) SecretChangeFileMode(revealedPath string, mode SecretFi
 
 // SecretMarkNeedsRotate records that the secret at revealedPath needs rotation.
 func (sm *SecretManager) SecretMarkNeedsRotate(revealedPath, note string) error {
+	if sec, ok := sm.State.SecretExists(revealedPath); ok && sec.RotationState() == RotationNeeded {
+		return fmt.Errorf("%s already needs rotation", revealedPath)
+	}
+
 	return sm.State.FeedEntry(
 		sm.Signer,
 		newAuditEntry(sm.Signer.UserName(), &DetailMarkNeedsRotate{RevealedPath: revealedPath, Note: note}),

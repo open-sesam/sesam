@@ -676,76 +676,99 @@ func (s *Stage) SecretRemove(revealedPaths []string) error {
 	return nil
 }
 
-// SecretMarkNeedsRotate marks the secret(s) at each path as needing rotation.
-func (s *Stage) SecretMarkNeedsRotate(revealedPaths []string, note string) error {
+// SecretMarkNeedsRotate marks the secret(s) at each path as needing rotation,
+// skipping those that already do. It returns the secrets skipped for lack of
+// access.
+func (s *Stage) SecretMarkNeedsRotate(revealedPaths []string, note string) ([]string, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	targets, err := s.rotationTargets(revealedPaths, false)
+	targets, noAccess, err := s.rotationTargets(revealedPaths, func(sec *core.VerifiedSecret) bool {
+		return sec.RotationState() != core.RotationNeeded
+	}, "already needs rotation")
 	if err != nil {
-		return err
+		return nil, err
 	}
 
 	for _, rel := range targets {
 		if err := s.secret.SecretMarkNeedsRotate(rel, note); err != nil {
-			return err
+			return nil, err
 		}
 	}
 
-	return nil
+	return noAccess, nil
 }
 
 // SecretUnmarkNeedsRotate clears the rotation need of the secret(s) at each
-// path. A directory only unmarks the secrets below it that need rotation.
-func (s *Stage) SecretUnmarkNeedsRotate(revealedPaths []string, note string) error {
+// path. A directory only unmarks the secrets below it that need rotation. It
+// returns the secrets skipped for lack of access.
+func (s *Stage) SecretUnmarkNeedsRotate(revealedPaths []string, note string) ([]string, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	targets, err := s.rotationTargets(revealedPaths, true)
+	targets, noAccess, err := s.rotationTargets(revealedPaths, func(sec *core.VerifiedSecret) bool {
+		return sec.RotationState() != core.RotationNotNeeded
+	}, "needs no rotation")
 	if err != nil {
-		return err
+		return nil, err
 	}
 
 	for _, rel := range targets {
 		if err := s.secret.SecretUnmarkNeedsRotate(rel, note); err != nil {
-			return err
+			return nil, err
 		}
 	}
 
-	return nil
+	return noAccess, nil
 }
 
-// rotationTargets returns the secrets at or beneath each path; with
-// onlyFlagged just those that need rotation. A path without any is an error.
-func (s *Stage) rotationTargets(revealedPaths []string, onlyFlagged bool) ([]string, error) {
+// rotationTargets returns the secrets at or beneath each path that want
+// accepts, and apart from them those the user has no access to. A path left
+// without a target is an error, naming why with refused if want took them all.
+func (s *Stage) rotationTargets(
+	revealedPaths []string,
+	want func(*core.VerifiedSecret) bool,
+	refused string,
+) (targets, noAccess []string, err error) {
 	if len(revealedPaths) == 0 {
-		return nil, fmt.Errorf("missing secret path: pass at least one path")
+		return nil, nil, fmt.Errorf("missing secret path: pass at least one path")
 	}
 
-	var targets []string
+	user := s.secret.Signer.UserName()
 	for _, p := range revealedPaths {
 		secrets := s.secretsUnder(p)
 		if len(secrets) == 0 {
-			return nil, fmt.Errorf("no secrets found for %q", p)
+			return nil, nil, fmt.Errorf("no secrets found for %q", p)
 		}
 
-		found := false
+		wanted, readable := 0, 0
 		for _, sec := range secrets {
-			if onlyFlagged && sec.RotationState() == core.RotationNotNeeded {
+			if !want(&sec) {
 				continue
 			}
+
+			wanted++
+			if !s.vstate.UserHasAccess(user, sec.AccessGroups) {
+				noAccess = append(noAccess, sec.RevealedPath)
+				continue
+			}
+
+			readable++
 			targets = append(targets, sec.RevealedPath)
-			found = true
 		}
 
-		if !found {
-			return nil, fmt.Errorf("%s needs no rotation", p)
+		switch {
+		case wanted == 0:
+			return nil, nil, fmt.Errorf("%s %s", p, refused)
+		case readable == 0:
+			return nil, nil, fmt.Errorf("no access to %s", p)
 		}
 	}
 
 	// Overlapping paths name a secret twice; unmarking it twice would fail.
 	slices.Sort(targets)
-	return slices.Compact(targets), nil
+	slices.Sort(noAccess)
+	return slices.Compact(targets), slices.Compact(noAccess), nil
 }
 
 // SecretMove relocates the secret(s) at oldRevealedPath to newRevealedPath. A

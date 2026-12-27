@@ -354,8 +354,8 @@ var flagsListSecrets = []cli.Flag{
 		Usage:   "List every secret, not only those below the current directory",
 	},
 	&cli.BoolFlag{
-		Name:  "needs-rotation",
-		Usage: "List only secrets that need rotation, including probably rotated ones",
+		Name:  "needs-rotate",
+		Usage: "List only secrets that need rotation, including maybe rotated ones",
 	},
 	flagJSON,
 }

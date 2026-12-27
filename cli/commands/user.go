@@ -64,7 +64,7 @@ func HandleTell(ctx context.Context, cmd *cli.Command, r *repo.Repo) error {
 	}
 
 	// tell + reseal commit atomically as a single .sesam swap.
-	return updateNotingRotation(r, func(s *repo.Stage) error {
+	return update(r, func(s *repo.Stage) error {
 		if err := s.UserTell(ctx, user, recipients, groups, additive); err != nil {
 			return err
 		}
@@ -90,7 +90,7 @@ func HandleKill(ctx context.Context, cmd *cli.Command, r *repo.Repo) error {
 	}
 
 	// kill + reseal commit atomically as a single .sesam swap.
-	return updateNotingRotation(r, func(s *repo.Stage) error {
+	return update(r, func(s *repo.Stage) error {
 		if err := s.UserKill(user); err != nil {
 			return err
 		}
@@ -108,7 +108,7 @@ func HandleRenameUser(_ context.Context, cmd *cli.Command, r *repo.Repo) error {
 		return fmt.Errorf("need <olduser> and <newuser>")
 	}
 
-	return r.Update(func(s *repo.Stage) error {
+	return update(r, func(s *repo.Stage) error {
 		return s.UserRename(oldName, newName)
 	})
 }
@@ -180,18 +180,18 @@ func HandleUserRemoveRecipient(ctx context.Context, cmd *cli.Command, r *repo.Re
 		}
 
 		for _, sec := range vstate.Secrets {
-			if vstate.UserHasAccess(user, sec.AccessGroups) {
+			if vstate.UserHasAccess(user, sec.AccessGroups) && sec.RotationState() != core.RotationNeeded {
 				readable = append(readable, sec.RevealedPath)
 			}
 		}
 	}
 
-	return updateNotingRotation(r, func(s *repo.Stage) error {
+	return update(r, func(s *repo.Stage) error {
 		if err := s.UserRmRecipient(ctx, user, recipients); err != nil {
 			return err
 		}
 		if len(readable) > 0 {
-			if err := s.SecretMarkNeedsRotate(readable, "removed recipient of "+user); err != nil {
+			if _, err := s.SecretMarkNeedsRotate(readable, "removed recipient of "+user); err != nil {
 				return err
 			}
 		}
@@ -223,7 +223,7 @@ func HandleUserRegenerateSignKey(ctx context.Context, cmd *cli.Command, r *repo.
 		return err
 	}
 
-	return r.Update(func(s *repo.Stage) error {
+	return update(r, func(s *repo.Stage) error {
 		users := []string{user}
 		if all || nonPQ {
 			state, err := s.VerifiedState()

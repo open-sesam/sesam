@@ -45,8 +45,8 @@ exec sesam add --group dev db.env
 exec sesam add admin.env
 exec sesam tell bob --recipient $CAROL_PUBKEY
 exec sesam user remove-recipient --needs-rotate bob --recipient $CAROL_PUBKEY
-stdout '^1 secret needs rotation now'
-exec sesam ls --all --needs-rotation
+stdout '^1 secret needs rotation'
+exec sesam ls --all --needs-rotate
 stdout 'db.env'
 ! stdout 'admin.env'
 exec sesam log

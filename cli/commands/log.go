@@ -73,6 +73,9 @@ func sealDesc(d *core.DetailSeal) string {
 	}
 
 	parts := []string{fmt.Sprintf("%d sealed", d.Sealed)}
+	if n := len(d.ContentChanged); n > 0 {
+		parts[0] += fmt.Sprintf(" (%d content changed)", n)
+	}
 	if d.Kept > 0 {
 		parts = append(parts, fmt.Sprintf("%d kept as-is", d.Kept))
 	}

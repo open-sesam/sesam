@@ -174,9 +174,9 @@ const (
 	RotationNotNeeded = RotationState("")
 	RotationNeeded    = RotationState("needed")
 
-	// RotationProbablyDone: the content changed after every reason was
+	// RotationMaybeDone: the content changed after every reason was
 	// recorded, but only an unmark says it was really rotated.
-	RotationProbablyDone = RotationState("probably_done")
+	RotationMaybeDone = RotationState("maybe_done")
 )
 
 // RotationState derives the rotation status from the reasons and ChangedAt.
@@ -191,7 +191,7 @@ func (vs *VerifiedSecret) RotationState() RotationState {
 		}
 	}
 
-	return RotationProbablyDone
+	return RotationMaybeDone
 }
 
 // VerifiedUser is a user that has been verified by the audit log.

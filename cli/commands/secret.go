@@ -52,7 +52,7 @@ func HandleAdd(ctx context.Context, cmd *cli.Command, r *repo.Repo) error {
 
 	noSeal := cmd.Bool("no-seal")
 	nested := cmd.Bool("nested")
-	if err := r.Update(func(s *repo.Stage) error {
+	if err := update(r, func(s *repo.Stage) error {
 		if err := s.SecretAdd(ctx, paths, groups, mode, revealMode, additive, nested); err != nil {
 			return err
 		}
@@ -123,7 +123,7 @@ func HandleRemove(ctx context.Context, cmd *cli.Command, r *repo.Repo) error {
 		}
 	}
 
-	if err := r.Update(func(s *repo.Stage) error {
+	if err := update(r, func(s *repo.Stage) error {
 		if err := s.SecretRemove(paths); err != nil {
 			return err
 		}
@@ -163,7 +163,7 @@ func HandleMove(ctx context.Context, cmd *cli.Command, r *repo.Repo) error {
 	nested := cmd.Bool("nested")
 
 	// move always needs a seal, otherwise state is pretty broken
-	return r.Update(func(s *repo.Stage) error {
+	return update(r, func(s *repo.Stage) error {
 		if err := s.SecretMove(paths[0], paths[1], nested); err != nil {
 			return err
 		}

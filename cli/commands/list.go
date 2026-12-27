@@ -39,7 +39,7 @@ func HandleListSecrets(ctx context.Context, cmd *cli.Command, r *repo.Repo) erro
 		return err
 	}
 
-	if cmd.Bool("needs-rotation") {
+	if cmd.Bool("needs-rotate") {
 		secrets = slices.DeleteFunc(secrets, func(s repo.SecretInfo) bool { return len(s.Rotation) == 0 })
 	}
 
@@ -55,7 +55,6 @@ func HandleListSecrets(ctx context.Context, cmd *cli.Command, r *repo.Repo) erro
 	}
 
 	if len(secrets) == 0 {
-		fmt.Println("no secrets")
 		return nil
 	}
 
@@ -86,7 +85,7 @@ func HandleListSecrets(ctx context.Context, cmd *cli.Command, r *repo.Repo) erro
 			dashify(secret.Config.Description),
 		})
 	}
-	t.AppendFooter([]any{"", "", "", "", "", "", fmt.Sprintf("%d secrets", len(secrets))})
+	t.AppendFooter([]any{"", "", "", "", "", "", fmt.Sprintf("%d %s", len(secrets), pluralize("secret", len(secrets)))})
 
 	reasons := renderRotationReasons(out, secrets, entries)
 	return page(ctx, os.Stdout, t.Render()+"\n"+reasons, usePager(cmd))

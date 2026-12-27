@@ -319,7 +319,7 @@ List secrets below the current directory and their metadata
 
 **--json**: Print output as JSON
 
-**--needs-rotation**: List only secrets that need rotation, including probably rotated ones
+**--needs-rotate**: List only secrets that need rotation, including maybe rotated ones
 
 ## rotate
 
