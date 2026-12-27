@@ -64,7 +64,7 @@ func HandleTell(ctx context.Context, cmd *cli.Command, r *repo.Repo) error {
 	}
 
 	// tell + reseal commit atomically as a single .sesam swap.
-	return r.Update(func(s *repo.Stage) error {
+	return updateNotingRotation(r, func(s *repo.Stage) error {
 		if err := s.UserTell(ctx, user, recipients, groups, additive); err != nil {
 			return err
 		}
@@ -90,7 +90,7 @@ func HandleKill(ctx context.Context, cmd *cli.Command, r *repo.Repo) error {
 	}
 
 	// kill + reseal commit atomically as a single .sesam swap.
-	return r.Update(func(s *repo.Stage) error {
+	return updateNotingRotation(r, func(s *repo.Stage) error {
 		if err := s.UserKill(user); err != nil {
 			return err
 		}

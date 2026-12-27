@@ -52,19 +52,25 @@ func HandleListSecrets(ctx context.Context, cmd *cli.Command, r *repo.Repo) erro
 		return nil
 	}
 
-	t := newTable("Secrets", "Path", "Access Groups", "File mode", "Reveal", "Description")
+	t := newTable("Secrets", "Path", "Access Groups", "File mode", "Reveal", "Rotation", "Description")
 	for _, secret := range secrets {
 		t.AppendRow([]any{
 			DisplayPath(r.SesamDir(), secret.RevealedPath),
 			strings.Join(secret.AccessGroups, ","),
 			secret.FileMode.String(),
 			secret.RevealMode,
+			dashify(rotationCell(secret.VerifiedSecret)),
 			dashify(secret.Config.Description),
 		})
 	}
-	t.AppendFooter([]any{"", "", "", "", fmt.Sprintf("%d secrets", len(secrets))})
+	t.AppendFooter([]any{"", "", "", "", "", fmt.Sprintf("%d secrets", len(secrets))})
 
-	return page(ctx, os.Stdout, t.Render()+"\n", usePager(cmd))
+	reasons, err := renderRotationReasons(r, secrets)
+	if err != nil {
+		return err
+	}
+
+	return page(ctx, os.Stdout, t.Render()+"\n"+reasons, usePager(cmd))
 }
 
 // HandleListUsers lists users, groups, and access bindings.
