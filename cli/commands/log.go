@@ -468,8 +468,6 @@ func sealFoldsInto(seal, older *core.AuditEntrySigned) bool {
 		seal.Time.Sub(older.Time) <= sealFoldWindow
 }
 
-// logAuthor names who made the change. Merged-in entries are re-signed by the
-// merger, so the original author comes first.
 // logNote renders an optional note of an entry.
 func logNote(note string) string {
 	if note == "" {
@@ -479,6 +477,8 @@ func logNote(note string) string {
 	return fmt.Sprintf(": %q", note)
 }
 
+// logAuthor names who made the change. Merged-in entries are re-signed by the
+// merger, so the original author comes first.
 func logAuthor(e *core.AuditEntrySigned) string {
 	if e.ChangedByBeforeMerge != "" && e.ChangedByBeforeMerge != e.ChangedBy {
 		return e.ChangedByBeforeMerge + " (merged by " + e.ChangedBy + ")"
