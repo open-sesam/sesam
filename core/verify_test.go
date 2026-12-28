@@ -2138,7 +2138,7 @@ func TestVerifiedSecretRotationState(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			vs := VerifiedSecret{ChangedAt: tc.changedAt}
+			vs := VerifiedSecret{ChangedAtSeqID: tc.changedAt}
 			for _, seq := range tc.reasons {
 				vs.RotationReasons = append(vs.RotationReasons, RotationReason{SeqID: seq, Kind: RotationMarked})
 			}
@@ -2259,7 +2259,7 @@ func TestVerifySecretAddSetsChangedAt(t *testing.T) {
 
 	sec, ok := verifyState(t, al, EmptyKeyring()).SecretExists("s/admin")
 	require.True(t, ok)
-	require.Equal(t, add.SeqID, sec.ChangedAt)
+	require.Equal(t, add.SeqID, sec.ChangedAtSeqID)
 }
 
 func TestVerifySealContentChanged(t *testing.T) {
@@ -2271,7 +2271,7 @@ func TestVerifySealContentChanged(t *testing.T) {
 		wantErr string
 	}{
 		{name: "flagged secret is probably rotated", mark: true, sealer: "admin"},
-		{name: "unflagged secret moves ChangedAt", sealer: "admin"},
+		{name: "unflagged secret moves ChangedAtSeqID", sealer: "admin"},
 		{name: "unknown secret is rejected", path: "s/nope", sealer: "admin", wantErr: "unknown secret"},
 		{name: "sealer without access is rejected", mark: true, sealer: "bob", wantErr: "no access"},
 	}
@@ -2304,7 +2304,7 @@ func TestVerifySealContentChanged(t *testing.T) {
 			state := verifyState(t, al, EmptyKeyring())
 			sec, ok := state.SecretExists("s/admin")
 			require.True(t, ok)
-			require.Equal(t, seal.SeqID, sec.ChangedAt)
+			require.Equal(t, seal.SeqID, sec.ChangedAtSeqID)
 			if tc.mark {
 				require.Equal(t, RotationMaybeDone, sec.RotationState())
 			} else {

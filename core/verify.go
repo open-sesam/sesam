@@ -135,9 +135,9 @@ type VerifiedSecret struct {
 	// RotationReasons lists why the secret needs rotation, oldest first.
 	RotationReasons []RotationReason `json:"rotation_reasons,omitzero"`
 
-	// ChangedAt is the seq id of the add or of the last seal that changed the
-	// content.
-	ChangedAt uint64 `json:"changed_at,omitzero"`
+	// ChangedAtSeqID is the seq id of the add or of the last seal that changed
+	// the content.
+	ChangedAtSeqID uint64 `json:"changed_at_seq_id,omitzero"`
 }
 
 // RotationReasonKind says how a secret came to need rotation.
@@ -184,14 +184,14 @@ const (
 	RotationMaybeDone = RotationState("maybe_done")
 )
 
-// RotationState derives the rotation status from the reasons and ChangedAt.
+// RotationState derives the rotation status from the reasons and ChangedAtSeqID.
 func (vs *VerifiedSecret) RotationState() RotationState {
 	if len(vs.RotationReasons) == 0 {
 		return RotationNotNeeded
 	}
 
 	for _, r := range vs.RotationReasons {
-		if r.SeqID > vs.ChangedAt {
+		if r.SeqID > vs.ChangedAtSeqID {
 			return RotationNeeded
 		}
 	}
@@ -1043,7 +1043,7 @@ func verifySecretAdd(log *AuditLog, state *VerifiedState, entry *AuditEntrySigne
 			AccessGroups: scd.AccessGroups,
 			FileMode:     scd.FileMode.Canonical(),
 		},
-		ChangedAt: entry.SeqID,
+		ChangedAtSeqID: entry.SeqID,
 	})
 
 	state.SealRequiredSeqID = entry.SeqID
@@ -1238,7 +1238,7 @@ func verifySeal(log *AuditLog, state *VerifiedState, entry *AuditEntrySigned) er
 			return fmt.Errorf("user %s has no access to %q, cannot seal it (seq_id=%d)", entry.ChangedBy, path, entry.SeqID)
 		}
 
-		secret.ChangedAt = entry.SeqID
+		secret.ChangedAtSeqID = entry.SeqID
 	}
 
 	state.SealRequiredSeqID = 0

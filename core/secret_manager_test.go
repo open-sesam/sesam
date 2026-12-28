@@ -1536,10 +1536,10 @@ func TestSealRecordsContentChanged(t *testing.T) {
 				require.Equal(t, RotationMaybeDone, sec.RotationState())
 
 				// Unmarking clears the reasons, not the content history.
-				changedAt := sec.ChangedAt
+				changedAt := sec.ChangedAtSeqID
 				require.NoError(t, mgr.SecretUnmarkNeedsRotate("secrets/test", ""))
 				sec, _ = mgr.State.SecretExists("secrets/test")
-				require.Equal(t, changedAt, sec.ChangedAt)
+				require.Equal(t, changedAt, sec.ChangedAtSeqID)
 				require.Equal(t, RotationNotNeeded, sec.RotationState())
 			case tc.mark:
 				require.Equal(t, RotationNeeded, sec.RotationState())

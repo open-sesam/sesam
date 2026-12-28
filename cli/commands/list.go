@@ -60,7 +60,7 @@ func HandleListSecrets(ctx context.Context, cmd *cli.Command, r *repo.Repo) erro
 
 	seqIDs := map[uint64]bool{}
 	for _, secret := range secrets {
-		seqIDs[secret.ChangedAt] = true
+		seqIDs[secret.ChangedAtSeqID] = true
 		for _, reason := range secret.RotationReasons {
 			seqIDs[reason.SeqID] = true
 		}
@@ -80,7 +80,7 @@ func HandleListSecrets(ctx context.Context, cmd *cli.Command, r *repo.Repo) erro
 			strings.Join(secret.AccessGroups, ","),
 			secret.FileMode.String(),
 			secret.RevealMode,
-			dashify(changedCell(entries[secret.ChangedAt], now)),
+			dashify(changedCell(entries[secret.ChangedAtSeqID], now)),
 			dashify(rotationCell(out, secret.VerifiedSecret)),
 			dashify(secret.Config.Description),
 		})
