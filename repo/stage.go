@@ -398,20 +398,6 @@ func (s *Stage) Seal(ctx context.Context, opts SealOpts) (*SealResult, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	if opts.All {
-		paths := make([]string, 0, len(s.vstate.Secrets))
-		for _, sec := range s.vstate.Secrets {
-			paths = append(paths, sec.RevealedPath)
-		}
-		s.warnTracked(ctx, paths)
-
-		if err := s.secret.Seal(ctx, true, nil, true); err != nil {
-			return nil, fmt.Errorf("failed to seal secrets: %w", err)
-		}
-
-		return &SealResult{}, nil
-	}
-
 	states := opts.States
 	if states == nil {
 		var err error
@@ -429,7 +415,7 @@ func (s *Stage) Seal(ctx context.Context, opts SealOpts) (*SealResult, error) {
 
 	var diverged []string
 	for _, p := range states.Paths(SecretStateDiverged) {
-		if !force[p] {
+		if !force[p] && !opts.All {
 			diverged = append(diverged, p)
 		}
 	}
@@ -440,17 +426,16 @@ func (s *Stage) Seal(ctx context.Context, opts SealOpts) (*SealResult, error) {
 	var stale []string
 	advice := make(map[string]core.SealAdvice, len(states))
 	for p, state := range states {
-		if force[p] {
-			advice[p] = core.AdviceForced
-			continue
-		}
-
-		switch state {
-		case SecretStateInSync, SecretStateRecipientsChanged:
-			advice[p] = core.AdviceUnchanged
-		case SecretStateNotInSync, SecretStateNoSealedPath:
+		switch {
+		case state == SecretStateNotInSync, state == SecretStateNoSealedPath, state == SecretStateDiverged:
+			// Edited or never sealed; a diverged one only gets here when forced.
 			advice[p] = core.AdviceChanged
-		case SecretStateStale:
+		case force[p], opts.All:
+			// In sync or stale: sealed again, but no new content.
+			advice[p] = core.AdviceForced
+		case state == SecretStateInSync, state == SecretStateRecipientsChanged:
+			advice[p] = core.AdviceUnchanged
+		case state == SecretStateStale:
 			advice[p] = core.AdviceKeep
 			stale = append(stale, p)
 		default:
@@ -460,7 +445,7 @@ func (s *Stage) Seal(ctx context.Context, opts SealOpts) (*SealResult, error) {
 
 	// Merged content was sealed on the other side, possibly for users that our
 	// side removed, so it does not count as rotated.
-	if err := s.secret.Seal(ctx, false, advice, !s.opts.InMerge); err != nil {
+	if err := s.secret.Seal(ctx, opts.All, advice, !s.opts.InMerge); err != nil {
 		return nil, fmt.Errorf("failed to seal secrets: %w", err)
 	}
 

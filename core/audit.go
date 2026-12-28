@@ -416,8 +416,8 @@ type DetailSeal struct {
 	Kept     int `json:"kept,omitzero"`
 	NoAccess int `json:"no_access,omitzero"`
 
-	// ContentChanged lists the secrets whose plaintext this seal changed,
-	// sorted. Forced and --all seals do not compare content and list nothing.
+	// ContentChanged lists the secrets whose plaintext this seal is known to
+	// have changed, sorted.
 	ContentChanged []string `json:"content_changed,omitzero"`
 }
 

@@ -67,7 +67,8 @@ const (
 	// AdviceKeep: the plaintext is older than the object, leave the object alone.
 	AdviceKeep
 
-	// AdviceForced: seal it without knowing whether the plaintext changed.
+	// AdviceForced: seal it, although the plaintext did not change or is older
+	// than the object.
 	AdviceForced
 )
 
@@ -466,10 +467,10 @@ func (sm *SecretManager) resealObject(revealedPath, dest string, footer *secretF
 // the caller need not read it again.
 func (sm *SecretManager) decideSeal(revealedPath string, all bool, advice SealAdvice) (sealOutcome, *secretFooter, error) {
 	switch {
-	case all, advice == AdviceForced:
-		return sealResealed, nil, nil
 	case advice == AdviceChanged:
 		return sealChanged, nil, nil
+	case all, advice == AdviceForced:
+		return sealResealed, nil, nil
 	case advice == AdviceKeep, advice == AdviceUnchanged:
 		footer, err := sm.readSecretFooter(sm.cryptPath(revealedPath))
 		if errors.Is(err, os.ErrNotExist) {

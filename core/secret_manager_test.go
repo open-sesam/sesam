@@ -1498,8 +1498,9 @@ func TestSealRecordsContentChanged(t *testing.T) {
 		{name: "flagged and advised as changed", mark: true, change: true, advice: AdviceChanged, changed: []string{"secrets/test"}},
 		{name: "flagged but unchanged", mark: true},
 		{name: "changed but not flagged", change: true, changed: []string{"secrets/test"}},
-		{name: "seal --all does not know", mark: true, change: true, all: true},
-		{name: "forced seal does not know", mark: true, change: true, advice: AdviceForced},
+		{name: "all without advice does not compare", mark: true, change: true, all: true},
+		{name: "all with a known change counts", mark: true, change: true, all: true, advice: AdviceChanged, changed: []string{"secrets/test"}},
+		{name: "forced advice does not count", mark: true, change: true, advice: AdviceForced},
 		{name: "merged content does not count", mark: true, change: true, merged: true},
 	}
 
