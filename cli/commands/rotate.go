@@ -18,43 +18,43 @@ import (
 
 // HandleRotateMark marks the secrets at the given paths as needing rotation.
 func HandleRotateMark(_ context.Context, cmd *cli.Command, r *repo.Repo) error {
-	return markRotation(cmd, r, true)
-}
-
-// HandleRotateResolve clears the rotation need of the secrets at the given paths.
-func HandleRotateResolve(_ context.Context, cmd *cli.Command, r *repo.Repo) error {
-	return markRotation(cmd, r, false)
-}
-
-func markRotation(cmd *cli.Command, r *repo.Repo, mark bool) error {
-	seqIDs := cmd.Uint64Slice("seq-id")
-	paths := []string{"."}
-	switch {
-	case cmd.Args().Len() > 0:
-		var err error
-		if paths, err = toRepoPaths(r.SesamDir(), cmd.Args().Slice()); err != nil {
-			return err
-		}
-	case len(seqIDs) == 0:
-		return fmt.Errorf("missing secret path: pass a path argument")
+	paths, err := rotationPaths(cmd, r, false)
+	if err != nil {
+		return err
 	}
 
-	var kept, noAccess []string
+	var noAccess []string
 	if err := r.Update(func(s *repo.Stage) error {
 		var err error
-		kept, noAccess, err = s.SecretSetNeedsRotate(paths, cmd.String("note"), mark, seqIDs)
+		noAccess, err = s.SecretMarkNeedsRotate(paths, cmd.String("note"))
 		return err
 	}); err != nil {
 		return err
 	}
 
-	if len(noAccess) > 0 {
-		for i, p := range noAccess {
-			noAccess[i] = DisplayPath(r.SesamDir(), p)
-		}
-		slog.Warn("skipped secrets you have no access to: " + strings.Join(noAccess, ", "))
+	warnNoAccess(r, noAccess)
+	return nil
+}
+
+// HandleRotateResolve clears the rotation need of the secrets at the given
+// paths, or of those that only the given audit entries flag.
+func HandleRotateResolve(_ context.Context, cmd *cli.Command, r *repo.Repo) error {
+	seqIDs := cmd.Uint64Slice("seq-id")
+	paths, err := rotationPaths(cmd, r, len(seqIDs) > 0)
+	if err != nil {
+		return err
 	}
 
+	var kept, noAccess []string
+	if err := r.Update(func(s *repo.Stage) error {
+		var err error
+		kept, noAccess, err = s.ResolveRotationMarker(paths, cmd.String("note"), seqIDs)
+		return err
+	}); err != nil {
+		return err
+	}
+
+	warnNoAccess(r, noAccess)
 	if len(kept) > 0 {
 		vstate, err := r.VerifiedState()
 		if err != nil {
@@ -63,6 +63,31 @@ func markRotation(cmd *cli.Command, r *repo.Repo, mark bool) error {
 		slog.Info(keptHint(r, vstate, kept, seqIDs))
 	}
 	return nil
+}
+
+// rotationPaths returns the path arguments as sesam-relative paths. Without
+// any, it is the whole repository if wholeRepo is set, else an error.
+func rotationPaths(cmd *cli.Command, r *repo.Repo, wholeRepo bool) ([]string, error) {
+	switch {
+	case cmd.Args().Len() > 0:
+		return toRepoPaths(r.SesamDir(), cmd.Args().Slice())
+	case wholeRepo:
+		return []string{"."}, nil
+	default:
+		return nil, fmt.Errorf("missing secret path: pass a path argument")
+	}
+}
+
+// warnNoAccess warns about the secrets a command skipped for lack of access.
+func warnNoAccess(r *repo.Repo, noAccess []string) {
+	if len(noAccess) == 0 {
+		return
+	}
+
+	for i, p := range noAccess {
+		noAccess[i] = DisplayPath(r.SesamDir(), p)
+	}
+	slog.Warn("skipped secrets you have no access to: " + strings.Join(noAccess, ", "))
 }
 
 // keptHint lists the secrets a resolve by seq id left alone, each with the

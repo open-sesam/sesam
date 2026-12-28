@@ -664,20 +664,36 @@ func (s *Stage) SecretRemove(revealedPaths []string) error {
 	return nil
 }
 
-// SecretSetNeedsRotate marks the secret(s) at each path as needing rotation,
-// or clears that if mark is false. A directory covers the secrets below it
-// that are not in that state yet. seqIDs limits a resolve to the secrets that
-// only these audit entries flag; those flagged by others too are returned as
-// kept. noAccess are the secrets skipped for lack of access.
-func (s *Stage) SecretSetNeedsRotate(revealedPaths []string, note string, mark bool, seqIDs []uint64) (kept, noAccess []string, err error) {
+// SecretMarkNeedsRotate marks the secret(s) at each path as needing rotation.
+// A directory covers the secrets below it that do not need rotation yet. It
+// returns the secrets skipped for lack of access.
+func (s *Stage) SecretMarkNeedsRotate(revealedPaths []string, note string) (noAccess []string, err error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	if mark && len(seqIDs) > 0 {
-		return nil, nil, errors.New("seq ids only select what to resolve")
+	targets, _, noAccess, err := s.rotationTargets(revealedPaths, true, nil)
+	if err != nil {
+		return nil, err
 	}
 
-	targets, kept, noAccess, err := s.rotationTargets(revealedPaths, mark, seqIDs)
+	for _, rel := range targets {
+		if err := s.secret.SecretMarkNeedsRotate(rel, note); err != nil {
+			return nil, err
+		}
+	}
+
+	return noAccess, nil
+}
+
+// ResolveRotationMarker clears the rotation need of the secret(s) at each
+// path. A directory covers the flagged secrets below it. seqIDs limits it to
+// the secrets that only these audit entries flag; those flagged by others too
+// are returned as kept. noAccess are the secrets skipped for lack of access.
+func (s *Stage) ResolveRotationMarker(revealedPaths []string, note string, seqIDs []uint64) (kept, noAccess []string, err error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	targets, kept, noAccess, err := s.rotationTargets(revealedPaths, false, seqIDs)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -692,12 +708,7 @@ func (s *Stage) SecretSetNeedsRotate(revealedPaths []string, note string, mark b
 	}
 
 	for _, rel := range targets {
-		if mark {
-			err = s.secret.SecretMarkNeedsRotate(rel, note)
-		} else {
-			err = s.secret.ResolveRotationMarker(rel, note)
-		}
-		if err != nil {
+		if err := s.secret.ResolveRotationMarker(rel, note); err != nil {
 			return nil, nil, err
 		}
 	}
