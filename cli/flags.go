@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"slices"
 	"time"
 
 	"github.com/urfave/cli/v3"
@@ -283,6 +284,11 @@ var flagsRotate = []cli.Flag{
 		Usage:   "Record why in the audit log",
 	},
 }
+
+var flagsResolve = append(slices.Clone(flagsRotate), &cli.Uint64SliceFlag{
+	Name:  "seq-id",
+	Usage: "Resolve the secrets that only this audit entry flags, 12 for #12 in »sesam ls« (repeatable); without a path, in the whole repository",
+})
 
 var flagsRm = []cli.Flag{
 	&cli.BoolFlag{

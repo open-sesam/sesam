@@ -27,19 +27,22 @@ func HandleRotateResolve(_ context.Context, cmd *cli.Command, r *repo.Repo) erro
 }
 
 func markRotation(cmd *cli.Command, r *repo.Repo, mark bool) error {
-	if cmd.Args().Len() == 0 {
+	seqIDs := cmd.Uint64Slice("seq-id")
+	paths := []string{"."}
+	switch {
+	case cmd.Args().Len() > 0:
+		var err error
+		if paths, err = toRepoPaths(r.SesamDir(), cmd.Args().Slice()); err != nil {
+			return err
+		}
+	case len(seqIDs) == 0:
 		return fmt.Errorf("missing secret path: pass a path argument")
 	}
 
-	paths, err := toRepoPaths(r.SesamDir(), cmd.Args().Slice())
-	if err != nil {
-		return err
-	}
-
-	var noAccess []string
+	var kept, noAccess []string
 	if err := r.Update(func(s *repo.Stage) error {
 		var err error
-		noAccess, err = s.SecretSetNeedsRotate(paths, cmd.String("note"), mark)
+		kept, noAccess, err = s.SecretSetNeedsRotate(paths, cmd.String("note"), mark, seqIDs)
 		return err
 	}); err != nil {
 		return err
@@ -51,7 +54,36 @@ func markRotation(cmd *cli.Command, r *repo.Repo, mark bool) error {
 		}
 		slog.Warn("skipped secrets you have no access to: " + strings.Join(noAccess, ", "))
 	}
+
+	if len(kept) > 0 {
+		vstate, err := r.VerifiedState()
+		if err != nil {
+			return err
+		}
+		fmt.Print(keptHint(r, vstate, kept, seqIDs))
+	}
 	return nil
+}
+
+// keptHint lists the secrets a resolve by seq id left alone, each with the
+// other entries that still flag it.
+func keptHint(r *repo.Repo, vstate *core.VerifiedState, kept []string, seqIDs []uint64) string {
+	out := termenv.NewOutput(os.Stdout)
+	msg := fmt.Sprintf("↻ Kept %d %s that other entries flag too:", len(kept), pluralize("secret", len(kept)))
+
+	var b strings.Builder
+	b.WriteString(out.String(msg).Foreground(out.Color(colorYellow)).String() + "\n")
+	for _, p := range kept {
+		sec, _ := vstate.SecretExists(p)
+		var others []string
+		for _, reason := range sec.RotationReasons {
+			if !slices.Contains(seqIDs, reason.SeqID) {
+				others = append(others, "#"+strconv.FormatUint(reason.SeqID, 10))
+			}
+		}
+		fmt.Fprintf(&b, "  %s %s\n", DisplayPath(r.SesamDir(), p), strings.Join(others, ","))
+	}
+	return b.String()
 }
 
 // update runs r.Update for a command and points at the secrets that need

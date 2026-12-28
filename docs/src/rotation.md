@@ -53,3 +53,16 @@ $ sesam rotate resolve --note 'rotated after offboarding' conf/api.key
 ```
 
 `resolve` also accepts a directory and then clears every flagged secret below it.
+
+If one entry flagged secrets that need no rotation, e.g. a user who was kicked
+and then told again, resolve them by that entry's seq id as `sesam ls` shows it:
+
+```bash
+$ sesam rotate resolve --seq-id 14
+↻ Kept 1 secret that other entries flag too:
+  conf/dev.env #16
+```
+
+This resolves only secrets that no other entry flags; the rest stay flagged and
+are listed. Repeat `--seq-id` to resolve several entries at once, and add paths
+to limit where it looks.

@@ -343,6 +343,8 @@ Mark secrets as rotated, or as not needing rotation
 
 **--note, -m**="": Record why in the audit log
 
+**--seq-id**="": Resolve the secrets that only this audit entry flags, 12 for #12 in »sesam ls« (repeatable); without a path, in the whole repository
+
 ## tell
 
 Add or update a user and re-encrypt files

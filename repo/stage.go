@@ -11,6 +11,7 @@ import (
 	"path"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 
 	"opensesam.org/sesam/core"
@@ -665,15 +666,29 @@ func (s *Stage) SecretRemove(revealedPaths []string) error {
 
 // SecretSetNeedsRotate marks the secret(s) at each path as needing rotation,
 // or clears that if mark is false. A directory covers the secrets below it
-// that are not in that state yet. It returns the secrets skipped for lack of
-// access.
-func (s *Stage) SecretSetNeedsRotate(revealedPaths []string, note string, mark bool) ([]string, error) {
+// that are not in that state yet. seqIDs limits a resolve to the secrets that
+// only these audit entries flag; those flagged by others too are returned as
+// kept. noAccess are the secrets skipped for lack of access.
+func (s *Stage) SecretSetNeedsRotate(revealedPaths []string, note string, mark bool, seqIDs []uint64) (kept, noAccess []string, err error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	targets, noAccess, err := s.rotationTargets(revealedPaths, mark)
+	if mark && len(seqIDs) > 0 {
+		return nil, nil, errors.New("seq ids only select what to resolve")
+	}
+
+	targets, kept, noAccess, err := s.rotationTargets(revealedPaths, mark, seqIDs)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
+	}
+
+	if len(seqIDs) > 0 {
+		// Keep the link to the resolved entries in the log.
+		ref := "resolves " + seqIDList(seqIDs)
+		if note != "" {
+			ref = note + " (" + ref + ")"
+		}
+		note = ref
 	}
 
 	for _, rel := range targets {
@@ -683,37 +698,59 @@ func (s *Stage) SecretSetNeedsRotate(revealedPaths []string, note string, mark b
 			err = s.secret.ResolveRotationMarker(rel, note)
 		}
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 	}
 
-	return noAccess, nil
+	return kept, noAccess, nil
 }
 
 // rotationTargets returns the secrets at or beneath each path that are not in
 // the state mark asks for yet, and apart from them those the user has no access
-// to. A path left without a target is an error.
-func (s *Stage) rotationTargets(revealedPaths []string, mark bool) (targets, noAccess []string, err error) {
+// to. With seqIDs, secrets that other entries flag too are kept instead. A
+// path left without a target is an error.
+func (s *Stage) rotationTargets(revealedPaths []string, mark bool, seqIDs []uint64) (targets, kept, noAccess []string, err error) {
 	if len(revealedPaths) == 0 {
-		return nil, nil, fmt.Errorf("missing secret path: pass at least one path")
+		return nil, nil, nil, fmt.Errorf("missing secret path: pass at least one path")
 	}
 
 	skip, refused := core.RotationNeeded, "already needs rotation"
 	if !mark {
 		skip, refused = core.RotationNotNeeded, "needs no rotation"
 	}
+	if len(seqIDs) > 0 {
+		refused = "is not flagged by " + seqIDList(seqIDs)
+	}
 
 	user := s.secret.Signer.UserName()
 	for _, p := range revealedPaths {
 		secrets := s.secretsUnder(p)
 		if len(secrets) == 0 {
-			return nil, nil, fmt.Errorf("no secrets found for %q", p)
+			return nil, nil, nil, fmt.Errorf("no secrets found for %q", p)
 		}
 
-		wanted, readable := 0, 0
+		wanted, readable, keptHere := 0, 0, 0
 		for _, sec := range secrets {
 			if sec.RotationState() == skip {
 				continue
+			}
+
+			if len(seqIDs) > 0 {
+				named := 0
+				for _, reason := range sec.RotationReasons {
+					if slices.Contains(seqIDs, reason.SeqID) {
+						named++
+					}
+				}
+				if named == 0 {
+					continue
+				}
+				if named < len(sec.RotationReasons) {
+					wanted++
+					keptHere++
+					kept = append(kept, sec.RevealedPath)
+					continue
+				}
 			}
 
 			wanted++
@@ -727,16 +764,28 @@ func (s *Stage) rotationTargets(revealedPaths []string, mark bool) (targets, noA
 		}
 
 		switch {
+		case wanted == 0 && p == "." && len(seqIDs) > 0:
+			return nil, nil, nil, fmt.Errorf("no secret is flagged by %s", seqIDList(seqIDs))
 		case wanted == 0:
-			return nil, nil, fmt.Errorf("%s %s", p, refused)
-		case readable == 0:
-			return nil, nil, fmt.Errorf("no access to %s", p)
+			return nil, nil, nil, fmt.Errorf("%s %s", p, refused)
+		case readable+keptHere == 0:
+			return nil, nil, nil, fmt.Errorf("no access to %s", p)
 		}
 	}
 
 	slices.Sort(targets)
+	slices.Sort(kept)
 	slices.Sort(noAccess)
-	return slices.Compact(targets), slices.Compact(noAccess), nil
+	return slices.Compact(targets), slices.Compact(kept), slices.Compact(noAccess), nil
+}
+
+// seqIDList renders seq ids as #12, #14.
+func seqIDList(seqIDs []uint64) string {
+	refs := make([]string, len(seqIDs))
+	for i, id := range seqIDs {
+		refs[i] = "#" + strconv.FormatUint(id, 10)
+	}
+	return strings.Join(refs, ", ")
 }
 
 // SecretMove relocates the secret(s) at oldRevealedPath to newRevealedPath. A

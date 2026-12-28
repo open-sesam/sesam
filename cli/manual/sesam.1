@@ -502,6 +502,9 @@ Mark secrets as rotated, or as not needing rotation
 .PP
 \fB--note, -m\fP="": Record why in the audit log
 
+.PP
+\fB--seq-id\fP="": Resolve the secrets that only this audit entry flags, 12 for #12 in »sesam ls« (repeatable); without a path, in the whole repository
+
 .SS tell
 Add or update a user and re-encrypt files
 
@@ -2284,6 +2287,21 @@ $ sesam rotate resolve --note 'rotated after offboarding' conf/api.key
 
 .PP
 \fBresolve\fR also accepts a directory and then clears every flagged secret below it.
+
+.PP
+If one entry flagged secrets that need no rotation, e.g. a user who was kicked
+and then told again, resolve them by that entry's seq id as \fBsesam ls\fR shows it:
+
+.EX
+$ sesam rotate resolve --seq-id 14
+↻ Kept 1 secret that other entries flag too:
+  conf/dev.env #16
+.EE
+
+.PP
+This resolves only secrets that no other entry flags; the rest stay flagged and
+are listed. Repeat \fB--seq-id\fR to resolve several entries at once, and add paths
+to limit where it looks.
 
 
 .SH FREQUENTLY ASKED QUESTIONS
