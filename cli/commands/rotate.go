@@ -39,11 +39,7 @@ func markRotation(cmd *cli.Command, r *repo.Repo, mark bool) error {
 	var noAccess []string
 	if err := r.Update(func(s *repo.Stage) error {
 		var err error
-		if mark {
-			noAccess, err = s.SecretMarkNeedsRotate(paths, cmd.String("note"))
-		} else {
-			noAccess, err = s.SecretUnmarkNeedsRotate(paths, cmd.String("note"))
-		}
+		noAccess, err = s.SecretSetNeedsRotate(paths, cmd.String("note"), mark)
 		return err
 	}); err != nil {
 		return err

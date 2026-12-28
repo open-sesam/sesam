@@ -663,22 +663,26 @@ func (s *Stage) SecretRemove(revealedPaths []string) error {
 	return nil
 }
 
-// SecretMarkNeedsRotate marks the secret(s) at each path as needing rotation,
-// skipping those that already do. It returns the secrets skipped for lack of
+// SecretSetNeedsRotate marks the secret(s) at each path as needing rotation,
+// or clears that if mark is false. A directory covers the secrets below it
+// that are not in that state yet. It returns the secrets skipped for lack of
 // access.
-func (s *Stage) SecretMarkNeedsRotate(revealedPaths []string, note string) ([]string, error) {
+func (s *Stage) SecretSetNeedsRotate(revealedPaths []string, note string, mark bool) ([]string, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	targets, noAccess, err := s.rotationTargets(revealedPaths, func(sec *core.VerifiedSecret) bool {
-		return sec.RotationState() != core.RotationNeeded
-	}, "already needs rotation")
+	targets, noAccess, err := s.rotationTargets(revealedPaths, mark)
 	if err != nil {
 		return nil, err
 	}
 
 	for _, rel := range targets {
-		if err := s.secret.SecretMarkNeedsRotate(rel, note); err != nil {
+		if mark {
+			err = s.secret.SecretMarkNeedsRotate(rel, note)
+		} else {
+			err = s.secret.SecretUnmarkNeedsRotate(rel, note)
+		}
+		if err != nil {
 			return nil, err
 		}
 	}
@@ -686,39 +690,17 @@ func (s *Stage) SecretMarkNeedsRotate(revealedPaths []string, note string) ([]st
 	return noAccess, nil
 }
 
-// SecretUnmarkNeedsRotate clears the rotation need of the secret(s) at each
-// path. A directory only unmarks the secrets below it that need rotation. It
-// returns the secrets skipped for lack of access.
-func (s *Stage) SecretUnmarkNeedsRotate(revealedPaths []string, note string) ([]string, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-
-	targets, noAccess, err := s.rotationTargets(revealedPaths, func(sec *core.VerifiedSecret) bool {
-		return sec.RotationState() != core.RotationNotNeeded
-	}, "needs no rotation")
-	if err != nil {
-		return nil, err
-	}
-
-	for _, rel := range targets {
-		if err := s.secret.SecretUnmarkNeedsRotate(rel, note); err != nil {
-			return nil, err
-		}
-	}
-
-	return noAccess, nil
-}
-
-// rotationTargets returns the secrets at or beneath each path that want
-// accepts, and apart from them those the user has no access to. A path left
-// without a target is an error, naming why with refused if want took them all.
-func (s *Stage) rotationTargets(
-	revealedPaths []string,
-	want func(*core.VerifiedSecret) bool,
-	refused string,
-) (targets, noAccess []string, err error) {
+// rotationTargets returns the secrets at or beneath each path that are not in
+// the state mark asks for yet, and apart from them those the user has no access
+// to. A path left without a target is an error.
+func (s *Stage) rotationTargets(revealedPaths []string, mark bool) (targets, noAccess []string, err error) {
 	if len(revealedPaths) == 0 {
 		return nil, nil, fmt.Errorf("missing secret path: pass at least one path")
+	}
+
+	skip, refused := core.RotationNeeded, "already needs rotation"
+	if !mark {
+		skip, refused = core.RotationNotNeeded, "needs no rotation"
 	}
 
 	user := s.secret.Signer.UserName()
@@ -730,7 +712,7 @@ func (s *Stage) rotationTargets(
 
 		wanted, readable := 0, 0
 		for _, sec := range secrets {
-			if !want(&sec) {
+			if sec.RotationState() == skip {
 				continue
 			}
 

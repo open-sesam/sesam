@@ -191,7 +191,7 @@ func HandleUserRemoveRecipient(ctx context.Context, cmd *cli.Command, r *repo.Re
 			return err
 		}
 		if len(readable) > 0 {
-			if _, err := s.SecretMarkNeedsRotate(readable, "removed recipient of "+user); err != nil {
+			if _, err := s.SecretSetNeedsRotate(readable, "removed recipient of "+user, true); err != nil {
 				return err
 			}
 		}
