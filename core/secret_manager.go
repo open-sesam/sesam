@@ -283,6 +283,17 @@ func (sm *SecretManager) changeAccess(revealedPath string, groups []string) erro
 // is in sync; otherwise `advice` (may be nil) says per plaintext what is already
 // known about it, and everything else is compared with its object.
 func (sm *SecretManager) Seal(ctx context.Context, all bool, advice map[string]SealAdvice) error {
+	return sm.seal(ctx, all, advice, true)
+}
+
+// SealMerged is Seal while a merge is in progress. It records no content
+// changes: merged content was sealed on the other side, possibly for users that
+// our side removed, so it does not count as rotated.
+func (sm *SecretManager) SealMerged(ctx context.Context, advice map[string]SealAdvice) error {
+	return sm.seal(ctx, false, advice, false)
+}
+
+func (sm *SecretManager) seal(ctx context.Context, all bool, advice map[string]SealAdvice, recordChanges bool) error {
 	objects := sm.objectsDir()
 	if err := sm.root.MkdirAll(objects, 0o700); err != nil {
 		return fmt.Errorf("create objects dir: %w", err)
@@ -314,7 +325,7 @@ func (sm *SecretManager) Seal(ctx context.Context, all bool, advice map[string]S
 			wanted[sm.cryptPath(vsecret.RevealedPath)] = true
 			sigs = append(sigs, sig)
 			outcomes[outcome]++
-			if outcome == sealChanged {
+			if outcome == sealChanged && recordChanges {
 				changed = append(changed, vsecret.RevealedPath)
 			}
 			mu.Unlock()

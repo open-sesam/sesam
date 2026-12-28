@@ -458,7 +458,12 @@ func (s *Stage) Seal(ctx context.Context, opts SealOpts) (*SealResult, error) {
 		}
 	}
 
-	if err := s.secret.Seal(ctx, false, advice); err != nil {
+	if s.opts.InMerge {
+		err = s.secret.SealMerged(ctx, advice)
+	} else {
+		err = s.secret.Seal(ctx, false, advice)
+	}
+	if err != nil {
 		return nil, fmt.Errorf("failed to seal secrets: %w", err)
 	}
 

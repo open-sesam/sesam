@@ -1490,6 +1490,7 @@ func TestSealRecordsContentChanged(t *testing.T) {
 		mark    bool
 		change  bool
 		all     bool
+		merged  bool
 		advice  SealAdvice
 		changed []string
 	}{
@@ -1499,6 +1500,7 @@ func TestSealRecordsContentChanged(t *testing.T) {
 		{name: "changed but not flagged", change: true, changed: []string{"secrets/test"}},
 		{name: "seal --all does not know", mark: true, change: true, all: true},
 		{name: "forced seal does not know", mark: true, change: true, advice: AdviceForced},
+		{name: "merged content does not count", mark: true, change: true, merged: true},
 	}
 
 	for _, tc := range tests {
@@ -1512,7 +1514,12 @@ func TestSealRecordsContentChanged(t *testing.T) {
 			}
 
 			before := len(mgr.AuditLog.Entries)
-			require.NoError(t, mgr.Seal(t.Context(), tc.all, map[string]SealAdvice{"secrets/test": tc.advice}))
+			advice := map[string]SealAdvice{"secrets/test": tc.advice}
+			if tc.merged {
+				require.NoError(t, mgr.SealMerged(t.Context(), advice))
+			} else {
+				require.NoError(t, mgr.Seal(t.Context(), tc.all, advice))
+			}
 
 			var changed []string
 			if len(mgr.AuditLog.Entries) > before {
