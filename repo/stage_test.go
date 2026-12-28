@@ -505,3 +505,66 @@ func TestStageSecretAddMode(t *testing.T) {
 		})
 	}
 }
+
+// A forced seal counts as a content change only for an edited plaintext: a
+// stale one is an older version, likely one a removed user knew.
+func TestStageSealForcedContentChanged(t *testing.T) {
+	tcs := []struct {
+		name    string
+		opts    SealOpts
+		changed []string
+	}{
+		{
+			name: "forced stale is no change",
+			opts: SealOpts{States: SyncStates{"api.token": SecretStateStale}, ForceStale: true},
+		},
+		{
+			name: "all on stale is no change",
+			opts: SealOpts{States: SyncStates{"api.token": SecretStateStale}, All: true},
+		},
+		{
+			name:    "forced diverged is a change",
+			opts:    SealOpts{States: SyncStates{"api.token": SecretStateDiverged}, ForceDiverged: true},
+			changed: []string{"api.token"},
+		},
+		{
+			name:    "all on diverged is a change",
+			opts:    SealOpts{States: SyncStates{"api.token": SecretStateDiverged}, All: true},
+			changed: []string{"api.token"},
+		},
+	}
+
+	for _, tc := range tcs {
+		t.Run(tc.name, func(t *testing.T) {
+			admin := writeTestIdentity(t, "admin")
+			dir, r := bootstrapRepo(t, admin)
+			token := filepath.Join(dir, "api.token")
+			require.NoError(t, os.WriteFile(token, []byte("hunter2\n"), 0o600))
+			require.NoError(t, r.Update(func(s *Stage) error {
+				if err := s.SecretAdd(t.Context(), []string{"api.token"}, nil, 0, nil, false, false); err != nil {
+					return err
+				}
+				_, err := s.Seal(t.Context(), SealOpts{})
+				return err
+			}))
+
+			// The plaintext differs from the object; only the state says why.
+			require.NoError(t, os.WriteFile(token, []byte("other\n"), 0o600))
+			require.NoError(t, r.Update(func(s *Stage) error {
+				_, err := s.Seal(t.Context(), tc.opts)
+				return err
+			}))
+
+			// The log runs newest first.
+			var last *core.DetailSeal
+			require.NoError(t, r.Log(func(e *core.AuditEntrySigned) error {
+				if d, ok := e.RawDetail().(*core.DetailSeal); ok && last == nil {
+					last = d
+				}
+				return nil
+			}))
+			require.NotNil(t, last)
+			require.Equal(t, tc.changed, last.ContentChanged)
+		})
+	}
+}
