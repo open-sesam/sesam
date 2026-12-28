@@ -1588,7 +1588,7 @@ func TestResolveRotationMarks(t *testing.T) {
 	db := SecretAccess{RevealedPath: "s/db", AccessGroups: []string{"admin"}}
 	state := func(seqID uint64, rotation ...RotationReason) *VerifiedState {
 		st := &VerifiedState{VerifiedUntil: seqID}
-		st.Secrets = []VerifiedSecret{{SecretAccess: db, Rotation: rotation}}
+		st.Secrets = []VerifiedSecret{{SecretAccess: db, RotationReasons: rotation}}
 		st.BuildIndexes()
 		return st
 	}
@@ -1681,11 +1681,11 @@ func TestAuditMergeUnmarkKeepsOurReasons(t *testing.T) {
 
 	db, ok := state.SecretExists("s/db")
 	require.True(t, ok)
-	require.Len(t, db.Rotation, 2, "bob and carol both still count")
+	require.Len(t, db.RotationReasons, 2, "bob and carol both still count")
 
 	api, ok := state.SecretExists("s/api")
 	require.True(t, ok)
-	require.Empty(t, api.Rotation, "nothing on our side touched s/api")
+	require.Empty(t, api.RotationReasons, "nothing on our side touched s/api")
 
 	res, ok := findResolution(cr, OpUnmarkNeedsRotate)
 	require.True(t, ok)

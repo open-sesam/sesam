@@ -40,7 +40,7 @@ func HandleListSecrets(ctx context.Context, cmd *cli.Command, r *repo.Repo) erro
 	}
 
 	if cmd.Bool("needs-rotate") {
-		secrets = slices.DeleteFunc(secrets, func(s repo.SecretInfo) bool { return len(s.Rotation) == 0 })
+		secrets = slices.DeleteFunc(secrets, func(s repo.SecretInfo) bool { return len(s.RotationReasons) == 0 })
 	}
 
 	sort.Slice(secrets, func(i, j int) bool {
@@ -61,7 +61,7 @@ func HandleListSecrets(ctx context.Context, cmd *cli.Command, r *repo.Repo) erro
 	seqIDs := map[uint64]bool{}
 	for _, secret := range secrets {
 		seqIDs[secret.ChangedAt] = true
-		for _, reason := range secret.Rotation {
+		for _, reason := range secret.RotationReasons {
 			seqIDs[reason.SeqID] = true
 		}
 	}

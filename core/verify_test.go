@@ -2072,8 +2072,8 @@ func TestVerifyRotationReasons(t *testing.T) {
 			state := verifyState(t, al, EmptyKeyring())
 			got := reasons{}
 			for _, sec := range state.Secrets {
-				if len(sec.Rotation) > 0 {
-					got[sec.RevealedPath] = sec.Rotation
+				if len(sec.RotationReasons) > 0 {
+					got[sec.RevealedPath] = sec.RotationReasons
 				}
 			}
 
@@ -2115,11 +2115,11 @@ func TestVerifyRotationFollowsSecret(t *testing.T) {
 	state := verifyState(t, al, EmptyKeyring())
 	moved, ok := state.SecretExists("s/moved")
 	require.True(t, ok)
-	require.Len(t, moved.Rotation, 1, "a move keeps the reasons")
+	require.Len(t, moved.RotationReasons, 1, "a move keeps the reasons")
 
 	readded, ok := state.SecretExists("s/b")
 	require.True(t, ok)
-	require.Empty(t, readded.Rotation, "a removed secret takes its reasons along")
+	require.Empty(t, readded.RotationReasons, "a removed secret takes its reasons along")
 }
 
 func TestVerifiedSecretRotationState(t *testing.T) {
@@ -2140,7 +2140,7 @@ func TestVerifiedSecretRotationState(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			vs := VerifiedSecret{ChangedAt: tc.changedAt}
 			for _, seq := range tc.reasons {
-				vs.Rotation = append(vs.Rotation, RotationReason{SeqID: seq, Kind: RotationMarked})
+				vs.RotationReasons = append(vs.RotationReasons, RotationReason{SeqID: seq, Kind: RotationMarked})
 			}
 			require.Equal(t, tc.want, vs.RotationState())
 		})
@@ -2150,16 +2150,16 @@ func TestVerifiedSecretRotationState(t *testing.T) {
 func TestCloneIsolatesRotation(t *testing.T) {
 	state := &VerifiedState{}
 	state.Secrets = []VerifiedSecret{{
-		SecretAccess: SecretAccess{RevealedPath: "s/a"},
-		Rotation:     make([]RotationReason, 1, 4), // spare capacity: append would share it
+		SecretAccess:    SecretAccess{RevealedPath: "s/a"},
+		RotationReasons: make([]RotationReason, 1, 4), // spare capacity: append would share it
 	}}
 	state.BuildIndexes()
 
 	cloned := state.Clone(nil, EmptyKeyring())
-	cloned.Secrets[0].Rotation = append(cloned.Secrets[0].Rotation, RotationReason{SeqID: 2})
-	require.Len(t, state.Secrets[0].Rotation, 1)
-	require.Len(t, state.Secrets[0].Rotation[:2], 2)
-	require.Zero(t, state.Secrets[0].Rotation[:2][1].SeqID)
+	cloned.Secrets[0].RotationReasons = append(cloned.Secrets[0].RotationReasons, RotationReason{SeqID: 2})
+	require.Len(t, state.Secrets[0].RotationReasons, 1)
+	require.Len(t, state.Secrets[0].RotationReasons[:2], 2)
+	require.Zero(t, state.Secrets[0].RotationReasons[:2][1].SeqID)
 }
 
 func TestVerifyMarkNeedsRotate(t *testing.T) {
@@ -2182,8 +2182,8 @@ func TestVerifyMarkNeedsRotate(t *testing.T) {
 	state := verifyState(t, al, EmptyKeyring())
 	db, ok := state.SecretExists("s/db")
 	require.True(t, ok)
-	require.Len(t, db.Rotation, 2)
-	require.Equal(t, RotationReason{SeqID: mark.SeqID, Kind: RotationMarked}, db.Rotation[1])
+	require.Len(t, db.RotationReasons, 2)
+	require.Equal(t, RotationReason{SeqID: mark.SeqID, Kind: RotationMarked}, db.RotationReasons[1])
 	require.NotEqual(t, mark.SeqID, state.SealRequiredSeqID, "marking needs no seal")
 
 	_, err = al.AddEntry(bob.Signer, newAuditEntry("bob", &DetailUnmarkNeedsRotate{RevealedPath: "s/db"}), nil)
@@ -2192,7 +2192,7 @@ func TestVerifyMarkNeedsRotate(t *testing.T) {
 	state = verifyState(t, al, EmptyKeyring())
 	db, ok = state.SecretExists("s/db")
 	require.True(t, ok)
-	require.Empty(t, db.Rotation, "unmark clears every reason")
+	require.Empty(t, db.RotationReasons, "unmark clears every reason")
 	require.Equal(t, RotationNotNeeded, db.RotationState())
 }
 

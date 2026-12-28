@@ -100,7 +100,7 @@ func (s *mergeStates) oursFlaggedSince(path string) bool {
 		return false
 	}
 
-	return slices.ContainsFunc(o.Rotation, func(r RotationReason) bool {
+	return slices.ContainsFunc(o.RotationReasons, func(r RotationReason) bool {
 		return r.SeqID > s.base.VerifiedUntil
 	})
 }

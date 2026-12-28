@@ -132,8 +132,8 @@ func (sa SecretAccess) GetPath() string {
 type VerifiedSecret struct {
 	SecretAccess
 
-	// Rotation lists why the secret needs rotation, oldest first.
-	Rotation []RotationReason `json:"rotation,omitzero"`
+	// RotationReasons lists why the secret needs rotation, oldest first.
+	RotationReasons []RotationReason `json:"rotation_reasons,omitzero"`
 
 	// ChangedAt is the seq id of the add or of the last seal that changed the
 	// content.
@@ -186,11 +186,11 @@ const (
 
 // RotationState derives the rotation status from the reasons and ChangedAt.
 func (vs *VerifiedSecret) RotationState() RotationState {
-	if len(vs.Rotation) == 0 {
+	if len(vs.RotationReasons) == 0 {
 		return RotationNotNeeded
 	}
 
-	for _, r := range vs.Rotation {
+	for _, r := range vs.RotationReasons {
 		if r.SeqID > vs.ChangedAt {
 			return RotationNeeded
 		}
@@ -422,7 +422,7 @@ func (s *VerifiedState) flagLostAccess(seqID uint64, kind RotationReasonKind, us
 	for i := range s.Secrets {
 		sec := &s.Secrets[i]
 		if groupsGrant(before, sec.AccessGroups) && !groupsGrant(after, sec.AccessGroups) {
-			sec.Rotation = append(sec.Rotation, RotationReason{SeqID: seqID, Kind: kind, User: user})
+			sec.RotationReasons = append(sec.RotationReasons, RotationReason{SeqID: seqID, Kind: kind, User: user})
 		}
 	}
 }
@@ -1078,7 +1078,7 @@ func verifySecretChangeAccess(log *AuditLog, state *VerifiedState, entry *AuditE
 
 	for _, u := range state.Users {
 		if groupsGrant(u.Groups, existingSecret.AccessGroups) && !groupsGrant(u.Groups, newGroups) {
-			existingSecret.Rotation = append(existingSecret.Rotation, RotationReason{
+			existingSecret.RotationReasons = append(existingSecret.RotationReasons, RotationReason{
 				SeqID: entry.SeqID, Kind: RotationAccessCut, User: u.Name,
 			})
 		}
@@ -1179,7 +1179,7 @@ func verifyMarkNeedsRotate(log *AuditLog, state *VerifiedState, entry *AuditEntr
 		return err
 	}
 
-	secret.Rotation = append(secret.Rotation, RotationReason{SeqID: entry.SeqID, Kind: RotationMarked})
+	secret.RotationReasons = append(secret.RotationReasons, RotationReason{SeqID: entry.SeqID, Kind: RotationMarked})
 	return nil
 }
 
@@ -1194,7 +1194,7 @@ func verifyUnmarkNeedsRotate(log *AuditLog, state *VerifiedState, entry *AuditEn
 		return err
 	}
 
-	secret.Rotation = nil
+	secret.RotationReasons = nil
 	return nil
 }
 
@@ -1354,7 +1354,7 @@ func cloneVerifiedSecrets(secrets []VerifiedSecret) []VerifiedSecret {
 	out := make([]VerifiedSecret, len(secrets))
 	for i, s := range secrets {
 		s.AccessGroups = slices.Clone(s.AccessGroups)
-		s.Rotation = slices.Clone(s.Rotation)
+		s.RotationReasons = slices.Clone(s.RotationReasons)
 		out[i] = s
 	}
 

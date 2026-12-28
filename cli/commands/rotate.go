@@ -72,7 +72,7 @@ func update(r *repo.Repo, fn func(*repo.Stage) error) error {
 	}
 
 	for _, sec := range vstate.Secrets {
-		if slices.ContainsFunc(sec.Rotation, func(reason core.RotationReason) bool { return reason.SeqID > since }) {
+		if slices.ContainsFunc(sec.RotationReasons, func(reason core.RotationReason) bool { return reason.SeqID > since }) {
 			fmt.Print(rotationHint(vstate))
 			break
 		}
@@ -84,7 +84,7 @@ func update(r *repo.Repo, fn func(*repo.Stage) error) error {
 func rotationHint(vstate *core.VerifiedState) string {
 	n := 0
 	for _, sec := range vstate.Secrets {
-		if len(sec.Rotation) > 0 {
+		if len(sec.RotationReasons) > 0 {
 			n++
 		}
 	}
@@ -116,8 +116,8 @@ func rotationCell(out *termenv.Output, sec core.VerifiedSecret) string {
 		state, color = "maybe done", colorBlue
 	}
 
-	seqIDs := make([]string, 0, len(sec.Rotation))
-	for _, reason := range sec.Rotation {
+	seqIDs := make([]string, 0, len(sec.RotationReasons))
+	for _, reason := range sec.RotationReasons {
 		seqIDs = append(seqIDs, "#"+strconv.FormatUint(reason.SeqID, 10))
 	}
 
@@ -142,7 +142,7 @@ func renderRotationReasons(out *termenv.Output, secrets []repo.SecretInfo, entri
 	var reasons []*core.AuditEntrySigned
 	seen := map[uint64]bool{}
 	for _, sec := range secrets {
-		for _, reason := range sec.Rotation {
+		for _, reason := range sec.RotationReasons {
 			if e := entries[reason.SeqID]; e != nil && !seen[reason.SeqID] {
 				seen[reason.SeqID] = true
 				reasons = append(reasons, e)
