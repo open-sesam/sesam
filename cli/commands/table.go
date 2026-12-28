@@ -20,7 +20,6 @@ func newTable(title string, headers ...any) table.Writer {
 	t.Style().Title.Align = text.AlignCenter
 	t.Style().Format.Header = text.FormatDefault
 	t.Style().Format.Footer = text.FormatDefault
-	t.Style().Options.SeparateRows = true
 
 	if term.IsTerminal(int(os.Stdout.Fd())) {
 		if w, _, err := term.GetSize(int(os.Stdout.Fd())); err == nil && w > 0 {

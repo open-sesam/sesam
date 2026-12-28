@@ -319,6 +319,32 @@ List secrets below the current directory and their metadata
 
 **--json**: Print output as JSON
 
+**--needs-rotate, -n**: List only secrets that need rotation, including maybe rotated ones
+
+## rotate, r
+
+Track which secrets need rotation
+
+**--help, -h**: show help
+
+### mark, m
+
+Mark secrets as needing rotation
+
+**--help, -h**: show help
+
+**--note, -m**="": Record why in the audit log
+
+### resolve, r
+
+Mark secrets as rotated, or as not needing rotation
+
+**--help, -h**: show help
+
+**--note, -m**="": Record why in the audit log
+
+**--seq-id**="": Resolve all secrets that were marked because of the audit log entry with this seq-id (repeatable; without a path, in the whole repository)
+
 ## tell
 
 Add or update a user and re-encrypt files
@@ -366,6 +392,8 @@ Remove a recipient from an existing user (may not be the last one)
 **--all-except, -a**: Delete all except the recipients named by --recipient
 
 **--help, -h**: show help
+
+**--needs-rotate, -n**: Mark every secret the user can read as needing rotation, e.g. for a lost key
 
 **--no-seal**: Do not run 'sesam seal' afterwards - useful when batching
 

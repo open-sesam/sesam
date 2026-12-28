@@ -59,10 +59,10 @@ func testSecret(t *testing.T, mgr *SecretManager, path, content string) string {
 	writeSecret(t, mgr.SesamDir, path, content)
 
 	if mgr.State != nil {
-		mgr.State.addSecret(SecretAccess{
+		mgr.State.addSecret(VerifiedSecret{SecretAccess: SecretAccess{
 			RevealedPath: path,
 			AccessGroups: []string{"admin"},
-		})
+		}})
 	}
 
 	return path
@@ -464,9 +464,9 @@ func TestRevealRejectsUnauthorizedSealer(t *testing.T) {
 			{Name: "admin", Groups: []string{"admin"}},
 			{Name: "bob", Groups: []string{"dev"}},
 		},
-		Secrets: []SecretAccess{
-			{RevealedPath: "secrets/admin-only", AccessGroups: []string{"admin"}},
-		},
+		Secrets: verified(
+			SecretAccess{RevealedPath: "secrets/admin-only", AccessGroups: []string{"admin"}},
+		),
 	}
 	state.BuildIndexes()
 

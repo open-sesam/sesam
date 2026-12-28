@@ -327,3 +327,13 @@ func testSecretManagerFull(t *testing.T) *SecretManager {
 
 	return mgr
 }
+
+// verified wraps plain secrets the way replay stores them.
+func verified(secrets ...SecretAccess) []VerifiedSecret {
+	out := make([]VerifiedSecret, len(secrets))
+	for i, s := range secrets {
+		out[i] = VerifiedSecret{SecretAccess: s}
+	}
+
+	return out
+}

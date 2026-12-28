@@ -34,12 +34,17 @@ type Named interface {
 	GetName() string
 }
 
+// Pathed is implemented by any secret representation that carries a path.
+type Pathed interface {
+	GetPath() string
+}
+
 // BaseState is the shape shared by every representation of "what the
 // repository looks like": a user list and a secret list, each looked up by
 // name/path through an index built lazily on first lookup.
-type BaseState[U Named] struct {
-	Users   []U            `json:"users"`
-	Secrets []SecretAccess `json:"secrets"`
+type BaseState[U Named, S Pathed] struct {
+	Users   []U `json:"users"`
+	Secrets []S `json:"secrets"`
 
 	// userIdx / secretIdx map a Name / RevealedPath to its position in Users /
 	// Secrets. Built lazily, on first lookup, from whatever Users / Secrets
@@ -52,7 +57,7 @@ type BaseState[U Named] struct {
 }
 
 // User returns the entry in Users named name.
-func (s *BaseState[U]) User(name string) (*U, bool) {
+func (s *BaseState[U, S]) User(name string) (*U, bool) {
 	if s.userIdx == nil {
 		s.rebuildUserIndex()
 	}
@@ -65,18 +70,8 @@ func (s *BaseState[U]) User(name string) (*U, bool) {
 	return &s.Users[idx], true
 }
 
-// SecretPerm returns the permission bits revealedPath is revealed with:
-// DefaultSecretFileMode for an unknown secret.
-func (s *BaseState[U]) SecretPerm(revealedPath string) fs.FileMode {
-	if sec, ok := s.Secret(revealedPath); ok {
-		return sec.FileMode.Perm()
-	}
-
-	return DefaultSecretFileMode.Perm()
-}
-
 // Secret returns the entry in Secrets at revealedPath.
-func (s *BaseState[U]) Secret(revealedPath string) (*SecretAccess, bool) {
+func (s *BaseState[U, S]) Secret(revealedPath string) (*S, bool) {
 	if s.secretIdx == nil {
 		s.rebuildSecretIndex()
 	}
@@ -91,7 +86,7 @@ func (s *BaseState[U]) Secret(revealedPath string) (*SecretAccess, bool) {
 
 // rebuildUserIndex rebuilds userIdx from Users. Called after verify and after a
 // modification that shifts positions (a user removal).
-func (s *BaseState[U]) rebuildUserIndex() {
+func (s *BaseState[U, S]) rebuildUserIndex() {
 	s.userIdx = make(map[string]int, len(s.Users))
 	for i := range s.Users {
 		s.userIdx[s.Users[i].GetName()] = i
@@ -100,24 +95,25 @@ func (s *BaseState[U]) rebuildUserIndex() {
 
 // rebuildSecretIndex rebuilds secretIdx from Secrets. Called after verify and
 // after a modification that shifts positions (a secret removal).
-func (s *BaseState[U]) rebuildSecretIndex() {
+func (s *BaseState[U, S]) rebuildSecretIndex() {
 	s.secretIdx = make(map[string]int, len(s.Secrets))
 	s.secretFoldIdx = make(map[string]string, len(s.Secrets))
 	for i := range s.Secrets {
-		s.secretIdx[s.Secrets[i].RevealedPath] = i
-		s.secretFoldIdx[foldKey(s.Secrets[i].RevealedPath)] = s.Secrets[i].RevealedPath
+		path := s.Secrets[i].GetPath()
+		s.secretIdx[path] = i
+		s.secretFoldIdx[foldKey(path)] = path
 	}
 }
 
 // BuildIndexes (re)builds both lookup indexes from Users and Secrets.
-func (s *BaseState[U]) BuildIndexes() {
+func (s *BaseState[U, S]) BuildIndexes() {
 	s.rebuildUserIndex()
 	s.rebuildSecretIndex()
 }
 
 // SecretAccess is a secret the audit log and the config describe identically:
-// the path made sesam-relative, and the access list. Used directly as the
-// secret type on both sides
+// the path made sesam-relative, and the access list. The config uses it
+// directly, the verified state wraps it in VerifiedSecret.
 type SecretAccess struct {
 	RevealedPath string   `json:"revealed_path"`
 	AccessGroups []string `json:"access_groups"`
@@ -125,6 +121,82 @@ type SecretAccess struct {
 	// FileMode is the mode the plaintext is revealed with, in canonical form (zero
 	// for DefaultSecretFileMode, see SecretFileMode.Canonical).
 	FileMode SecretFileMode `json:"mode,omitzero"`
+}
+
+// GetPath satisfies Pathed.
+func (sa SecretAccess) GetPath() string {
+	return sa.RevealedPath
+}
+
+// VerifiedSecret is a secret that has been verified by the audit log.
+type VerifiedSecret struct {
+	SecretAccess
+
+	// RotationReasons lists why the secret needs rotation, oldest first.
+	RotationReasons []RotationReason `json:"rotation_reasons,omitzero"`
+
+	// ChangedAtSeqID is the seq id of the add or of the last seal that changed
+	// the content.
+	ChangedAtSeqID uint64 `json:"changed_at_seq_id,omitzero"`
+}
+
+// RotationReasonKind says how a secret came to need rotation.
+type RotationReasonKind string
+
+const (
+	// RotationUserKilled: a user that could read the secret was removed.
+	RotationUserKilled = RotationReasonKind("user_killed")
+
+	// RotationGroupsCut: a user lost the groups that gave access to the secret.
+	RotationGroupsCut = RotationReasonKind("groups_cut")
+
+	// RotationAccessCut: the access list of the secret no longer covers a user.
+	RotationAccessCut = RotationReasonKind("access_cut")
+
+	// RotationMarked: someone marked the secret explicitly.
+	RotationMarked = RotationReasonKind("marked")
+)
+
+// RotationReason is one cause for rotating a secret.
+type RotationReason struct {
+	// SeqID is the audit entry that caused it.
+	SeqID uint64             `json:"seq_id"`
+	Kind  RotationReasonKind `json:"kind"`
+
+	// User is who lost access; empty for RotationMarked.
+	User string `json:"user,omitzero"`
+}
+
+// RotationState is the rotation status derived from a VerifiedSecret.
+type RotationState string
+
+const (
+	RotationNotNeeded = RotationState("")
+
+	// RotationNeeded the secret had wider access in the past than now.
+	RotationNeeded = RotationState("needed")
+
+	// RotationMaybeDone means that the secret was in need for rotation,
+	// but the content changed afterwards. Sesam can't know if the content change
+	// was a rotation or not, therefore "maybe".
+	//
+	// Needs to be acknowledged by `sesam r resolve`.
+	RotationMaybeDone = RotationState("maybe_done")
+)
+
+// RotationState derives the rotation status from the reasons and ChangedAtSeqID.
+func (vs *VerifiedSecret) RotationState() RotationState {
+	if len(vs.RotationReasons) == 0 {
+		return RotationNotNeeded
+	}
+
+	for _, r := range vs.RotationReasons {
+		if r.SeqID > vs.ChangedAtSeqID {
+			return RotationNeeded
+		}
+	}
+
+	return RotationMaybeDone
 }
 
 // VerifiedUser is a user that has been verified by the audit log.
@@ -141,7 +213,7 @@ type VerifiedUser struct {
 // - Config was edited by user locally (to add new secrets or users declaratively)
 // - Something was tampered with (e.g. Eve added herself as admin)
 type VerifiedState struct {
-	BaseState[VerifiedUser]
+	BaseState[VerifiedUser, VerifiedSecret]
 
 	// SealRequiredSeqID tells us the entry that required a seal but didn't have one yet.
 	// If a seal was provided, it is set back to 0.
@@ -217,7 +289,7 @@ func (s *VerifiedState) addUser(u VerifiedUser) {
 
 // addSecret appends sec and records its position in secretIdx. The index must
 // already be built (verify builds it before any modification runs).
-func (s *VerifiedState) addSecret(sec SecretAccess) {
+func (s *VerifiedState) addSecret(sec VerifiedSecret) {
 	s.secretIdx[sec.RevealedPath] = len(s.Secrets)
 	s.secretFoldIdx[foldKey(sec.RevealedPath)] = sec.RevealedPath
 	s.Secrets = append(s.Secrets, sec)
@@ -259,8 +331,18 @@ func (s *VerifiedState) UserExists(user string) (*VerifiedUser, bool) {
 }
 
 // SecretExists is BaseState.Secret
-func (s *VerifiedState) SecretExists(revealedPath string) (*SecretAccess, bool) {
+func (s *VerifiedState) SecretExists(revealedPath string) (*VerifiedSecret, bool) {
 	return s.Secret(revealedPath)
+}
+
+// SecretPerm returns the permission bits revealedPath is revealed with:
+// DefaultSecretFileMode for an unknown secret.
+func (s *VerifiedState) SecretPerm(revealedPath string) fs.FileMode {
+	if sec, ok := s.Secret(revealedPath); ok {
+		return sec.FileMode.Perm()
+	}
+
+	return DefaultSecretFileMode.Perm()
 }
 
 // secretCaseClash returns a secret other than except whose path equals p when
@@ -318,14 +400,31 @@ func (s *VerifiedState) UserHasAccess(user string, groups []string) bool {
 		return false
 	}
 
-	groupMap := groupsToMap(groups)
-	for _, group := range s.Users[idx].Groups {
+	return groupsGrant(s.Users[idx].Groups, groups)
+}
+
+// groupsGrant reports whether a member of userGroups may read a secret
+// restricted to accessGroups.
+func groupsGrant(userGroups, accessGroups []string) bool {
+	groupMap := groupsToMap(accessGroups)
+	for _, group := range userGroups {
 		if groupMap[group] {
 			return true
 		}
 	}
 
 	return false
+}
+
+// flagLostAccess records a rotation reason on every secret `user` could read
+// as a member of `before` but no longer as a member of `after`.
+func (s *VerifiedState) flagLostAccess(seqID uint64, kind RotationReasonKind, user string, before, after []string) {
+	for i := range s.Secrets {
+		sec := &s.Secrets[i]
+		if groupsGrant(before, sec.AccessGroups) && !groupsGrant(after, sec.AccessGroups) {
+			sec.RotationReasons = append(sec.RotationReasons, RotationReason{SeqID: seqID, Kind: kind, User: user})
+		}
+	}
 }
 
 func (s *VerifiedState) UsersForSecret(revealedPath string) []string {
@@ -472,7 +571,7 @@ func (s *VerifiedState) requireUser(name, action string, entry *AuditEntrySigned
 // exists and that the entry's author may act on it. `action` reads as a verb,
 // e.g. "remove" or "change access of". Used by the mutating secret operations;
 // secret.add checks non-existence instead and does not use this.
-func (s *VerifiedState) requireSecretAccess(path, action string, entry *AuditEntrySigned) (*SecretAccess, error) {
+func (s *VerifiedState) requireSecretAccess(path, action string, entry *AuditEntrySigned) (*VerifiedSecret, error) {
 	secret, exists := s.SecretExists(path)
 	if !exists {
 		return nil, fmt.Errorf("cannot %s non-existing secret %q (seq_id=%d)", action, path, entry.SeqID)
@@ -767,7 +866,9 @@ func verifyUserChangeGroups(log *AuditLog, state *VerifiedState, entry *AuditEnt
 		}
 	}
 
-	user.Groups = Deduplicate(ucg.NewGroups)
+	newGroups := Deduplicate(ucg.NewGroups)
+	state.flagLostAccess(entry.SeqID, RotationGroupsCut, user.Name, user.Groups, newGroups)
+	user.Groups = newGroups
 	state.SealRequiredSeqID = entry.SeqID
 	return nil
 }
@@ -796,6 +897,7 @@ func verifyUserKill(log *AuditLog, state *VerifiedState, entry *AuditEntrySigned
 	}
 
 	// Looks good, change state:
+	state.flagLostAccess(entry.SeqID, RotationUserKilled, user.Name, user.Groups, nil)
 	kr.DeleteUser(user.Name)
 	state.SealRequiredSeqID = entry.SeqID
 	state.Users = slices.DeleteFunc(state.Users, func(vu VerifiedUser) bool {
@@ -935,10 +1037,13 @@ func verifySecretAdd(log *AuditLog, state *VerifiedState, entry *AuditEntrySigne
 	}
 
 	// secret does not exist
-	state.addSecret(SecretAccess{
-		RevealedPath: scd.RevealedPath,
-		AccessGroups: scd.AccessGroups,
-		FileMode:     scd.FileMode.Canonical(),
+	state.addSecret(VerifiedSecret{
+		SecretAccess: SecretAccess{
+			RevealedPath: scd.RevealedPath,
+			AccessGroups: scd.AccessGroups,
+			FileMode:     scd.FileMode.Canonical(),
+		},
+		ChangedAtSeqID: entry.SeqID,
 	})
 
 	state.SealRequiredSeqID = entry.SeqID
@@ -969,6 +1074,14 @@ func verifySecretChangeAccess(log *AuditLog, state *VerifiedState, entry *AuditE
 			"would change access of %q to groups that %s has no access to",
 			sca.RevealedPath, entry.ChangedBy,
 		)
+	}
+
+	for _, u := range state.Users {
+		if groupsGrant(u.Groups, existingSecret.AccessGroups) && !groupsGrant(u.Groups, newGroups) {
+			existingSecret.RotationReasons = append(existingSecret.RotationReasons, RotationReason{
+				SeqID: entry.SeqID, Kind: RotationAccessCut, User: u.Name,
+			})
+		}
 	}
 
 	existingSecret.AccessGroups = newGroups
@@ -1046,12 +1159,42 @@ func verifySecretRemove(log *AuditLog, state *VerifiedState, entry *AuditEntrySi
 		return err
 	}
 
-	state.Secrets = slices.DeleteFunc(state.Secrets, func(s SecretAccess) bool {
+	state.Secrets = slices.DeleteFunc(state.Secrets, func(s VerifiedSecret) bool {
 		return s.RevealedPath == srd.RevealedPath
 	})
 	state.rebuildSecretIndex() // positions shifted
 
 	state.SealRequiredSeqID = entry.SeqID
+	return nil
+}
+
+func verifyMarkNeedsRotate(log *AuditLog, state *VerifiedState, entry *AuditEntrySigned) error {
+	d, err := parseDetail[DetailMarkNeedsRotate](entry)
+	if err != nil {
+		return fmt.Errorf("parse detail: %w", err)
+	}
+
+	secret, err := state.requireSecretAccess(d.RevealedPath, "mark", entry)
+	if err != nil {
+		return err
+	}
+
+	secret.RotationReasons = append(secret.RotationReasons, RotationReason{SeqID: entry.SeqID, Kind: RotationMarked})
+	return nil
+}
+
+func verifyResolveRotationMarker(log *AuditLog, state *VerifiedState, entry *AuditEntrySigned) error {
+	d, err := parseDetail[DetailResolveRotationMarker](entry)
+	if err != nil {
+		return fmt.Errorf("parse detail: %w", err)
+	}
+
+	secret, err := state.requireSecretAccess(d.RevealedPath, "resolve", entry)
+	if err != nil {
+		return err
+	}
+
+	secret.RotationReasons = nil
 	return nil
 }
 
@@ -1083,6 +1226,19 @@ func verifySeal(log *AuditLog, state *VerifiedState, entry *AuditEntrySigned) er
 	sealDetails, err := parseDetail[DetailSeal](entry)
 	if err != nil {
 		return fmt.Errorf("parse detail: %w", err)
+	}
+
+	for _, path := range sealDetails.ContentChanged {
+		secret, ok := state.SecretExists(path)
+		if !ok {
+			return fmt.Errorf("seal lists unknown secret %q as changed (seq_id=%d)", path, entry.SeqID)
+		}
+
+		if !state.SealerAuthorized(entry.ChangedBy, path) {
+			return fmt.Errorf("user %s has no access to %q, cannot seal it (seq_id=%d)", entry.ChangedBy, path, entry.SeqID)
+		}
+
+		secret.ChangedAtSeqID = entry.SeqID
 	}
 
 	state.SealRequiredSeqID = 0
@@ -1194,10 +1350,11 @@ func cloneVerifiedUsers(users []VerifiedUser) []VerifiedUser {
 	return out
 }
 
-func cloneVerifiedSecrets(secrets []SecretAccess) []SecretAccess {
-	out := make([]SecretAccess, len(secrets))
+func cloneVerifiedSecrets(secrets []VerifiedSecret) []VerifiedSecret {
+	out := make([]VerifiedSecret, len(secrets))
 	for i, s := range secrets {
 		s.AccessGroups = slices.Clone(s.AccessGroups)
+		s.RotationReasons = slices.Clone(s.RotationReasons)
 		out[i] = s
 	}
 
@@ -1389,12 +1546,16 @@ func replay(state *VerifiedState, batched bool, upTo uint64) error {
 			err = verifySecretChangeFileMode(log, &newState, entry)
 		case OpSecretMove:
 			err = verifySecretMove(log, &newState, entry)
+		case OpMarkNeedsRotate:
+			err = verifyMarkNeedsRotate(log, &newState, entry)
+		case OpResolveRotationMarker:
+			err = verifyResolveRotationMarker(log, &newState, entry)
 		case OpUserKill, OpUserRename, OpUserRegenerateSignKey:
 			// done later (after the signature check) - these mutate signing
 			// keys or the signer's own name, which the signature check needs
 			// to see in its pre-change form.
 		default:
-			err = fmt.Errorf("unexpected core.Operation: %#v", entry.Operation)
+			err = fmt.Errorf("unknown operation %q at seq_id=%d: written by a newer sesam version? please upgrade", entry.Operation, entry.SeqID)
 		}
 
 		if err != nil {

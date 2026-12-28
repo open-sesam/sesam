@@ -5,9 +5,12 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"slices"
 	"sort"
 	"strings"
+	"time"
 
+	"github.com/muesli/termenv"
 	"github.com/urfave/cli/v3"
 	"opensesam.org/sesam/core"
 	"opensesam.org/sesam/repo"
@@ -36,6 +39,10 @@ func HandleListSecrets(ctx context.Context, cmd *cli.Command, r *repo.Repo) erro
 		return err
 	}
 
+	if cmd.Bool("needs-rotate") {
+		secrets = slices.DeleteFunc(secrets, func(s repo.SecretInfo) bool { return len(s.RotationReasons) == 0 })
+	}
+
 	sort.Slice(secrets, func(i, j int) bool {
 		return secrets[i].RevealedPath < secrets[j].RevealedPath
 	})
@@ -48,23 +55,50 @@ func HandleListSecrets(ctx context.Context, cmd *cli.Command, r *repo.Repo) erro
 	}
 
 	if len(secrets) == 0 {
-		fmt.Println("no secrets")
 		return nil
 	}
 
-	t := newTable("Secrets", "Path", "Access Groups", "File mode", "Reveal", "Description")
+	seqIDs := map[uint64]bool{}
+	for _, secret := range secrets {
+		seqIDs[secret.ChangedAtSeqID] = true
+		for _, reason := range secret.RotationReasons {
+			seqIDs[reason.SeqID] = true
+		}
+	}
+
+	entries, err := logEntries(r, seqIDs)
+	if err != nil {
+		return err
+	}
+
+	out := termenv.NewOutput(os.Stdout)
+	now := time.Now()
+	t := newTable("Secrets", "Path", "Access Groups", "File mode", "Reveal", "Changed", "Rotation", "Description")
 	for _, secret := range secrets {
 		t.AppendRow([]any{
 			DisplayPath(r.SesamDir(), secret.RevealedPath),
 			strings.Join(secret.AccessGroups, ","),
 			secret.FileMode.String(),
 			secret.RevealMode,
+			dashify(changedCell(entries[secret.ChangedAtSeqID], now)),
+			dashify(rotationCell(out, secret.VerifiedSecret)),
 			dashify(secret.Config.Description),
 		})
 	}
-	t.AppendFooter([]any{"", "", "", "", fmt.Sprintf("%d secrets", len(secrets))})
+	t.AppendFooter([]any{"", "", "", "", "", "", fmt.Sprintf("%d %s", len(secrets), pluralize("secret", len(secrets)))})
 
-	return page(ctx, os.Stdout, t.Render()+"\n", usePager(cmd))
+	reasons := renderRotationReasons(out, secrets, entries)
+	return page(ctx, os.Stdout, t.Render()+"\n"+reasons, usePager(cmd))
+}
+
+// changedCell is when e, the last content change of a secret, happened. Days
+// close by read relative, like the day headers of »sesam log«.
+func changedCell(e *core.AuditEntrySigned, now time.Time) string {
+	if e == nil {
+		return ""
+	}
+
+	return logDayLabel(e.Time, now) + " " + formatLogClock(e.Time, now, false, false)
 }
 
 // HandleListUsers lists users, groups, and access bindings.

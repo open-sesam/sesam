@@ -1,0 +1,43 @@
+# A rotation on the other branch was sealed for that branch's recipients,
+# which may include a user our side removed. The seal finishing the merge
+# therefore does not count merged content as rotated.
+
+sesam-repo admin base.txt theirs.txt
+
+exec sesam tell bob --recipient $BOB_PUBKEY --group dev
+cp $TMPDIR/base.txt s
+exec sesam add s --group dev
+exec git add -A
+exec git commit -m 'add s'
+
+# THEIRS rotates s while bob can still read it.
+exec git checkout -b topic
+cp $TMPDIR/theirs.txt s
+exec sesam seal
+exec git add -A
+exec git commit -m 'theirs: rotate s'
+
+# OURS removes bob, which flags s.
+exec git checkout master
+exec sesam kick bob
+stdout '^↻ 1 secret to rotate'
+exec git add -A
+exec git commit -m 'ours: kick bob'
+
+! exec git merge topic
+exec git commit --no-edit
+exec sesam show s
+stdout 'THEIRS'
+
+exec sesam ls --needs-rotate s
+stdout 's .*needed'
+! stdout 'maybe done'
+# Only the first seal after the add lists s.
+exec sesam log
+stdout -count=1 'content changed'
+exec sesam verify
+
+-- base.txt --
+password = BASE
+-- theirs.txt --
+password = THEIRS

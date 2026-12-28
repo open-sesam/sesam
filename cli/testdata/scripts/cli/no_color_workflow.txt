@@ -11,6 +11,6 @@ env NO_COLOR=yes
 exec sesam ls
 stdout 'README.md'
 # The count sits under the last column.
-stdout '1 secrets +│$'
+stdout '1 secret +│$'
 exec git add -A
 exec git commit -m 'commit with NO_COLOR=yes'

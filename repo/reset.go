@@ -176,7 +176,7 @@ func (r *Repo) rebuildConfig(root *os.Root, paths []string) (*sesamConf.Config, 
 	}
 
 	secrets := slices.Clone(r.vstate.Secrets)
-	slices.SortFunc(secrets, func(a, b core.SecretAccess) int {
+	slices.SortFunc(secrets, func(a, b core.VerifiedSecret) int {
 		return strings.Compare(a.RevealedPath, b.RevealedPath)
 	})
 

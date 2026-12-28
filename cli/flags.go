@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"slices"
 	"time"
 
 	"github.com/urfave/cli/v3"
@@ -276,6 +277,19 @@ var flagsAdd = []cli.Flag{
 	},
 }
 
+var flagsRotate = []cli.Flag{
+	&cli.StringFlag{
+		Name:    "note",
+		Aliases: []string{"m"},
+		Usage:   "Record why in the audit log",
+	},
+}
+
+var flagsResolve = append(slices.Clone(flagsRotate), &cli.Uint64SliceFlag{
+	Name:  "seq-id",
+	Usage: "Resolve all secrets that were marked because of the audit log entry with this seq-id (repeatable; without a path, in the whole repository)",
+})
+
 var flagsRm = []cli.Flag{
 	&cli.BoolFlag{
 		Name:    "force",
@@ -345,6 +359,11 @@ var flagsListSecrets = []cli.Flag{
 		Aliases: []string{"a"},
 		Usage:   "List every secret, not only those below the current directory",
 	},
+	&cli.BoolFlag{
+		Name:    "needs-rotate",
+		Aliases: []string{"n"},
+		Usage:   "List only secrets that need rotation, including maybe rotated ones",
+	},
 	flagJSON,
 }
 
@@ -361,6 +380,11 @@ var flagsUserRemoveRecipient = []cli.Flag{
 		Name:    "all-except",
 		Aliases: []string{"a"},
 		Usage:   "Delete all except the recipients named by --recipient",
+	},
+	&cli.BoolFlag{
+		Name:    "needs-rotate",
+		Aliases: []string{"n"},
+		Usage:   "Mark every secret the user can read as needing rotation, e.g. for a lost key",
 	},
 }
 

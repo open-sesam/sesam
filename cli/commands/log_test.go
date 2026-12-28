@@ -110,6 +110,7 @@ func TestSealDesc(t *testing.T) {
 		{"single legacy secret", core.DetailSeal{FilesSealed: 1}, "sealed (1 secret)"},
 		{"all three", core.DetailSeal{FilesSealed: 58, Sealed: 1, Kept: 42, NoAccess: 15}, "1 sealed, 42 kept as-is, 15 no access"},
 		{"only kept", core.DetailSeal{FilesSealed: 3, Kept: 3}, "0 sealed, 3 kept as-is"},
+		{"content changed", core.DetailSeal{FilesSealed: 3, Sealed: 2, Kept: 1, ContentChanged: []string{"a"}}, "2 sealed (1 content changed), 1 kept as-is"},
 		{"only sealed", core.DetailSeal{FilesSealed: 2, Sealed: 2}, "2 sealed"},
 	}
 	for _, tc := range tests {

@@ -92,6 +92,30 @@ func (s *mergeStates) oursRemovedAccess(path string) []string {
 	return stringSetMinus(secretAccess(s.base, path), secretAccess(s.ours, path))
 }
 
+// oursFlaggedSince reports whether our side recorded a rotation reason for path
+// since the base.
+func (s *mergeStates) oursFlaggedSince(path string) bool {
+	o, ok := s.ours.SecretExists(path)
+	if !ok {
+		return false
+	}
+
+	return slices.ContainsFunc(o.RotationReasons, func(r RotationReason) bool {
+		return r.SeqID > s.base.VerifiedUntil
+	})
+}
+
+// lostReaders returns who could read path on side but not after the merge, if
+// side changed its content since the base.
+func (s *mergeStates) lostReaders(side *VerifiedState, path string) []string {
+	sec, ok := side.SecretExists(path)
+	if !ok || sec.ChangedAtSeqID <= s.base.VerifiedUntil {
+		return nil
+	}
+
+	return stringSetMinus(side.UsersForSecret(path), s.merged.UsersForSecret(path))
+}
+
 // oursChangedMode reports whether our side set the mode of path since the
 // base, which includes adding the secret in the first place.
 func (s *mergeStates) oursChangedMode(path string) bool {
@@ -348,6 +372,19 @@ func AuditMerge(ours, theirs, origin *AuditLog, signer Signer, pluginUI *PluginU
 	// caller but not persisted in the log.
 	cr.Resolutions = append(cr.Resolutions, checkDanglingGroups(mergedState)...)
 
+	for _, mark := range rotationMarks(states, theirsState) {
+		if err := mergedState.FeedEntry(signer, newAuditEntry(merger, mark)); err != nil {
+			return nil, nil, fmt.Errorf("mark %s for rotation: %w", mark.RevealedPath, err)
+		}
+
+		cr.Resolutions = append(cr.Resolutions, ConflictResolutionEntry{
+			Operation: OpMarkNeedsRotate,
+			Target:    mark.RevealedPath,
+			Action:    MergeFlagged,
+			Reason:    mark.RevealedPath + " " + mark.Note + "; marked it for rotation",
+		})
+	}
+
 	// Defensive: the per-entry last-admin guards make an adminless result
 	// unreachable. Refuse rather than emit a repo nobody can administer.
 	if n, _ := mergedState.AdminUserCount(); n == 0 {
@@ -404,6 +441,33 @@ func checkDanglingGroups(state *VerifiedState) []ConflictResolutionEntry {
 
 	sort.Slice(out, func(i, j int) bool { return out[i].Target < out[j].Target })
 	return out
+}
+
+// rotationMarks flags secrets one side changed since the base while a user who
+// could read them there cannot after the merge: that side sealed the new content
+// for them. Secrets that already need rotation are left alone.
+func rotationMarks(s *mergeStates, theirs *VerifiedState) []*DetailMarkNeedsRotate {
+	var marks []*DetailMarkNeedsRotate
+	for _, sec := range s.merged.Secrets {
+		if sec.RotationState() == RotationNeeded {
+			continue
+		}
+
+		for _, side := range []struct {
+			name  string
+			state *VerifiedState
+		}{{"our", s.ours}, {"their", theirs}} {
+			if lost := s.lostReaders(side.state, sec.RevealedPath); len(lost) > 0 {
+				marks = append(marks, &DetailMarkNeedsRotate{
+					RevealedPath: sec.RevealedPath,
+					Note:         "changed on " + side.name + " branch while " + strings.Join(lost, ", ") + " could read it",
+				})
+				break
+			}
+		}
+	}
+
+	return marks
 }
 
 // isMergeAdminKill checks if `merger` (i.e. us) gets demoted or killed by the
@@ -674,6 +738,16 @@ var mergeOpTable = map[Operation]opInfo{
 		replayed:     true,
 		secretTarget: detailField(func(d *DetailSecretMove) string { return d.OldRevealedPath }),
 		resolve:      resolveSecretMove,
+	},
+	OpMarkNeedsRotate: {
+		replayed:     true,
+		secretTarget: detailField(func(d *DetailMarkNeedsRotate) string { return d.RevealedPath }),
+		resolve:      resolveMarkNeedsRotate,
+	},
+	OpResolveRotationMarker: {
+		replayed:     true,
+		secretTarget: detailField(func(d *DetailResolveRotationMarker) string { return d.RevealedPath }),
+		resolve:      resolveResolveRotationMarker,
 	},
 }
 
@@ -1089,6 +1163,41 @@ func resolveSecretChangeFileMode(their *AuditEntrySigned, s *mergeStates) (r res
 	return applyAs(their)
 }
 
+// resolveMarkNeedsRotate keeps theirs' mark unless the secret is gone.
+func resolveMarkNeedsRotate(their *AuditEntrySigned, s *mergeStates) (r resolution) {
+	d, err := parseDetail[DetailMarkNeedsRotate](their)
+	if err != nil {
+		return dropWith(err.Error(), true)
+	}
+	defer func() { r.Target = d.RevealedPath }()
+
+	if _, ok := s.merged.SecretExists(d.RevealedPath); !ok {
+		return dropWith("secret "+d.RevealedPath+" removed; dropped rotation mark", true)
+	}
+
+	return applyAs(their)
+}
+
+// resolveResolveRotationMarker drops theirs' resolve when our side flagged the secret
+// since the base: theirs cannot have rotated for a reason it never saw.
+func resolveResolveRotationMarker(their *AuditEntrySigned, s *mergeStates) (r resolution) {
+	d, err := parseDetail[DetailResolveRotationMarker](their)
+	if err != nil {
+		return dropWith(err.Error(), true)
+	}
+	defer func() { r.Target = d.RevealedPath }()
+
+	if _, ok := s.merged.SecretExists(d.RevealedPath); !ok {
+		return dropWith("secret "+d.RevealedPath+" removed; dropped rotation resolve", true)
+	}
+
+	if s.oursFlaggedSince(d.RevealedPath) {
+		return dropWith(d.RevealedPath+" needs rotation for a reason from our side; dropped resolve", true)
+	}
+
+	return applyAs(their)
+}
+
 // resolveSecretMove prefers ours: drop on a vanished source or an occupied target.
 func resolveSecretMove(their *AuditEntrySigned, s *mergeStates) (r resolution) {
 	d, err := parseDetail[DetailSecretMove](their)
@@ -1303,7 +1412,7 @@ type ConflictedSecret struct {
 // either kind (revealed files are gitignored, the object is ciphertext), so the
 // finalize must refuse until they are resolved - sealing a marker'd file, or one
 // with side files still present, would bake the conflict into the object.
-func ConflictedSecrets(root *os.Root, secrets []SecretAccess) ([]ConflictedSecret, error) {
+func ConflictedSecrets(root *os.Root, secrets []VerifiedSecret) ([]ConflictedSecret, error) {
 	var conflicted []ConflictedSecret
 	for _, s := range secrets {
 		// A binary conflict has no markers; the driver leaves .ours/.theirs beside

@@ -20,9 +20,9 @@ func integritySetup(t *testing.T) (*SecretManager, *VerifiedState) {
 		Users: []VerifiedUser{
 			{Name: "testuser", Groups: []string{"admin"}},
 		},
-		Secrets: []SecretAccess{
-			{RevealedPath: "secrets/db", AccessGroups: []string{"admin"}},
-		},
+		Secrets: verified(
+			SecretAccess{RevealedPath: "secrets/db", AccessGroups: []string{"admin"}},
+		),
 		LastSealRootHash: buildRootHash([]*secretFooter{sig}),
 	}
 	state.BuildIndexes()
@@ -97,7 +97,7 @@ func TestIntegrityMultipleSecrets(t *testing.T) {
 		Users: []VerifiedUser{
 			{Name: "testuser", Groups: []string{"admin"}},
 		},
-		Secrets:          secrets,
+		Secrets:          verified(secrets...),
 		LastSealRootHash: buildRootHash(sigs),
 	}
 	state.BuildIndexes()
@@ -172,9 +172,9 @@ func TestIntegrityRejectsUnauthorizedSealer(t *testing.T) {
 			{Name: "admin", Groups: []string{"admin"}},
 			{Name: "bob", Groups: []string{"dev"}},
 		},
-		Secrets: []SecretAccess{
-			{RevealedPath: "secrets/admin-only", AccessGroups: []string{"admin"}},
-		},
+		Secrets: verified(
+			SecretAccess{RevealedPath: "secrets/admin-only", AccessGroups: []string{"admin"}},
+		),
 	}
 	state.BuildIndexes()
 

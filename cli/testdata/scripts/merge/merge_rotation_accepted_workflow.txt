@@ -1,0 +1,40 @@
+# Our side kicked bob and accepted that he knew s, while their side, which
+# still had bob, gave s new content. bob can read that content on their branch,
+# so the merge flags s again.
+
+sesam-repo admin base.txt theirs.txt
+
+exec sesam tell bob --recipient $BOB_PUBKEY --group dev
+cp $TMPDIR/base.txt s
+exec sesam add s --group dev
+exec git add -A
+exec git commit -m 'add s'
+
+exec git checkout -b topic
+cp $TMPDIR/theirs.txt s
+exec sesam seal
+exec git add -A
+exec git commit -m 'theirs: change s'
+
+exec git checkout master
+exec sesam kick bob
+exec sesam rotate resolve s --note accepted
+exec git add -A
+exec git commit -m 'ours: kick bob, accept'
+
+! exec git merge topic
+stderr 's changed on their branch while bob could read it; marked it for rotation'
+exec git commit --no-edit
+exec sesam show s
+stdout 'THEIRS'
+
+exec sesam ls --needs-rotate s
+stdout 's .*needed'
+exec sesam log
+stdout 'marked s as needing rotation: "changed on their branch while bob could read it"'
+exec sesam verify
+
+-- base.txt --
+password = BASE
+-- theirs.txt --
+password = THEIRS

@@ -48,7 +48,7 @@ func HandleSeal(ctx context.Context, cmd *cli.Command, r *repo.Repo) error {
 		ForceDiverged: cmd.Bool("force-diverged"),
 	}
 
-	if err := r.Update(func(s *repo.Stage) error {
+	if err := update(r, func(s *repo.Stage) error {
 		return sealWith(ctx, s, opts)
 	}); err != nil {
 		return err

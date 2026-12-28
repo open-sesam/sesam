@@ -78,7 +78,7 @@ func HandleConfigApply(ctx context.Context, cmd *cli.Command, r *repo.Repo) erro
 	}
 
 	var applied []diff.Change
-	if err := r.Update(func(s *repo.Stage) error {
+	if err := update(r, func(s *repo.Stage) error {
 		changes, err := s.ConfigApply(ctx, opts)
 		if err != nil {
 			return err

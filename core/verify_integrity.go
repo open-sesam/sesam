@@ -154,7 +154,7 @@ func VerifyIntegrity(root *os.Root, state *VerifiedState, kr Keyring) *Integrity
 	}
 
 	for _, vs := range state.Secrets {
-		verifyIntegritySingleSecret(root, vs, report, diskSigMap, kr, state)
+		verifyIntegritySingleSecret(root, vs.SecretAccess, report, diskSigMap, kr, state)
 	}
 
 	// Any remaining entries are .sesam files not tracked in the state.

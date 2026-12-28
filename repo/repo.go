@@ -416,7 +416,7 @@ func Init(ctx context.Context, sesamDir string, idPaths []string, opts RepoInitO
 	}
 
 	opts.PrintStep(eggs[rand.IntN(len(eggs))]) //nolint:gosec
-	if err := r.secret.Seal(ctx, true, nil); err != nil {
+	if err := r.secret.Seal(ctx, true, nil, true); err != nil {
 		return nil, err
 	}
 
@@ -649,7 +649,7 @@ func (r *Repo) Close() error {
 }
 
 type SecretInfo struct {
-	core.SecretAccess
+	core.VerifiedSecret
 	Config sesamConf.Secret `json:"config"`
 
 	// RevealMode is the secret's effective reveal mode.

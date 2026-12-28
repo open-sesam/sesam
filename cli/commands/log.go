@@ -73,6 +73,9 @@ func sealDesc(d *core.DetailSeal) string {
 	}
 
 	parts := []string{fmt.Sprintf("%d sealed", d.Sealed)}
+	if n := len(d.ContentChanged); n > 0 {
+		parts[0] += fmt.Sprintf(" (%d content changed)", n)
+	}
 	if d.Kept > 0 {
 		parts = append(parts, fmt.Sprintf("%d kept as-is", d.Kept))
 	}
@@ -263,6 +266,20 @@ func describeLogEntry(out *termenv.Output, e *core.AuditEntrySigned, full bool) 
 			"changed mode of " + c(d.RevealedPath, secretColor) + " to " + d.FileMode.String(),
 		}
 
+	case core.OpMarkNeedsRotate:
+		d, ok := e.RawDetail().(*core.DetailMarkNeedsRotate)
+		if !ok {
+			return unknown
+		}
+		return logLine{"!", secretColor, "marked " + c(d.RevealedPath, secretColor) + " as needing rotation" + logNote(d.Note)}
+
+	case core.OpResolveRotationMarker:
+		d, ok := e.RawDetail().(*core.DetailResolveRotationMarker)
+		if !ok {
+			return unknown
+		}
+		return logLine{"✓", secretColor, "marked " + c(d.RevealedPath, secretColor) + " as not needing rotation" + logNote(d.Note)}
+
 	case core.OpSeal:
 		d, ok := e.RawDetail().(*core.DetailSeal)
 		if !ok {
@@ -449,6 +466,15 @@ func sealFoldsInto(seal, older *core.AuditEntrySigned) bool {
 		older.Operation != core.OpSeal &&
 		seal.ChangedBy == older.ChangedBy &&
 		seal.Time.Sub(older.Time) <= sealFoldWindow
+}
+
+// logNote renders an optional note of an entry.
+func logNote(note string) string {
+	if note == "" {
+		return ""
+	}
+
+	return fmt.Sprintf(": %q", note)
 }
 
 // logAuthor names who made the change. Merged-in entries are re-signed by the

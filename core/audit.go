@@ -54,6 +54,8 @@ const (
 	OpUserAddRecipients     = Operation("user.add_recipients")
 	OpUserRmRecipients      = Operation("user.rm_recipients")
 	OpUserRegenerateSignKey = Operation("user.regenerate_sign_key")
+	OpMarkNeedsRotate       = Operation("secret.mark_needs_rotate")
+	OpResolveRotationMarker = Operation("secret.resolve_rotation_marker")
 )
 
 // AuditDetail is a type constraint covering all valid detail types.
@@ -72,6 +74,8 @@ type AuditDetail interface {
 		DetailUserAddRecipients |
 		DetailUserRmRecipients |
 		DetailUserRegenerateSignKey |
+		DetailMarkNeedsRotate |
+		DetailResolveRotationMarker |
 		DetailMerge
 }
 
@@ -323,6 +327,27 @@ type DetailSecretChangeFileMode struct {
 	FileMode     SecretFileMode `json:"mode"`
 }
 
+// DetailMarkNeedsRotate marks a secret as needing rotation.
+//
+// Verification:
+//
+// - The secret must exist and the author must have access to it.
+type DetailMarkNeedsRotate struct {
+	RevealedPath string `json:"revealed_path"`
+	Note         string `json:"note,omitempty"`
+}
+
+// DetailResolveRotationMarker clears every rotation reason a secret has so far,
+// e.g. because it was rotated.
+//
+// Verification:
+//
+// - The secret must exist and the author must have access to it.
+type DetailResolveRotationMarker struct {
+	RevealedPath string `json:"revealed_path"`
+	Note         string `json:"note,omitempty"`
+}
+
 type DetailUserAddRecipients struct {
 	User    string       `json:"user"`
 	PubKeys []UserPubKey `json:"pub_keys"`
@@ -375,7 +400,8 @@ type DetailSecretRemove struct {
 //
 // Note:
 //
-// - FilesSealed, Sealed, Kept and NoAccess are purely informative.
+//   - FilesSealed, Sealed, Kept and NoAccess are purely informative.
+//   - Every path in ContentChanged must be sealable by the author.
 type DetailSeal struct {
 	// This hash is build from the sorted list of all signature footers after seal.
 	RootHash string `json:"root_hash"`
@@ -389,6 +415,10 @@ type DetailSeal struct {
 	Sealed   int `json:"sealed,omitzero"`
 	Kept     int `json:"kept,omitzero"`
 	NoAccess int `json:"no_access,omitzero"`
+
+	// ContentChanged lists the secrets whose plaintext this seal is known to
+	// have changed, sorted.
+	ContentChanged []string `json:"content_changed,omitzero"`
 }
 
 // MergeAction records what a merge did with one of theirs' entries, or the kind
@@ -547,6 +577,10 @@ func operationFor(detail any) Operation {
 		return OpUserRmRecipients
 	case *DetailUserRegenerateSignKey:
 		return OpUserRegenerateSignKey
+	case *DetailMarkNeedsRotate:
+		return OpMarkNeedsRotate
+	case *DetailResolveRotationMarker:
+		return OpResolveRotationMarker
 	case *DetailMerge:
 		return OpMerge
 	default:

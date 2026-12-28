@@ -158,7 +158,7 @@ func TestResolveTheirs(t *testing.T) {
 		return state
 	}
 	secretState := func(secrets ...SecretAccess) *VerifiedState {
-		state := &VerifiedState{Secrets: secrets}
+		state := &VerifiedState{Secrets: verified(secrets...)}
 		state.rebuildUserIndex()
 		state.rebuildSecretIndex()
 		return state
@@ -403,7 +403,7 @@ func TestResolveTheirs(t *testing.T) {
 
 func TestResolveSecretChangeFileMode(t *testing.T) {
 	secretState := func(secrets ...SecretAccess) *VerifiedState {
-		state := &VerifiedState{Secrets: secrets}
+		state := &VerifiedState{Secrets: verified(secrets...)}
 		state.rebuildSecretIndex()
 		return state
 	}
@@ -1101,6 +1101,7 @@ func TestOpTableCoversEveryOperation(t *testing.T) {
 		OpInit, OpUserTell, OpUserKill, OpSecretAdd, OpSecretRemove, OpSeal, OpMerge,
 		OpUserRename, OpUserChangeGroups, OpSecretMove, OpSecretChangeAccess, OpSecretChangeFileMode,
 		OpUserAddRecipients, OpUserRmRecipients, OpUserRegenerateSignKey,
+		OpMarkNeedsRotate, OpResolveRotationMarker,
 	}
 
 	for _, op := range all {
@@ -1130,7 +1131,7 @@ func TestOpTableAdminOnlyMatchesVerify(t *testing.T) {
 // mergeState builds a VerifiedState for the guards below. The lookup indexes are
 // derived, so a hand-built state has to rebuild them or every lookup misses.
 func mergeState(users []VerifiedUser, secrets []SecretAccess) *VerifiedState {
-	state := &VerifiedState{Users: users, Secrets: secrets}
+	state := &VerifiedState{Users: users, Secrets: verified(secrets...)}
 	state.rebuildUserIndex()
 	state.rebuildSecretIndex()
 	return state
@@ -1579,6 +1580,193 @@ func TestAuditMergeRewriteConflictFlag(t *testing.T) {
 				require.Equal(t, MergeRewritten, rec.Action)
 				require.Contains(t, rec.Reason, "ops", "name what we removed")
 			}
+		})
+	}
+}
+
+func TestResolveRotationMarks(t *testing.T) {
+	db := SecretAccess{RevealedPath: "s/db", AccessGroups: []string{"admin"}}
+	state := func(seqID uint64, rotation ...RotationReason) *VerifiedState {
+		st := &VerifiedState{VerifiedUntil: seqID}
+		st.Secrets = []VerifiedSecret{{SecretAccess: db, RotationReasons: rotation}}
+		st.BuildIndexes()
+		return st
+	}
+	gone := &VerifiedState{VerifiedUntil: 10}
+	gone.BuildIndexes()
+
+	baseFlagged := state(10, RotationReason{SeqID: 5, Kind: RotationUserKilled, User: "bob"})
+	oursFlagged := state(12,
+		RotationReason{SeqID: 5, Kind: RotationUserKilled, User: "bob"},
+		RotationReason{SeqID: 11, Kind: RotationUserKilled, User: "carol"},
+	)
+
+	tests := []struct {
+		name         string
+		their        *AuditEntrySigned
+		merged, base *VerifiedState
+		wantAction   MergeAction
+		wantConflict bool
+	}{
+		{
+			name:       "mark applies",
+			their:      signed("admin", &DetailMarkNeedsRotate{RevealedPath: "s/db"}),
+			merged:     state(12),
+			base:       state(10),
+			wantAction: MergeApplied,
+		},
+		{
+			name:         "mark of removed secret is dropped",
+			their:        signed("admin", &DetailMarkNeedsRotate{RevealedPath: "s/db"}),
+			merged:       gone,
+			base:         state(10),
+			wantAction:   MergeDropped,
+			wantConflict: true,
+		},
+		{
+			name:       "resolve of a reason both sides know applies",
+			their:      signed("admin", &DetailResolveRotationMarker{RevealedPath: "s/db"}),
+			merged:     baseFlagged,
+			base:       baseFlagged,
+			wantAction: MergeApplied,
+		},
+		{
+			name:         "resolve is dropped when ours flagged since the base",
+			their:        signed("admin", &DetailResolveRotationMarker{RevealedPath: "s/db"}),
+			merged:       oursFlagged,
+			base:         baseFlagged,
+			wantAction:   MergeDropped,
+			wantConflict: true,
+		},
+		{
+			name:         "resolve of removed secret is dropped",
+			their:        signed("admin", &DetailResolveRotationMarker{RevealedPath: "s/db"}),
+			merged:       gone,
+			base:         baseFlagged,
+			wantAction:   MergeDropped,
+			wantConflict: true,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			r := resolveTheirs(tt.their, statesFor(tt.merged, tt.base, nil, nil))
+			require.Equal(t, tt.wantAction, r.Action)
+			require.Equal(t, tt.wantConflict, r.conflict)
+			require.Equal(t, "s/db", r.Target)
+		})
+	}
+}
+
+// Theirs rotated after a kill both sides know, ours killed someone else since:
+// the new value still reached that user on their branch, so the flag stays.
+func TestAuditMergeResolveKeepsOurReasons(t *testing.T) {
+	base, admin, bob := mergeBase(t)
+	carol := newTestUser(t, "carol")
+	carolTell := carol.DetailUserTell([]string{"dev"})
+	feed(t, base, admin.Signer, "admin", &carolTell)
+	feed(t, base, admin.Signer, "admin", &DetailUserChangeGroups{User: "bob", NewGroups: []string{"dev", "ops"}})
+	feed(t, base, admin.Signer, "admin", &DetailSecretAdd{RevealedPath: "s/db", AccessGroups: []string{"dev"}})
+	feed(t, base, admin.Signer, "admin", &DetailSecretAdd{RevealedPath: "s/api", AccessGroups: []string{"ops"}})
+	feed(t, base, admin.Signer, "admin", &DetailUserKill{User: bob.Name})
+
+	ours := cloneLog(base)
+	feed(t, ours, admin.Signer, "admin", &DetailUserKill{User: "carol"})
+
+	theirs := cloneLog(base)
+	feed(t, theirs, admin.Signer, "admin", &DetailResolveRotationMarker{RevealedPath: "s/db"})
+	feed(t, theirs, admin.Signer, "admin", &DetailResolveRotationMarker{RevealedPath: "s/api"})
+
+	state, cr := mergeToState(t, ours, theirs, base, admin.Signer)
+
+	db, ok := state.SecretExists("s/db")
+	require.True(t, ok)
+	require.Len(t, db.RotationReasons, 2, "bob and carol both still count")
+
+	api, ok := state.SecretExists("s/api")
+	require.True(t, ok)
+	require.Empty(t, api.RotationReasons, "nothing on our side touched s/api")
+
+	res, ok := findResolution(cr, OpResolveRotationMarker)
+	require.True(t, ok)
+	require.Equal(t, "s/db", res.Target)
+}
+
+// One side sealed new content while a user the merge removes could still read
+// it there: the merge marks the secret, unless it already needs rotation.
+func TestAuditMergeMarksContentSealedForRemovedReaders(t *testing.T) {
+	changed := &DetailSeal{RootHash: "root", ContentChanged: []string{"s/db"}}
+	tests := []struct {
+		name   string
+		ours   func(t *testing.T, log *AuditLog, admin Signer)
+		theirs func(t *testing.T, log *AuditLog, admin Signer)
+		want   string
+	}{
+		{
+			name: "ours accepted a kick, theirs changed it",
+			ours: func(t *testing.T, log *AuditLog, admin Signer) {
+				feed(t, log, admin, "admin", &DetailUserKill{User: "bob"})
+				feed(t, log, admin, "admin", &DetailResolveRotationMarker{RevealedPath: "s/db", Note: "accepted"})
+			},
+			theirs: func(t *testing.T, log *AuditLog, admin Signer) {
+				feed(t, log, admin, "admin", changed)
+			},
+			want: "changed on their branch while bob could read it",
+		},
+		{
+			name: "theirs accepted a kick, ours changed it",
+			ours: func(t *testing.T, log *AuditLog, admin Signer) {
+				feed(t, log, admin, "admin", changed)
+			},
+			theirs: func(t *testing.T, log *AuditLog, admin Signer) {
+				feed(t, log, admin, "admin", &DetailUserKill{User: "bob"})
+				feed(t, log, admin, "admin", &DetailResolveRotationMarker{RevealedPath: "s/db", Note: "accepted"})
+			},
+			want: "changed on our branch while bob could read it",
+		},
+		{
+			name: "the kick still flags it",
+			ours: func(t *testing.T, log *AuditLog, admin Signer) {
+				feed(t, log, admin, "admin", &DetailUserKill{User: "bob"})
+			},
+			theirs: func(t *testing.T, log *AuditLog, admin Signer) {
+				feed(t, log, admin, "admin", changed)
+			},
+		},
+		{
+			name: "nobody lost access",
+			ours: func(t *testing.T, log *AuditLog, admin Signer) {
+				feed(t, log, admin, "admin", &DetailSecretAdd{RevealedPath: "s/other", AccessGroups: []string{"dev"}})
+			},
+			theirs: func(t *testing.T, log *AuditLog, admin Signer) {
+				feed(t, log, admin, "admin", changed)
+			},
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			base, admin, _ := mergeBase(t)
+			feed(t, base, admin.Signer, "admin", &DetailSecretAdd{RevealedPath: "s/db", AccessGroups: []string{"dev"}})
+
+			ours, theirs := cloneLog(base), cloneLog(base)
+			tc.ours(t, ours, admin.Signer)
+			tc.theirs(t, theirs, admin.Signer)
+
+			state, cr := mergeToState(t, ours, theirs, base, admin.Signer)
+			res, marked := findResolution(cr, OpMarkNeedsRotate)
+			if tc.want == "" {
+				require.False(t, marked, "unexpected mark: %+v", res)
+				return
+			}
+
+			require.True(t, marked)
+			require.Equal(t, "s/db", res.Target)
+			require.Contains(t, res.Reason, tc.want)
+
+			db, ok := state.SecretExists("s/db")
+			require.True(t, ok)
+			require.Equal(t, RotationNeeded, db.RotationState())
 		})
 	}
 }

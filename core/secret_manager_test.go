@@ -177,7 +177,7 @@ func TestSealAndRevealAll(t *testing.T) {
 	mgr := testSecretManagerFull(t)
 	writeSecret(t, mgr.SesamDir, "secrets/test", "secret-content")
 
-	require.NoError(t, mgr.Seal(t.Context(), true, nil))
+	require.NoError(t, mgr.Seal(t.Context(), true, nil, true))
 	require.FileExists(t, filepath.Join(mgr.SesamDir, mgr.cryptPath("secrets/test")))
 
 	// Remove plaintext, then reveal.
@@ -189,7 +189,7 @@ func TestSealAndRevealAll(t *testing.T) {
 
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
-	require.ErrorIs(t, mgr.Seal(ctx, true, nil), context.Canceled)
+	require.ErrorIs(t, mgr.Seal(ctx, true, nil, true), context.Canceled)
 	require.ErrorIs(t, mgr.RevealAll(ctx), context.Canceled)
 }
 
@@ -245,10 +245,10 @@ func TestRevealRejectsUnknownAndUnauthorized(t *testing.T) {
 		mgr := testSecretManager(t)
 		mgr.State.Users[0].Groups = []string{"dev"}
 		writeSecret(t, mgr.SesamDir, "secrets/admin", "payload")
-		mgr.State.addSecret(SecretAccess{
+		mgr.State.addSecret(VerifiedSecret{SecretAccess: SecretAccess{
 			RevealedPath: "secrets/admin",
 			AccessGroups: []string{"admin"},
-		})
+		}})
 		_, err := sealSecret(
 			mgr,
 			"secrets/admin",
@@ -317,7 +317,7 @@ func TestSealRefusesSymlinkedPlaintext(t *testing.T) {
 	require.NoError(t, os.MkdirAll(filepath.Join(mgr.SesamDir, "secrets"), 0o700))
 	require.NoError(t, os.Symlink("../other", filepath.Join(mgr.SesamDir, "secrets/test")))
 
-	require.ErrorContains(t, mgr.Seal(t.Context(), true, nil), "is a symlink")
+	require.ErrorContains(t, mgr.Seal(t.Context(), true, nil, true), "is a symlink")
 	require.NoFileExists(t, filepath.Join(mgr.SesamDir, mgr.cryptPath("secrets/test")))
 }
 
@@ -336,7 +336,7 @@ func TestRevealRefusesSymlinkedParent(t *testing.T) {
 func TestSealFailsMissingPlaintext(t *testing.T) {
 	mgr := testSecretManagerFull(t)
 	// Don't write the secret file - seal should fail.
-	err := mgr.Seal(t.Context(), true, nil)
+	err := mgr.Seal(t.Context(), true, nil, true)
 	require.Error(t, err, "seal should fail when plaintext file is missing")
 }
 
@@ -347,11 +347,11 @@ func TestSealNoopSkipsAuditEntry(t *testing.T) {
 	mgr := sealedSecretManager(t)
 
 	before := len(mgr.AuditLog.Entries)
-	require.NoError(t, mgr.Seal(t.Context(), false, nil))
+	require.NoError(t, mgr.Seal(t.Context(), false, nil, true))
 	require.Len(t, mgr.AuditLog.Entries, before, "a no-op seal must not append an audit entry")
 
 	writeSecret(t, mgr.SesamDir, "secrets/test", "changed")
-	require.NoError(t, mgr.Seal(t.Context(), false, nil))
+	require.NoError(t, mgr.Seal(t.Context(), false, nil, true))
 	require.Len(t, mgr.AuditLog.Entries, before+1, "a reseal must append exactly one entry")
 }
 
@@ -362,7 +362,7 @@ func TestSealIncrementalNewSecret(t *testing.T) {
 	mgr := testSecretManagerFull(t)
 	writeSecret(t, mgr.SesamDir, "secrets/test", "secret-content")
 
-	require.NoError(t, mgr.Seal(t.Context(), false, nil))
+	require.NoError(t, mgr.Seal(t.Context(), false, nil, true))
 	require.FileExists(t, filepath.Join(mgr.SesamDir, mgr.cryptPath("secrets/test")))
 
 	require.NoError(t, os.Remove(filepath.Join(mgr.SesamDir, "secrets/test")))
@@ -383,7 +383,7 @@ func TestSealIncrementalSkipsUnchanged(t *testing.T) {
 	before, err := os.ReadFile(obj)
 	require.NoError(t, err)
 
-	require.NoError(t, mgr.Seal(t.Context(), false, nil))
+	require.NoError(t, mgr.Seal(t.Context(), false, nil, true))
 
 	after, err := os.ReadFile(obj)
 	require.NoError(t, err)
@@ -400,7 +400,7 @@ func TestSealIncrementalResealsChangedPlaintext(t *testing.T) {
 	require.NoError(t, err)
 
 	writeSecret(t, mgr.SesamDir, "secrets/test", "new-content")
-	require.NoError(t, mgr.Seal(t.Context(), false, nil))
+	require.NoError(t, mgr.Seal(t.Context(), false, nil, true))
 
 	after, err := os.ReadFile(obj)
 	require.NoError(t, err)
@@ -423,7 +423,7 @@ func TestSealIncrementalResealsOnRecipientChange(t *testing.T) {
 	// A "dev" secret, sealed while only admin is a recipient.
 	writeSecret(t, mgr.SesamDir, "secrets/dev", "dev-content")
 	require.NoError(t, onlyErr(mgr.SecretAdd("secrets/dev", []string{"dev"}, 0, false)))
-	require.NoError(t, mgr.Seal(t.Context(), false, nil))
+	require.NoError(t, mgr.Seal(t.Context(), false, nil, true))
 
 	obj := filepath.Join(mgr.SesamDir, mgr.cryptPath("secrets/dev"))
 	before, err := os.ReadFile(obj)
@@ -434,7 +434,7 @@ func TestSealIncrementalResealsOnRecipientChange(t *testing.T) {
 	tell := bob.DetailUserTell([]string{"dev"})
 	require.NoError(t, mgr.State.FeedEntry(mgr.Signer, newAuditEntry("admin", &tell)))
 
-	require.NoError(t, mgr.Seal(t.Context(), false, nil))
+	require.NoError(t, mgr.Seal(t.Context(), false, nil, true))
 
 	after, err := os.ReadFile(obj)
 	require.NoError(t, err)
@@ -473,7 +473,7 @@ func TestSealDischargesObligationWithoutRecipientChange(t *testing.T) {
 	require.NotZero(t, mgr.State.SealRequiredSeqID, "change_access must record a seal obligation")
 
 	entriesBefore := len(mgr.AuditLog.Entries)
-	require.NoError(t, mgr.Seal(t.Context(), false, nil))
+	require.NoError(t, mgr.Seal(t.Context(), false, nil, true))
 
 	require.Zero(t, mgr.State.SealRequiredSeqID, "seal must clear the pending obligation")
 	require.Len(t, mgr.AuditLog.Entries, entriesBefore+1, "seal must append exactly one entry to discharge the obligation")
@@ -511,7 +511,7 @@ func TestSealIncrementalResealsOnOrphanedSignature(t *testing.T) {
 			report := VerifyIntegrity(mgr.root, mgr.State, mgr.Keyring)
 			require.False(t, report.OK(), "old footer must not verify after regen")
 
-			require.NoError(t, mgr.Seal(t.Context(), false, map[string]SealAdvice{"secrets/test": tc.advice}))
+			require.NoError(t, mgr.Seal(t.Context(), false, map[string]SealAdvice{"secrets/test": tc.advice}, true))
 
 			after, err := os.ReadFile(obj)
 			require.NoError(t, err)
@@ -533,7 +533,7 @@ func TestSealResealsObjectWithoutPlaintext(t *testing.T) {
 
 		writeSecret(t, mgr.SesamDir, "secrets/dev", "dev-content")
 		require.NoError(t, onlyErr(mgr.SecretAdd("secrets/dev", []string{"dev"}, 0, false)))
-		require.NoError(t, mgr.Seal(t.Context(), false, nil))
+		require.NoError(t, mgr.Seal(t.Context(), false, nil, true))
 		require.NoError(t, os.Remove(filepath.Join(mgr.SesamDir, "secrets/dev")))
 
 		bob := newTestUser(t, "bob")
@@ -563,7 +563,7 @@ func TestSealResealsObjectWithoutPlaintext(t *testing.T) {
 
 	t.Run("recipient change reseals", func(t *testing.T) {
 		mgr, bob, _ := setup(t)
-		require.NoError(t, mgr.Seal(t.Context(), false, nil))
+		require.NoError(t, mgr.Seal(t.Context(), false, nil, true))
 		require.NoFileExists(t, filepath.Join(mgr.SesamDir, "secrets/dev"), "reseal must not write plaintext")
 		requireTmpEmpty(t, mgr)
 
@@ -580,7 +580,7 @@ func TestSealResealsObjectWithoutPlaintext(t *testing.T) {
 		before, err := os.ReadFile(obj)
 		require.NoError(t, err)
 
-		require.NoError(t, bobManager(t, mgr, bob).Seal(t.Context(), false, nil))
+		require.NoError(t, bobManager(t, mgr, bob).Seal(t.Context(), false, nil, true))
 
 		after, err := os.ReadFile(obj)
 		require.NoError(t, err)
@@ -595,7 +595,7 @@ func TestSealResealsObjectWithoutPlaintext(t *testing.T) {
 		require.NoError(t, err)
 		require.NoError(t, os.WriteFile(obj, other, 0o600))
 
-		require.ErrorContains(t, mgr.Seal(t.Context(), false, nil), "verify object before reseal")
+		require.ErrorContains(t, mgr.Seal(t.Context(), false, nil, true), "verify object before reseal")
 		requireTmpEmpty(t, mgr)
 	})
 }
@@ -630,7 +630,7 @@ func TestRevealSkipsInaccessibleSecrets(t *testing.T) {
 	// naive Reveal would hit the inaccessible secret first.
 	writeSecret(t, mgr.SesamDir, "secrets/devstuff", "dev-content")
 	require.NoError(t, onlyErr(mgr.SecretAdd("secrets/devstuff", []string{"dev"}, 0, false)))
-	require.NoError(t, mgr.Seal(t.Context(), true, nil))
+	require.NoError(t, mgr.Seal(t.Context(), true, nil, true))
 
 	bobMgr, err := BuildSecretManager(
 		mgr.SesamDir, mgr.root, Identities{bob.Identity}, bob.Signer,
@@ -661,7 +661,7 @@ func sealedSecretManager(t *testing.T) *SecretManager {
 	mgr := testSecretManagerFull(t)
 
 	writeSecret(t, mgr.SesamDir, "secrets/test", "secret-content")
-	require.NoError(t, mgr.Seal(t.Context(), true, nil))
+	require.NoError(t, mgr.Seal(t.Context(), true, nil, true))
 	return mgr
 }
 
@@ -746,7 +746,7 @@ func TestSecretMove(t *testing.T) {
 	require.NoError(t, mgr.SecretMove("secrets/test", "secrets/moved"))
 	// SecretMove no longer emits its own seal entry; the caller seals once
 	// after the whole move cascade (here, a single Seal).
-	require.NoError(t, mgr.Seal(t.Context(), true, nil))
+	require.NoError(t, mgr.Seal(t.Context(), true, nil, true))
 
 	// The encrypted object moved.
 	require.NoFileExists(t, filepath.Join(mgr.SesamDir, mgr.cryptPath("secrets/test")))
@@ -826,7 +826,7 @@ func TestSecretMoveNotYetRevealed(t *testing.T) {
 
 	require.NoError(t, mgr.SecretMove("secrets/test", "secrets/moved"))
 	// The caller seals once after the move (SecretMove no longer self-seals).
-	require.NoError(t, mgr.Seal(t.Context(), true, nil))
+	require.NoError(t, mgr.Seal(t.Context(), true, nil, true))
 
 	require.NoFileExists(t, filepath.Join(mgr.SesamDir, mgr.cryptPath("secrets/test")))
 	require.FileExists(t, filepath.Join(mgr.SesamDir, mgr.cryptPath("secrets/moved")))
@@ -920,13 +920,13 @@ func TestSecretRemoveThenSeal(t *testing.T) {
 	// Add a second secret so Seal still has work to do.
 	writeSecret(t, mgr.SesamDir, "secrets/other", "other-content")
 	require.NoError(t, onlyErr(mgr.SecretAdd("secrets/other", []string{"admin"}, 0, false)))
-	require.NoError(t, mgr.Seal(t.Context(), true, nil))
+	require.NoError(t, mgr.Seal(t.Context(), true, nil, true))
 
 	require.NoError(t, mgr.SecretRemove("secrets/test"))
 
 	// Seal after removal should only seal the remaining secret.
 	writeSecret(t, mgr.SesamDir, "secrets/other", "other-content")
-	require.NoError(t, mgr.Seal(t.Context(), true, nil))
+	require.NoError(t, mgr.Seal(t.Context(), true, nil, true))
 
 	require.NoFileExists(t, filepath.Join(mgr.SesamDir, mgr.cryptPath("secrets/test")))
 	require.FileExists(t, filepath.Join(mgr.SesamDir, mgr.cryptPath("secrets/other")))
@@ -966,7 +966,7 @@ func TestSealMultiple(t *testing.T) {
 	writeSecret(t, sesamDir, "secrets/a", "aaa")
 	writeSecret(t, sesamDir, "secrets/b", "bbb")
 
-	require.NoError(t, mgr.Seal(t.Context(), true, nil))
+	require.NoError(t, mgr.Seal(t.Context(), true, nil, true))
 
 	for _, p := range []string{"secrets/a", "secrets/b"} {
 		require.FileExists(t, filepath.Join(mgr.SesamDir, mgr.cryptPath(p)))
@@ -1000,7 +1000,7 @@ func TestSealRejectsUnauthorizedUser(t *testing.T) {
 	// Bob has plaintext on disk (left over from sealedSecretManager) but no
 	// access to secrets/test, so Seal must preserve the existing ciphertext
 	// rather than re-seal it.
-	require.NoError(t, bobMgr.Seal(t.Context(), true, nil))
+	require.NoError(t, bobMgr.Seal(t.Context(), true, nil, true))
 
 	current, err := os.ReadFile(filepath.Join(mgr.SesamDir, mgr.cryptPath("secrets/test")))
 	require.NoError(t, err)
@@ -1053,7 +1053,7 @@ func TestSealNonAdminPreservesCiphertextItCannotDecrypt(t *testing.T) {
 
 	writeSecret(t, sesamDir, "secrets/admin-only", "admin payload")
 	writeSecret(t, sesamDir, "secrets/dev-shared", "dev payload")
-	require.NoError(t, adminMgr.Seal(t.Context(), true, nil))
+	require.NoError(t, adminMgr.Seal(t.Context(), true, nil, true))
 
 	adminOnlyBefore, err := os.ReadFile(filepath.Join(adminMgr.SesamDir, adminMgr.cryptPath("secrets/admin-only")))
 	require.NoError(t, err)
@@ -1073,7 +1073,7 @@ func TestSealNonAdminPreservesCiphertextItCannotDecrypt(t *testing.T) {
 	)
 	require.NoError(t, err)
 
-	require.NoError(t, bobMgr.Seal(t.Context(), true, nil), "non-admin should be able to seal")
+	require.NoError(t, bobMgr.Seal(t.Context(), true, nil, true), "non-admin should be able to seal")
 
 	adminOnlyAfter, err := os.ReadFile(filepath.Join(bobMgr.SesamDir, bobMgr.cryptPath("secrets/admin-only")))
 	require.NoError(t, err)
@@ -1098,12 +1098,15 @@ func TestSealCountsKept(t *testing.T) {
 	writeSecret(t, mgr.SesamDir, "secrets/other", "other-content")
 	_, err := mgr.SecretAdd("secrets/other", []string{"admin"}, 0, false)
 	require.NoError(t, err)
-	require.NoError(t, mgr.Seal(t.Context(), false, nil))
+	require.NoError(t, mgr.Seal(t.Context(), false, nil, true))
 
 	entries := mgr.AuditLog.Entries
 	seal, err := parseDetail[DetailSeal](&entries[len(entries)-1])
 	require.NoError(t, err)
-	require.Equal(t, DetailSeal{RootHash: seal.RootHash, FilesSealed: 2, Sealed: 1, Kept: 1}, *seal)
+	require.Equal(t, DetailSeal{
+		RootHash: seal.RootHash, FilesSealed: 2, Sealed: 1, Kept: 1,
+		ContentChanged: []string{"secrets/other"},
+	}, *seal)
 }
 
 func TestShowSecretSuccessSesamPath(t *testing.T) {
@@ -1197,57 +1200,57 @@ func TestNeedsSeal(t *testing.T) {
 
 	t.Run("identical content needs no seal and returns the footer", func(t *testing.T) {
 		mgr, path := seal(t, "secret-value")
-		needs, footer, err := mgr.needsSeal(path)
+		outcome, footer, err := mgr.needsSeal(path)
 		require.NoError(t, err)
-		require.False(t, needs)
+		require.Equal(t, sealKept, outcome)
 		require.NotNil(t, footer, "footer must be returned so the caller can reuse it")
 	})
 
 	t.Run("empty content round-trips as unchanged", func(t *testing.T) {
 		mgr, path := seal(t, "")
-		needs, _, err := mgr.needsSeal(path)
+		outcome, _, err := mgr.needsSeal(path)
 		require.NoError(t, err)
-		require.False(t, needs)
+		require.Equal(t, sealKept, outcome)
 	})
 
 	t.Run("modified content needs a seal", func(t *testing.T) {
 		mgr, path := seal(t, "secret-value")
 		writeSecret(t, mgr.SesamDir, path, "secret-value-CHANGED")
-		needs, _, err := mgr.needsSeal(path)
+		outcome, _, err := mgr.needsSeal(path)
 		require.NoError(t, err)
-		require.True(t, needs)
+		require.Equal(t, sealChanged, outcome)
 	})
 
 	t.Run("trailing whitespace change is detected", func(t *testing.T) {
 		mgr, path := seal(t, "value")
 		writeSecret(t, mgr.SesamDir, path, "value ")
-		needs, _, err := mgr.needsSeal(path)
+		outcome, _, err := mgr.needsSeal(path)
 		require.NoError(t, err)
-		require.True(t, needs)
+		require.Equal(t, sealChanged, outcome)
 	})
 
 	t.Run("missing revealed file needs a seal, not an error", func(t *testing.T) {
 		mgr, path := seal(t, "x")
 		require.NoError(t, os.Remove(filepath.Join(mgr.SesamDir, path)))
-		needs, _, err := mgr.needsSeal(path)
+		outcome, _, err := mgr.needsSeal(path)
 		require.NoError(t, err)
-		require.True(t, needs)
+		require.Equal(t, sealResealed, outcome)
 	})
 
 	t.Run("missing sealed file needs a seal, not an error", func(t *testing.T) {
 		mgr, path := seal(t, "x")
 		require.NoError(t, os.Remove(filepath.Join(mgr.SesamDir, mgr.cryptPath(path))))
-		needs, _, err := mgr.needsSeal(path)
+		outcome, _, err := mgr.needsSeal(path)
 		require.NoError(t, err)
-		require.True(t, needs)
+		require.Equal(t, sealChanged, outcome)
 	})
 
 	t.Run("recipient set change needs a seal without decrypting", func(t *testing.T) {
 		mgr, path := seal(t, "x")
 
-		needs, _, err := mgr.needsSeal(path)
+		outcome, _, err := mgr.needsSeal(path)
 		require.NoError(t, err)
-		require.False(t, needs)
+		require.Equal(t, sealKept, outcome)
 
 		// Add a recipient to the secret's access: the plaintext is untouched,
 		// but recipientsFor now differs from the sealed footer's hash.
@@ -1255,9 +1258,9 @@ func TestNeedsSeal(t *testing.T) {
 		mustAddRecipient(t, mgr.Keyring, bob.Name, bob.Recipient)
 		mgr.State.addUser(VerifiedUser{Membership: Membership{Name: bob.Name, Groups: []string{"admin"}}})
 
-		needs, footer, err := mgr.needsSeal(path)
+		outcome, footer, err := mgr.needsSeal(path)
 		require.NoError(t, err)
-		require.True(t, needs)
+		require.Equal(t, sealResealed, outcome)
 		require.NotNil(t, footer)
 	})
 
@@ -1270,9 +1273,9 @@ func TestNeedsSeal(t *testing.T) {
 		data[bytes.LastIndexByte(data, '\n')-1] ^= 0xff
 		require.NoError(t, os.WriteFile(obj, data, 0o600))
 
-		needs, _, err := mgr.needsSeal(path)
+		outcome, _, err := mgr.needsSeal(path)
 		require.NoError(t, err)
-		require.True(t, needs)
+		require.Equal(t, sealResealed, outcome)
 	})
 }
 
@@ -1444,7 +1447,7 @@ func TestSyncFileModesWidensDirs(t *testing.T) {
 		writeSecret(t, mgr.SesamDir, path, "x")
 		require.NoError(t, onlyErr(mgr.SecretAdd(path, []string{"admin"}, mode, false)))
 	}
-	require.NoError(t, mgr.Seal(t.Context(), true, nil))
+	require.NoError(t, mgr.Seal(t.Context(), true, nil, true))
 
 	dirMode := func(dir string) os.FileMode {
 		info, err := os.Stat(filepath.Join(mgr.SesamDir, dir))
@@ -1464,4 +1467,82 @@ func TestSyncFileModesWidensDirs(t *testing.T) {
 	require.NoError(t, mgr.SecretChangeFileMode("a/b/shared", 0o600))
 	require.NoError(t, mgr.SyncFileModes())
 	require.Equal(t, os.FileMode(0o750), dirMode("a/b"))
+}
+
+func TestResolveRotationMarkerRefusesUnflagged(t *testing.T) {
+	mgr := testSecretManagerFull(t)
+
+	require.ErrorContains(t, mgr.ResolveRotationMarker("secrets/test", ""), "does not need rotation")
+
+	require.NoError(t, mgr.SecretMarkNeedsRotate("secrets/test", "leaked"))
+	require.NoError(t, mgr.ResolveRotationMarker("secrets/test", "rotated"))
+
+	db, ok := mgr.State.SecretExists("secrets/test")
+	require.True(t, ok)
+	require.Equal(t, RotationNotNeeded, db.RotationState())
+}
+
+// TestSealRecordsContentChanged pins when a seal says a secret got new
+// content: only when it knows the plaintext changed.
+func TestSealRecordsContentChanged(t *testing.T) {
+	tests := []struct {
+		name    string
+		mark    bool
+		change  bool
+		all     bool
+		merged  bool
+		advice  SealAdvice
+		changed []string
+	}{
+		{name: "flagged and changed", mark: true, change: true, changed: []string{"secrets/test"}},
+		{name: "flagged and advised as changed", mark: true, change: true, advice: AdviceChanged, changed: []string{"secrets/test"}},
+		{name: "flagged but unchanged", mark: true},
+		{name: "changed but not flagged", change: true, changed: []string{"secrets/test"}},
+		{name: "all without advice does not compare", mark: true, change: true, all: true},
+		{name: "all with a known change counts", mark: true, change: true, all: true, advice: AdviceChanged, changed: []string{"secrets/test"}},
+		{name: "forced advice does not count", mark: true, change: true, advice: AdviceForced},
+		{name: "merged content does not count", mark: true, change: true, merged: true},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			mgr := sealedSecretManager(t)
+			if tc.mark {
+				require.NoError(t, mgr.SecretMarkNeedsRotate("secrets/test", ""))
+			}
+			if tc.change {
+				writeSecret(t, mgr.SesamDir, "secrets/test", "rotated")
+			}
+
+			before := len(mgr.AuditLog.Entries)
+			advice := map[string]SealAdvice{"secrets/test": tc.advice}
+			require.NoError(t, mgr.Seal(t.Context(), tc.all, advice, !tc.merged))
+
+			var changed []string
+			if len(mgr.AuditLog.Entries) > before {
+				seal, err := parseDetail[DetailSeal](&mgr.AuditLog.Entries[len(mgr.AuditLog.Entries)-1])
+				require.NoError(t, err)
+				changed = seal.ContentChanged
+			}
+			require.Equal(t, tc.changed, changed)
+
+			sec, ok := mgr.State.SecretExists("secrets/test")
+			require.True(t, ok)
+			switch {
+			case tc.mark && tc.changed != nil:
+				require.Equal(t, RotationMaybeDone, sec.RotationState())
+
+				// Resolving clears the reasons, not the content history.
+				changedAt := sec.ChangedAtSeqID
+				require.NoError(t, mgr.ResolveRotationMarker("secrets/test", ""))
+				sec, _ = mgr.State.SecretExists("secrets/test")
+				require.Equal(t, changedAt, sec.ChangedAtSeqID)
+				require.Equal(t, RotationNotNeeded, sec.RotationState())
+			case tc.mark:
+				require.Equal(t, RotationNeeded, sec.RotationState())
+			default:
+				require.Equal(t, RotationNotNeeded, sec.RotationState())
+			}
+		})
+	}
 }

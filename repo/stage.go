@@ -11,6 +11,7 @@ import (
 	"path"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 
 	"opensesam.org/sesam/core"
@@ -398,20 +399,6 @@ func (s *Stage) Seal(ctx context.Context, opts SealOpts) (*SealResult, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	if opts.All {
-		paths := make([]string, 0, len(s.vstate.Secrets))
-		for _, sec := range s.vstate.Secrets {
-			paths = append(paths, sec.RevealedPath)
-		}
-		s.warnTracked(ctx, paths)
-
-		if err := s.secret.Seal(ctx, true, nil); err != nil {
-			return nil, fmt.Errorf("failed to seal secrets: %w", err)
-		}
-
-		return &SealResult{}, nil
-	}
-
 	states := opts.States
 	if states == nil {
 		var err error
@@ -429,7 +416,7 @@ func (s *Stage) Seal(ctx context.Context, opts SealOpts) (*SealResult, error) {
 
 	var diverged []string
 	for _, p := range states.Paths(SecretStateDiverged) {
-		if !force[p] {
+		if !force[p] && !opts.All {
 			diverged = append(diverged, p)
 		}
 	}
@@ -440,17 +427,16 @@ func (s *Stage) Seal(ctx context.Context, opts SealOpts) (*SealResult, error) {
 	var stale []string
 	advice := make(map[string]core.SealAdvice, len(states))
 	for p, state := range states {
-		if force[p] {
+		switch {
+		case state == SecretStateNotInSync, state == SecretStateNoSealedPath, state == SecretStateDiverged:
+			// Edited or never sealed; a diverged one only gets here when forced.
 			advice[p] = core.AdviceChanged
-			continue
-		}
-
-		switch state {
-		case SecretStateInSync, SecretStateRecipientsChanged:
+		case force[p], opts.All:
+			// In sync or stale: sealed again, but no new content.
+			advice[p] = core.AdviceForced
+		case state == SecretStateInSync, state == SecretStateRecipientsChanged:
 			advice[p] = core.AdviceUnchanged
-		case SecretStateNotInSync, SecretStateNoSealedPath:
-			advice[p] = core.AdviceChanged
-		case SecretStateStale:
+		case state == SecretStateStale:
 			advice[p] = core.AdviceKeep
 			stale = append(stale, p)
 		default:
@@ -458,7 +444,9 @@ func (s *Stage) Seal(ctx context.Context, opts SealOpts) (*SealResult, error) {
 		}
 	}
 
-	if err := s.secret.Seal(ctx, false, advice); err != nil {
+	// Merged content was sealed on the other side, possibly for users that our
+	// side removed, so it does not count as rotated.
+	if err := s.secret.Seal(ctx, opts.All, advice, !s.opts.InMerge); err != nil {
 		return nil, fmt.Errorf("failed to seal secrets: %w", err)
 	}
 
@@ -674,6 +662,141 @@ func (s *Stage) SecretRemove(revealedPaths []string) error {
 	}
 
 	return nil
+}
+
+// SecretMarkNeedsRotate marks the secret(s) at each path as needing rotation.
+// A directory covers the secrets below it that do not need rotation yet. It
+// returns the secrets skipped for lack of access.
+func (s *Stage) SecretMarkNeedsRotate(revealedPaths []string, note string) (noAccess []string, err error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	targets, _, noAccess, err := s.rotationTargets(revealedPaths, true, nil)
+	if err != nil {
+		return nil, err
+	}
+
+	for _, rel := range targets {
+		if err := s.secret.SecretMarkNeedsRotate(rel, note); err != nil {
+			return nil, err
+		}
+	}
+
+	return noAccess, nil
+}
+
+// ResolveRotationMarker clears the rotation need of the secret(s) at each
+// path. A directory covers the flagged secrets below it. seqIDs limits it to
+// the secrets that only these audit entries flag; those flagged by others too
+// are returned as kept. noAccess are the secrets skipped for lack of access.
+func (s *Stage) ResolveRotationMarker(revealedPaths []string, note string, seqIDs []uint64) (kept, noAccess []string, err error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	targets, kept, noAccess, err := s.rotationTargets(revealedPaths, false, seqIDs)
+	if err != nil {
+		return nil, nil, err
+	}
+
+	if len(seqIDs) > 0 {
+		// Keep the link to the resolved entries in the log.
+		ref := "resolves " + seqIDList(seqIDs)
+		if note != "" {
+			ref = note + " (" + ref + ")"
+		}
+		note = ref
+	}
+
+	for _, rel := range targets {
+		if err := s.secret.ResolveRotationMarker(rel, note); err != nil {
+			return nil, nil, err
+		}
+	}
+
+	return kept, noAccess, nil
+}
+
+// rotationTargets returns the secrets at or beneath each path that are not in
+// the state mark asks for yet, and apart from them those the user has no access
+// to. With seqIDs, secrets that other entries flag too are kept instead. A
+// path left without a target is an error.
+func (s *Stage) rotationTargets(revealedPaths []string, mark bool, seqIDs []uint64) (targets, kept, noAccess []string, err error) {
+	if len(revealedPaths) == 0 {
+		return nil, nil, nil, fmt.Errorf("missing secret path: pass at least one path")
+	}
+
+	skip, refused := core.RotationNeeded, "already needs rotation"
+	if !mark {
+		skip, refused = core.RotationNotNeeded, "needs no rotation"
+	}
+	if len(seqIDs) > 0 {
+		refused = "is not flagged by " + seqIDList(seqIDs)
+	}
+
+	user := s.secret.Signer.UserName()
+	for _, p := range revealedPaths {
+		secrets := s.secretsUnder(p)
+		if len(secrets) == 0 {
+			return nil, nil, nil, fmt.Errorf("no secrets found for %q", p)
+		}
+
+		wanted, readable, keptHere := 0, 0, 0
+		for _, sec := range secrets {
+			if sec.RotationState() == skip {
+				continue
+			}
+
+			if len(seqIDs) > 0 {
+				named := 0
+				for _, reason := range sec.RotationReasons {
+					if slices.Contains(seqIDs, reason.SeqID) {
+						named++
+					}
+				}
+				if named == 0 {
+					continue
+				}
+				if named < len(sec.RotationReasons) {
+					wanted++
+					keptHere++
+					kept = append(kept, sec.RevealedPath)
+					continue
+				}
+			}
+
+			wanted++
+			if !s.vstate.UserHasAccess(user, sec.AccessGroups) {
+				noAccess = append(noAccess, sec.RevealedPath)
+				continue
+			}
+
+			readable++
+			targets = append(targets, sec.RevealedPath)
+		}
+
+		switch {
+		case wanted == 0 && p == "." && len(seqIDs) > 0:
+			return nil, nil, nil, fmt.Errorf("no secret is flagged by %s", seqIDList(seqIDs))
+		case wanted == 0:
+			return nil, nil, nil, fmt.Errorf("%s %s", p, refused)
+		case readable+keptHere == 0:
+			return nil, nil, nil, fmt.Errorf("no access to %s", p)
+		}
+	}
+
+	slices.Sort(targets)
+	slices.Sort(kept)
+	slices.Sort(noAccess)
+	return slices.Compact(targets), slices.Compact(kept), slices.Compact(noAccess), nil
+}
+
+// seqIDList renders seq ids as #12, #14.
+func seqIDList(seqIDs []uint64) string {
+	refs := make([]string, len(seqIDs))
+	for i, id := range seqIDs {
+		refs[i] = "#" + strconv.FormatUint(id, 10)
+	}
+	return strings.Join(refs, ", ")
 }
 
 // SecretMove relocates the secret(s) at oldRevealedPath to newRevealedPath. A
