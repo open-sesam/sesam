@@ -75,13 +75,7 @@ func keptHint(r *repo.Repo, vstate *core.VerifiedState, kept []string, seqIDs []
 	b.WriteString(out.String(msg).Foreground(out.Color(colorYellow)).String() + "\n")
 	for _, p := range kept {
 		sec, _ := vstate.SecretExists(p)
-		var others []string
-		for _, reason := range sec.RotationReasons {
-			if !slices.Contains(seqIDs, reason.SeqID) {
-				others = append(others, "#"+strconv.FormatUint(reason.SeqID, 10))
-			}
-		}
-		fmt.Fprintf(&b, "  %s %s\n", DisplayPath(r.SesamDir(), p), strings.Join(others, ","))
+		fmt.Fprintf(&b, "  %s %s\n", DisplayPath(r.SesamDir(), p), reasonRefs(sec.RotationReasons, seqIDs))
 	}
 	return b.String()
 }
@@ -142,12 +136,25 @@ func rotationCell(out *termenv.Output, sec core.VerifiedSecret) string {
 		state, color = "maybe done", colorBlue
 	}
 
-	seqIDs := make([]string, 0, len(sec.RotationReasons))
-	for _, reason := range sec.RotationReasons {
-		seqIDs = append(seqIDs, "#"+strconv.FormatUint(reason.SeqID, 10))
-	}
+	return out.String(state + " " + reasonRefs(sec.RotationReasons, nil)).Foreground(out.Color(color)).String()
+}
 
-	return out.String(state + " " + strings.Join(seqIDs, ",")).Foreground(out.Color(color)).String()
+// reasonRefs renders the seq ids of reasons as #12,#14, each once, leaving out
+// those in skip. One entry flags a secret once for every user it cut off.
+func reasonRefs(reasons []core.RotationReason, skip []uint64) string {
+	var ids []uint64
+	for _, reason := range reasons {
+		if !slices.Contains(skip, reason.SeqID) {
+			ids = append(ids, reason.SeqID)
+		}
+	}
+	slices.Sort(ids)
+
+	refs := make([]string, 0, len(ids))
+	for _, id := range slices.Compact(ids) {
+		refs = append(refs, "#"+strconv.FormatUint(id, 10))
+	}
+	return strings.Join(refs, ",")
 }
 
 // logEntries returns the audit entries whose seq ids are in seqIDs.
