@@ -1691,3 +1691,82 @@ func TestAuditMergeUnmarkKeepsOurReasons(t *testing.T) {
 	require.True(t, ok)
 	require.Equal(t, "s/db", res.Target)
 }
+
+// One side sealed new content while a user the merge removes could still read
+// it there: the merge marks the secret, unless it already needs rotation.
+func TestAuditMergeMarksContentSealedForRemovedReaders(t *testing.T) {
+	changed := &DetailSeal{RootHash: "root", ContentChanged: []string{"s/db"}}
+	tests := []struct {
+		name   string
+		ours   func(t *testing.T, log *AuditLog, admin Signer)
+		theirs func(t *testing.T, log *AuditLog, admin Signer)
+		want   string
+	}{
+		{
+			name: "ours accepted a kick, theirs changed it",
+			ours: func(t *testing.T, log *AuditLog, admin Signer) {
+				feed(t, log, admin, "admin", &DetailUserKill{User: "bob"})
+				feed(t, log, admin, "admin", &DetailUnmarkNeedsRotate{RevealedPath: "s/db", Note: "accepted"})
+			},
+			theirs: func(t *testing.T, log *AuditLog, admin Signer) {
+				feed(t, log, admin, "admin", changed)
+			},
+			want: "changed on their branch while bob could read it",
+		},
+		{
+			name: "theirs accepted a kick, ours changed it",
+			ours: func(t *testing.T, log *AuditLog, admin Signer) {
+				feed(t, log, admin, "admin", changed)
+			},
+			theirs: func(t *testing.T, log *AuditLog, admin Signer) {
+				feed(t, log, admin, "admin", &DetailUserKill{User: "bob"})
+				feed(t, log, admin, "admin", &DetailUnmarkNeedsRotate{RevealedPath: "s/db", Note: "accepted"})
+			},
+			want: "changed on our branch while bob could read it",
+		},
+		{
+			name: "the kick still flags it",
+			ours: func(t *testing.T, log *AuditLog, admin Signer) {
+				feed(t, log, admin, "admin", &DetailUserKill{User: "bob"})
+			},
+			theirs: func(t *testing.T, log *AuditLog, admin Signer) {
+				feed(t, log, admin, "admin", changed)
+			},
+		},
+		{
+			name: "nobody lost access",
+			ours: func(t *testing.T, log *AuditLog, admin Signer) {
+				feed(t, log, admin, "admin", &DetailSecretAdd{RevealedPath: "s/other", AccessGroups: []string{"dev"}})
+			},
+			theirs: func(t *testing.T, log *AuditLog, admin Signer) {
+				feed(t, log, admin, "admin", changed)
+			},
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			base, admin, _ := mergeBase(t)
+			feed(t, base, admin.Signer, "admin", &DetailSecretAdd{RevealedPath: "s/db", AccessGroups: []string{"dev"}})
+
+			ours, theirs := cloneLog(base), cloneLog(base)
+			tc.ours(t, ours, admin.Signer)
+			tc.theirs(t, theirs, admin.Signer)
+
+			state, cr := mergeToState(t, ours, theirs, base, admin.Signer)
+			res, marked := findResolution(cr, OpMarkNeedsRotate)
+			if tc.want == "" {
+				require.False(t, marked, "unexpected mark: %+v", res)
+				return
+			}
+
+			require.True(t, marked)
+			require.Equal(t, "s/db", res.Target)
+			require.Contains(t, res.Reason, tc.want)
+
+			db, ok := state.SecretExists("s/db")
+			require.True(t, ok)
+			require.Equal(t, RotationNeeded, db.RotationState())
+		})
+	}
+}

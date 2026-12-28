@@ -105,6 +105,17 @@ func (s *mergeStates) oursFlaggedSince(path string) bool {
 	})
 }
 
+// lostReaders returns who could read path on side but not after the merge, if
+// side changed its content since the base.
+func (s *mergeStates) lostReaders(side *VerifiedState, path string) []string {
+	sec, ok := side.SecretExists(path)
+	if !ok || sec.ChangedAtSeqID <= s.base.VerifiedUntil {
+		return nil
+	}
+
+	return stringSetMinus(side.UsersForSecret(path), s.merged.UsersForSecret(path))
+}
+
 // oursChangedMode reports whether our side set the mode of path since the
 // base, which includes adding the secret in the first place.
 func (s *mergeStates) oursChangedMode(path string) bool {
@@ -361,6 +372,19 @@ func AuditMerge(ours, theirs, origin *AuditLog, signer Signer, pluginUI *PluginU
 	// caller but not persisted in the log.
 	cr.Resolutions = append(cr.Resolutions, checkDanglingGroups(mergedState)...)
 
+	for _, mark := range rotationMarks(states, theirsState) {
+		if err := mergedState.FeedEntry(signer, newAuditEntry(merger, mark)); err != nil {
+			return nil, nil, fmt.Errorf("mark %s for rotation: %w", mark.RevealedPath, err)
+		}
+
+		cr.Resolutions = append(cr.Resolutions, ConflictResolutionEntry{
+			Operation: OpMarkNeedsRotate,
+			Target:    mark.RevealedPath,
+			Action:    MergeFlagged,
+			Reason:    mark.RevealedPath + " " + mark.Note + "; marked it for rotation",
+		})
+	}
+
 	// Defensive: the per-entry last-admin guards make an adminless result
 	// unreachable. Refuse rather than emit a repo nobody can administer.
 	if n, _ := mergedState.AdminUserCount(); n == 0 {
@@ -417,6 +441,33 @@ func checkDanglingGroups(state *VerifiedState) []ConflictResolutionEntry {
 
 	sort.Slice(out, func(i, j int) bool { return out[i].Target < out[j].Target })
 	return out
+}
+
+// rotationMarks flags secrets one side changed since the base while a user who
+// could read them there cannot after the merge: that side sealed the new content
+// for them. Secrets that already need rotation are left alone.
+func rotationMarks(s *mergeStates, theirs *VerifiedState) []*DetailMarkNeedsRotate {
+	var marks []*DetailMarkNeedsRotate
+	for _, sec := range s.merged.Secrets {
+		if sec.RotationState() == RotationNeeded {
+			continue
+		}
+
+		for _, side := range []struct {
+			name  string
+			state *VerifiedState
+		}{{"our", s.ours}, {"their", theirs}} {
+			if lost := s.lostReaders(side.state, sec.RevealedPath); len(lost) > 0 {
+				marks = append(marks, &DetailMarkNeedsRotate{
+					RevealedPath: sec.RevealedPath,
+					Note:         "changed on " + side.name + " branch while " + strings.Join(lost, ", ") + " could read it",
+				})
+				break
+			}
+		}
+	}
+
+	return marks
 }
 
 // isMergeAdminKill checks if `merger` (i.e. us) gets demoted or killed by the

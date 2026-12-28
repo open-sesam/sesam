@@ -575,6 +575,7 @@ We do not know of course if the content change was really a rotation or an unrel
 - Merges should be recorded as entry in the audit log to allow later introspection.
 - Their `secret.unmark_needs_rotate` is dropped if our side flagged that secret since the base: their rotation cannot cover a reason they never saw.
   Their seals are dropped and the seal finishing the merge records no content changes, so a rotation on their side shows up as "needs rotation" instead of "maybe rotated": their side may have sealed it for a user ours removed.
+- The merger marks a secret for rotation when one side changed its content since the base while a user who could read it there cannot after the merge: that side sealed the new content for them. Secrets that already need rotation get no extra mark.
 - For now, the merge has to be done by an admin user.
 
 ## Extensions
