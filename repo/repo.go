@@ -416,7 +416,7 @@ func Init(ctx context.Context, sesamDir string, idPaths []string, opts RepoInitO
 	}
 
 	opts.PrintStep(eggs[rand.IntN(len(eggs))]) //nolint:gosec
-	if err := r.secret.Seal(ctx, true, nil); err != nil {
+	if err := r.secret.Seal(ctx, true, nil, true); err != nil {
 		return nil, err
 	}
 

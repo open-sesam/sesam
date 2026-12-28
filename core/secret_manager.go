@@ -282,18 +282,8 @@ func (sm *SecretManager) changeAccess(revealedPath string, groups []string) erro
 // Seal writes every secret's plaintext into its object. `all` reseals even what
 // is in sync; otherwise `advice` (may be nil) says per plaintext what is already
 // known about it, and everything else is compared with its object.
-func (sm *SecretManager) Seal(ctx context.Context, all bool, advice map[string]SealAdvice) error {
-	return sm.seal(ctx, all, advice, true)
-}
-
-// SealMerged is Seal while a merge is in progress. It records no content
-// changes: merged content was sealed on the other side, possibly for users that
-// our side removed, so it does not count as rotated.
-func (sm *SecretManager) SealMerged(ctx context.Context, advice map[string]SealAdvice) error {
-	return sm.seal(ctx, false, advice, false)
-}
-
-func (sm *SecretManager) seal(ctx context.Context, all bool, advice map[string]SealAdvice, recordChanges bool) error {
+// recordChanges lists the secrets whose content changed in the seal entry.
+func (sm *SecretManager) Seal(ctx context.Context, all bool, advice map[string]SealAdvice, recordChanges bool) error {
 	objects := sm.objectsDir()
 	if err := sm.root.MkdirAll(objects, 0o700); err != nil {
 		return fmt.Errorf("create objects dir: %w", err)

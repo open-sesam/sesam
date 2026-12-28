@@ -53,7 +53,7 @@ func TestIntegrationInitAndRegular(t *testing.T) {
 	secretPath := "secrets/db_password"
 	writeSecret(t, sesamDir, secretPath, "hunter2")
 	require.NoError(t, onlyErr(sm.SecretAdd(secretPath, []string{"admin"}, 0, false)))
-	require.NoError(t, sm.Seal(t.Context(), true, nil))
+	require.NoError(t, sm.Seal(t.Context(), true, nil, true))
 
 	gitCommitAll(t, repo, "add secret and seal")
 
@@ -157,7 +157,7 @@ func TestIntegrationMultiUser(t *testing.T) {
 		"",
 	)
 	require.NoError(t, err)
-	require.NoError(t, smBob.Seal(t.Context(), true, nil))
+	require.NoError(t, smBob.Seal(t.Context(), true, nil, true))
 	gitCommitAll(t, repo, "seal")
 
 	os.Remove(filepath.Join(sesamDir, secretPath))
@@ -250,7 +250,7 @@ func TestIntegrationSecretLifecycle(t *testing.T) {
 	require.NoError(t, onlyErr(sm.SecretAdd("secrets/token", []string{"admin"}, 0, false)))
 
 	// 2. Seal.
-	require.NoError(t, sm.Seal(t.Context(), true, nil))
+	require.NoError(t, sm.Seal(t.Context(), true, nil, true))
 	gitCommitAll(t, repo, "add and seal")
 
 	// 3. Change groups (add dev).
@@ -275,7 +275,7 @@ func TestIntegrationSecretLifecycle(t *testing.T) {
 		"",
 	)
 	require.NoError(t, err)
-	require.NoError(t, sm.Seal(t.Context(), true, nil))
+	require.NoError(t, sm.Seal(t.Context(), true, nil, true))
 	gitCommitAll(t, repo, "change groups and reseal")
 
 	// 5. Remove secret and clean up files.

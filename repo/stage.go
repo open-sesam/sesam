@@ -405,7 +405,7 @@ func (s *Stage) Seal(ctx context.Context, opts SealOpts) (*SealResult, error) {
 		}
 		s.warnTracked(ctx, paths)
 
-		if err := s.secret.Seal(ctx, true, nil); err != nil {
+		if err := s.secret.Seal(ctx, true, nil, true); err != nil {
 			return nil, fmt.Errorf("failed to seal secrets: %w", err)
 		}
 
@@ -458,12 +458,9 @@ func (s *Stage) Seal(ctx context.Context, opts SealOpts) (*SealResult, error) {
 		}
 	}
 
-	if s.opts.InMerge {
-		err = s.secret.SealMerged(ctx, advice)
-	} else {
-		err = s.secret.Seal(ctx, false, advice)
-	}
-	if err != nil {
+	// Merged content was sealed on the other side, possibly for users that our
+	// side removed, so it does not count as rotated.
+	if err := s.secret.Seal(ctx, false, advice, !s.opts.InMerge); err != nil {
 		return nil, fmt.Errorf("failed to seal secrets: %w", err)
 	}
 
