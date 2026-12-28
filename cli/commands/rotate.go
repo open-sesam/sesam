@@ -21,8 +21,8 @@ func HandleRotateMark(_ context.Context, cmd *cli.Command, r *repo.Repo) error {
 	return markRotation(cmd, r, true)
 }
 
-// HandleRotateUnmark clears the rotation need of the secrets at the given paths.
-func HandleRotateUnmark(_ context.Context, cmd *cli.Command, r *repo.Repo) error {
+// HandleRotateResolve clears the rotation need of the secrets at the given paths.
+func HandleRotateResolve(_ context.Context, cmd *cli.Command, r *repo.Repo) error {
 	return markRotation(cmd, r, false)
 }
 

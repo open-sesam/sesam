@@ -1469,13 +1469,13 @@ func TestSyncFileModesWidensDirs(t *testing.T) {
 	require.Equal(t, os.FileMode(0o750), dirMode("a/b"))
 }
 
-func TestSecretUnmarkNeedsRotateRefusesUnflagged(t *testing.T) {
+func TestResolveRotationMarkerRefusesUnflagged(t *testing.T) {
 	mgr := testSecretManagerFull(t)
 
-	require.ErrorContains(t, mgr.SecretUnmarkNeedsRotate("secrets/test", ""), "does not need rotation")
+	require.ErrorContains(t, mgr.ResolveRotationMarker("secrets/test", ""), "does not need rotation")
 
 	require.NoError(t, mgr.SecretMarkNeedsRotate("secrets/test", "leaked"))
-	require.NoError(t, mgr.SecretUnmarkNeedsRotate("secrets/test", "rotated"))
+	require.NoError(t, mgr.ResolveRotationMarker("secrets/test", "rotated"))
 
 	db, ok := mgr.State.SecretExists("secrets/test")
 	require.True(t, ok)
@@ -1532,9 +1532,9 @@ func TestSealRecordsContentChanged(t *testing.T) {
 			case tc.mark && tc.changed != nil:
 				require.Equal(t, RotationMaybeDone, sec.RotationState())
 
-				// Unmarking clears the reasons, not the content history.
+				// Resolving clears the reasons, not the content history.
 				changedAt := sec.ChangedAtSeqID
-				require.NoError(t, mgr.SecretUnmarkNeedsRotate("secrets/test", ""))
+				require.NoError(t, mgr.ResolveRotationMarker("secrets/test", ""))
 				sec, _ = mgr.State.SecretExists("secrets/test")
 				require.Equal(t, changedAt, sec.ChangedAtSeqID)
 				require.Equal(t, RotationNotNeeded, sec.RotationState())

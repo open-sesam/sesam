@@ -392,7 +392,7 @@ Mark secrets as needing rotation
 
 **--note, -m**="": Record why in the audit log
 
-### rotate unmark, u
+### rotate resolve, r
 
 Mark secrets as rotated, or as not needing rotation
 
@@ -1867,10 +1867,10 @@ sesam cannot know whether every value in the file was replaced, so the flag
 stays until you confirm it:
 
 ```bash
-$ sesam rotate unmark --note 'rotated after offboarding' conf/api.key
+$ sesam rotate resolve --note 'rotated after offboarding' conf/api.key
 ```
 
-`unmark` also accepts a directory and then clears every flagged secret below it.
+`resolve` also accepts a directory and then clears every flagged secret below it.
 
 # FREQUENTLY ASKED QUESTIONS
 

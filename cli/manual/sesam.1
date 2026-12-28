@@ -493,7 +493,7 @@ Mark secrets as needing rotation
 .PP
 \fB--note, -m\fP="": Record why in the audit log
 
-.SS rotate unmark, u
+.SS rotate resolve, r
 Mark secrets as rotated, or as not needing rotation
 
 .PP
@@ -2279,11 +2279,11 @@ sesam cannot know whether every value in the file was replaced, so the flag
 stays until you confirm it:
 
 .EX
-$ sesam rotate unmark --note 'rotated after offboarding' conf/api.key
+$ sesam rotate resolve --note 'rotated after offboarding' conf/api.key
 .EE
 
 .PP
-\fBunmark\fR also accepts a directory and then clears every flagged secret below it.
+\fBresolve\fR also accepts a directory and then clears every flagged secret below it.
 
 
 .SH FREQUENTLY ASKED QUESTIONS

@@ -55,7 +55,7 @@ const (
 	OpUserRmRecipients      = Operation("user.rm_recipients")
 	OpUserRegenerateSignKey = Operation("user.regenerate_sign_key")
 	OpMarkNeedsRotate       = Operation("secret.mark_needs_rotate")
-	OpUnmarkNeedsRotate     = Operation("secret.unmark_needs_rotate")
+	OpResolveRotationMarker = Operation("secret.resolve_rotation_marker")
 )
 
 // AuditDetail is a type constraint covering all valid detail types.
@@ -75,7 +75,7 @@ type AuditDetail interface {
 		DetailUserRmRecipients |
 		DetailUserRegenerateSignKey |
 		DetailMarkNeedsRotate |
-		DetailUnmarkNeedsRotate |
+		DetailResolveRotationMarker |
 		DetailMerge
 }
 
@@ -337,13 +337,13 @@ type DetailMarkNeedsRotate struct {
 	Note         string `json:"note,omitempty"`
 }
 
-// DetailUnmarkNeedsRotate clears every rotation reason a secret has so far,
+// DetailResolveRotationMarker clears every rotation reason a secret has so far,
 // e.g. because it was rotated.
 //
 // Verification:
 //
 // - The secret must exist and the author must have access to it.
-type DetailUnmarkNeedsRotate struct {
+type DetailResolveRotationMarker struct {
 	RevealedPath string `json:"revealed_path"`
 	Note         string `json:"note,omitempty"`
 }
@@ -579,8 +579,8 @@ func operationFor(detail any) Operation {
 		return OpUserRegenerateSignKey
 	case *DetailMarkNeedsRotate:
 		return OpMarkNeedsRotate
-	case *DetailUnmarkNeedsRotate:
-		return OpUnmarkNeedsRotate
+	case *DetailResolveRotationMarker:
+		return OpResolveRotationMarker
 	case *DetailMerge:
 		return OpMerge
 	default:

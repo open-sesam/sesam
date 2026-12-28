@@ -194,16 +194,16 @@ func (sm *SecretManager) SecretMarkNeedsRotate(revealedPath, note string) error 
 	)
 }
 
-// SecretUnmarkNeedsRotate records that the secret at revealedPath no longer
+// ResolveRotationMarker records that the secret at revealedPath no longer
 // needs rotation. A secret that does not need it is refused.
-func (sm *SecretManager) SecretUnmarkNeedsRotate(revealedPath, note string) error {
+func (sm *SecretManager) ResolveRotationMarker(revealedPath, note string) error {
 	if sec, ok := sm.State.SecretExists(revealedPath); ok && sec.RotationState() == RotationNotNeeded {
 		return fmt.Errorf("%s does not need rotation", revealedPath)
 	}
 
 	return sm.State.FeedEntry(
 		sm.Signer,
-		newAuditEntry(sm.Signer.UserName(), &DetailUnmarkNeedsRotate{RevealedPath: revealedPath, Note: note}),
+		newAuditEntry(sm.Signer.UserName(), &DetailResolveRotationMarker{RevealedPath: revealedPath, Note: note}),
 	)
 }
 

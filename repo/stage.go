@@ -680,7 +680,7 @@ func (s *Stage) SecretSetNeedsRotate(revealedPaths []string, note string, mark b
 		if mark {
 			err = s.secret.SecretMarkNeedsRotate(rel, note)
 		} else {
-			err = s.secret.SecretUnmarkNeedsRotate(rel, note)
+			err = s.secret.ResolveRotationMarker(rel, note)
 		}
 		if err != nil {
 			return nil, err

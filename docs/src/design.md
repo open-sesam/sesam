@@ -333,7 +333,7 @@ previously read. Two reasons:
 
 To actually revoke access, rotate every secret the user could read.
 `sesam kick` flags those secrets (see [Rotation tracking](#rotation-tracking));
-confirm each rotation with `sesam rotate unmark`. This is a property of any
+confirm each rotation with `sesam rotate resolve`. This is a property of any
 secret store - not unique to `sesam`.
 ```
 
@@ -534,7 +534,7 @@ Operation types:
 | `secret.move`              | OldRevealedPath, NewRevealedPath    | Rename or move a secret.                        |
 | `secret.remove`            | RevealedPath                        | Only users with access may remove.             |
 | `secret.mark_needs_rotate` | RevealedPath, Note                  | Flag a secret for rotation. Needs access.      |
-| `secret.unmark_needs_rotate` | RevealedPath, Note                | Clear all rotation reasons of a secret. Needs access. |
+| `secret.resolve_rotation_marker` | RevealedPath, Note                | Clear all rotation reasons of a secret. Needs access. |
 | `seal`                     | RootHash, FilesSealed, Sealed, Kept, NoAccess, ContentChanged | Hash over all sorted signatures. The counts are informative only. |
 
 
@@ -573,7 +573,7 @@ We do not know of course if the content change was really a rotation or an unrel
 - Some conflicts like us having revoked a user and their side having that user add a new secret should choose the most secure option (drop it).
 - Operations on their side that touch the merging user are not allowed and should abort or at the very least ignored.
 - Merges should be recorded as entry in the audit log to allow later introspection.
-- Their `secret.unmark_needs_rotate` is dropped if our side flagged that secret since the base: their rotation cannot cover a reason they never saw.
+- Their `secret.resolve_rotation_marker` is dropped if our side flagged that secret since the base: their rotation cannot cover a reason they never saw.
   Their seals are dropped and the seal finishing the merge records no content changes, so a rotation on their side shows up as "needs rotation" instead of "maybe rotated": their side may have sealed it for a user ours removed.
 - The merger marks a secret for rotation when one side changed its content since the base while a user who could read it there cannot after the merge: that side sealed the new content for them. Secrets that already need rotation get no extra mark.
 - For now, the merge has to be done by an admin user.

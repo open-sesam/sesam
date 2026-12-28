@@ -180,7 +180,7 @@ const (
 	// but the content changed afterwards. Sesam can't know if the content change
 	// was a rotation or not, therefore "maybe".
 	//
-	// Needs to be acknowledged by `sesam r unmark`.
+	// Needs to be acknowledged by `sesam r resolve`.
 	RotationMaybeDone = RotationState("maybe_done")
 )
 
@@ -1183,13 +1183,13 @@ func verifyMarkNeedsRotate(log *AuditLog, state *VerifiedState, entry *AuditEntr
 	return nil
 }
 
-func verifyUnmarkNeedsRotate(log *AuditLog, state *VerifiedState, entry *AuditEntrySigned) error {
-	d, err := parseDetail[DetailUnmarkNeedsRotate](entry)
+func verifyResolveRotationMarker(log *AuditLog, state *VerifiedState, entry *AuditEntrySigned) error {
+	d, err := parseDetail[DetailResolveRotationMarker](entry)
 	if err != nil {
 		return fmt.Errorf("parse detail: %w", err)
 	}
 
-	secret, err := state.requireSecretAccess(d.RevealedPath, "unmark", entry)
+	secret, err := state.requireSecretAccess(d.RevealedPath, "resolve", entry)
 	if err != nil {
 		return err
 	}
@@ -1548,8 +1548,8 @@ func replay(state *VerifiedState, batched bool, upTo uint64) error {
 			err = verifySecretMove(log, &newState, entry)
 		case OpMarkNeedsRotate:
 			err = verifyMarkNeedsRotate(log, &newState, entry)
-		case OpUnmarkNeedsRotate:
-			err = verifyUnmarkNeedsRotate(log, &newState, entry)
+		case OpResolveRotationMarker:
+			err = verifyResolveRotationMarker(log, &newState, entry)
 		case OpUserKill, OpUserRename, OpUserRegenerateSignKey:
 			// done later (after the signature check) - these mutate signing
 			// keys or the signer's own name, which the signature check needs

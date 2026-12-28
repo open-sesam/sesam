@@ -1101,7 +1101,7 @@ func TestOpTableCoversEveryOperation(t *testing.T) {
 		OpInit, OpUserTell, OpUserKill, OpSecretAdd, OpSecretRemove, OpSeal, OpMerge,
 		OpUserRename, OpUserChangeGroups, OpSecretMove, OpSecretChangeAccess, OpSecretChangeFileMode,
 		OpUserAddRecipients, OpUserRmRecipients, OpUserRegenerateSignKey,
-		OpMarkNeedsRotate, OpUnmarkNeedsRotate,
+		OpMarkNeedsRotate, OpResolveRotationMarker,
 	}
 
 	for _, op := range all {
@@ -1624,23 +1624,23 @@ func TestResolveRotationMarks(t *testing.T) {
 			wantConflict: true,
 		},
 		{
-			name:       "unmark of a reason both sides know applies",
-			their:      signed("admin", &DetailUnmarkNeedsRotate{RevealedPath: "s/db"}),
+			name:       "resolve of a reason both sides know applies",
+			their:      signed("admin", &DetailResolveRotationMarker{RevealedPath: "s/db"}),
 			merged:     baseFlagged,
 			base:       baseFlagged,
 			wantAction: MergeApplied,
 		},
 		{
-			name:         "unmark is dropped when ours flagged since the base",
-			their:        signed("admin", &DetailUnmarkNeedsRotate{RevealedPath: "s/db"}),
+			name:         "resolve is dropped when ours flagged since the base",
+			their:        signed("admin", &DetailResolveRotationMarker{RevealedPath: "s/db"}),
 			merged:       oursFlagged,
 			base:         baseFlagged,
 			wantAction:   MergeDropped,
 			wantConflict: true,
 		},
 		{
-			name:         "unmark of removed secret is dropped",
-			their:        signed("admin", &DetailUnmarkNeedsRotate{RevealedPath: "s/db"}),
+			name:         "resolve of removed secret is dropped",
+			their:        signed("admin", &DetailResolveRotationMarker{RevealedPath: "s/db"}),
 			merged:       gone,
 			base:         baseFlagged,
 			wantAction:   MergeDropped,
@@ -1660,7 +1660,7 @@ func TestResolveRotationMarks(t *testing.T) {
 
 // Theirs rotated after a kill both sides know, ours killed someone else since:
 // the new value still reached that user on their branch, so the flag stays.
-func TestAuditMergeUnmarkKeepsOurReasons(t *testing.T) {
+func TestAuditMergeResolveKeepsOurReasons(t *testing.T) {
 	base, admin, bob := mergeBase(t)
 	carol := newTestUser(t, "carol")
 	carolTell := carol.DetailUserTell([]string{"dev"})
@@ -1674,8 +1674,8 @@ func TestAuditMergeUnmarkKeepsOurReasons(t *testing.T) {
 	feed(t, ours, admin.Signer, "admin", &DetailUserKill{User: "carol"})
 
 	theirs := cloneLog(base)
-	feed(t, theirs, admin.Signer, "admin", &DetailUnmarkNeedsRotate{RevealedPath: "s/db"})
-	feed(t, theirs, admin.Signer, "admin", &DetailUnmarkNeedsRotate{RevealedPath: "s/api"})
+	feed(t, theirs, admin.Signer, "admin", &DetailResolveRotationMarker{RevealedPath: "s/db"})
+	feed(t, theirs, admin.Signer, "admin", &DetailResolveRotationMarker{RevealedPath: "s/api"})
 
 	state, cr := mergeToState(t, ours, theirs, base, admin.Signer)
 
@@ -1687,7 +1687,7 @@ func TestAuditMergeUnmarkKeepsOurReasons(t *testing.T) {
 	require.True(t, ok)
 	require.Empty(t, api.RotationReasons, "nothing on our side touched s/api")
 
-	res, ok := findResolution(cr, OpUnmarkNeedsRotate)
+	res, ok := findResolution(cr, OpResolveRotationMarker)
 	require.True(t, ok)
 	require.Equal(t, "s/db", res.Target)
 }
@@ -1706,7 +1706,7 @@ func TestAuditMergeMarksContentSealedForRemovedReaders(t *testing.T) {
 			name: "ours accepted a kick, theirs changed it",
 			ours: func(t *testing.T, log *AuditLog, admin Signer) {
 				feed(t, log, admin, "admin", &DetailUserKill{User: "bob"})
-				feed(t, log, admin, "admin", &DetailUnmarkNeedsRotate{RevealedPath: "s/db", Note: "accepted"})
+				feed(t, log, admin, "admin", &DetailResolveRotationMarker{RevealedPath: "s/db", Note: "accepted"})
 			},
 			theirs: func(t *testing.T, log *AuditLog, admin Signer) {
 				feed(t, log, admin, "admin", changed)
@@ -1720,7 +1720,7 @@ func TestAuditMergeMarksContentSealedForRemovedReaders(t *testing.T) {
 			},
 			theirs: func(t *testing.T, log *AuditLog, admin Signer) {
 				feed(t, log, admin, "admin", &DetailUserKill{User: "bob"})
-				feed(t, log, admin, "admin", &DetailUnmarkNeedsRotate{RevealedPath: "s/db", Note: "accepted"})
+				feed(t, log, admin, "admin", &DetailResolveRotationMarker{RevealedPath: "s/db", Note: "accepted"})
 			},
 			want: "changed on our branch while bob could read it",
 		},

@@ -744,10 +744,10 @@ var mergeOpTable = map[Operation]opInfo{
 		secretTarget: detailField(func(d *DetailMarkNeedsRotate) string { return d.RevealedPath }),
 		resolve:      resolveMarkNeedsRotate,
 	},
-	OpUnmarkNeedsRotate: {
+	OpResolveRotationMarker: {
 		replayed:     true,
-		secretTarget: detailField(func(d *DetailUnmarkNeedsRotate) string { return d.RevealedPath }),
-		resolve:      resolveUnmarkNeedsRotate,
+		secretTarget: detailField(func(d *DetailResolveRotationMarker) string { return d.RevealedPath }),
+		resolve:      resolveResolveRotationMarker,
 	},
 }
 
@@ -1178,21 +1178,21 @@ func resolveMarkNeedsRotate(their *AuditEntrySigned, s *mergeStates) (r resoluti
 	return applyAs(their)
 }
 
-// resolveUnmarkNeedsRotate drops theirs' unmark when our side flagged the secret
+// resolveResolveRotationMarker drops theirs' resolve when our side flagged the secret
 // since the base: theirs cannot have rotated for a reason it never saw.
-func resolveUnmarkNeedsRotate(their *AuditEntrySigned, s *mergeStates) (r resolution) {
-	d, err := parseDetail[DetailUnmarkNeedsRotate](their)
+func resolveResolveRotationMarker(their *AuditEntrySigned, s *mergeStates) (r resolution) {
+	d, err := parseDetail[DetailResolveRotationMarker](their)
 	if err != nil {
 		return dropWith(err.Error(), true)
 	}
 	defer func() { r.Target = d.RevealedPath }()
 
 	if _, ok := s.merged.SecretExists(d.RevealedPath); !ok {
-		return dropWith("secret "+d.RevealedPath+" removed; dropped rotation unmark", true)
+		return dropWith("secret "+d.RevealedPath+" removed; dropped rotation resolve", true)
 	}
 
 	if s.oursFlaggedSince(d.RevealedPath) {
-		return dropWith(d.RevealedPath+" needs rotation for a reason from our side; dropped unmark", true)
+		return dropWith(d.RevealedPath+" needs rotation for a reason from our side; dropped resolve", true)
 	}
 
 	return applyAs(their)

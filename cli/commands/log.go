@@ -273,8 +273,8 @@ func describeLogEntry(out *termenv.Output, e *core.AuditEntrySigned, full bool) 
 		}
 		return logLine{"!", secretColor, "marked " + c(d.RevealedPath, secretColor) + " as needing rotation" + logNote(d.Note)}
 
-	case core.OpUnmarkNeedsRotate:
-		d, ok := e.RawDetail().(*core.DetailUnmarkNeedsRotate)
+	case core.OpResolveRotationMarker:
+		d, ok := e.RawDetail().(*core.DetailResolveRotationMarker)
 		if !ok {
 			return unknown
 		}

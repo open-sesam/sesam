@@ -2186,13 +2186,13 @@ func TestVerifyMarkNeedsRotate(t *testing.T) {
 	require.Equal(t, RotationReason{SeqID: mark.SeqID, Kind: RotationMarked}, db.RotationReasons[1])
 	require.NotEqual(t, mark.SeqID, state.SealRequiredSeqID, "marking needs no seal")
 
-	_, err = al.AddEntry(bob.Signer, newAuditEntry("bob", &DetailUnmarkNeedsRotate{RevealedPath: "s/db"}), nil)
+	_, err = al.AddEntry(bob.Signer, newAuditEntry("bob", &DetailResolveRotationMarker{RevealedPath: "s/db"}), nil)
 	require.NoError(t, err)
 
 	state = verifyState(t, al, EmptyKeyring())
 	db, ok = state.SecretExists("s/db")
 	require.True(t, ok)
-	require.Empty(t, db.RotationReasons, "unmark clears every reason")
+	require.Empty(t, db.RotationReasons, "resolve clears every reason")
 	require.Equal(t, RotationNotNeeded, db.RotationState())
 }
 
@@ -2210,10 +2210,10 @@ func TestVerifyMarkNeedsRotateNegative(t *testing.T) {
 			},
 		},
 		{
-			name:   "unmark without access",
+			name:   "resolve without access",
 			author: "bob",
 			entry: func(*testUser) *AuditEntry {
-				return newAuditEntry("bob", &DetailUnmarkNeedsRotate{RevealedPath: "s/admin"})
+				return newAuditEntry("bob", &DetailResolveRotationMarker{RevealedPath: "s/admin"})
 			},
 		},
 		{
@@ -2224,10 +2224,10 @@ func TestVerifyMarkNeedsRotateNegative(t *testing.T) {
 			},
 		},
 		{
-			name:   "unmark of unknown secret",
+			name:   "resolve of unknown secret",
 			author: "admin",
 			entry: func(*testUser) *AuditEntry {
-				return newAuditEntry("admin", &DetailUnmarkNeedsRotate{RevealedPath: "s/ghost"})
+				return newAuditEntry("admin", &DetailResolveRotationMarker{RevealedPath: "s/ghost"})
 			},
 		},
 	}

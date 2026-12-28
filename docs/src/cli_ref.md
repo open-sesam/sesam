@@ -335,7 +335,7 @@ Mark secrets as needing rotation
 
 **--note, -m**="": Record why in the audit log
 
-### unmark, u
+### resolve, r
 
 Mark secrets as rotated, or as not needing rotation
 
