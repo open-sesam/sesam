@@ -400,7 +400,7 @@ Mark secrets as rotated, or as not needing rotation
 
 **--note, -m**="": Record why in the audit log
 
-**--seq-id**="": Resolve the secrets that only this audit entry flags, 12 for #12 in »sesam ls« (repeatable); without a path, in the whole repository
+**--seq-id**="": Resolve all secrets that were marked because of the audit log entry with this seq-id (repeatable; without a path, in the whole repository)
 
 ### tell
 
@@ -1827,7 +1827,7 @@ We can model such a case using **template secrets**:
 > If you like, you can have a look at the plan to implement it [here](https://github.com/open-sesam/sesam/issues/40).
 
 
-From our experience, the biggest security threat are not holes in the software
+From our experience, the biggest security threat is not holes in the software
 itself, but social factors. Colleagues leaving the company for example could
 still have a local copy of all secrets. While you will 99% of the time leave
 always on good terms you still have to consider those secrets as lost for the
@@ -1853,8 +1853,8 @@ sesam flags a secret for rotation when someone who could read it in the past los
 - `sesam tell bob --group ops` flags all secrets of the groups he was in before.
 - Reducing the access list of a secret flags it for every user it leaves out.
 
-Any command that flags a secret, and `sesam status`, tells how many need
-rotation. `sesam ls` shows a *Rotation* column and lists the audit entries
+Any command that flags a secret (plus `sesam status`) tells how many need
+rotation after it ran. `sesam ls` shows a *Rotation* column and lists the audit entries
 behind it; `sesam ls --all --needs-rotate` lists only the flagged secrets.
 To flag a secret by hand, e.g. because it was pasted into a chat, or all
 secrets of a user that lost a key:
@@ -1865,7 +1865,7 @@ $ sesam user remove-recipient --needs-rotate bob --recipient age1...
 ```
 
 Once a flagged secret gets new content, `sesam ls` shows it as *maybe done*.
-sesam cannot know whether every value in the file was replaced, so the flag
+`sesam` cannot know whether every value in the file was replaced, so the flag
 stays until you confirm it:
 
 ```bash
@@ -1874,8 +1874,8 @@ $ sesam rotate resolve --note 'rotated after offboarding' conf/api.key
 
 `resolve` also accepts a directory and then clears every flagged secret below it.
 
-If one entry flagged secrets that need no rotation, e.g. a user who was kicked
-and then told again, resolve them by that entry's seq id as `sesam ls` shows it:
+If you prefer to not resolve secret by secret, you can also resolve by the audit log entry that
+caused the mark to happen (which is listed in `sesam ls`): 
 
 ```bash
 $ sesam rotate resolve --seq-id 14
@@ -1883,9 +1883,12 @@ $ sesam rotate resolve --seq-id 14
   conf/dev.env #16
 ```
 
-This resolves only secrets that no other entry flags; the rest stay flagged and
-are listed. Repeat `--seq-id` to resolve several entries at once, and add paths
-to limit where it looks.
+
+This will resolve all secrets that were caused *exclusively* by this audit
+log entry. If a secret was marked by more than one audit log entry, then it is
+left alone. You have to specify all entries it is affected by (in the example
+above: `--seq-id 14 --seq-id 16`). If you specify a path additionally, then
+only the directory or secret you specified is affected.
 
 # FREQUENTLY ASKED QUESTIONS
 

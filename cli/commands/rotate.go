@@ -60,7 +60,7 @@ func markRotation(cmd *cli.Command, r *repo.Repo, mark bool) error {
 		if err != nil {
 			return err
 		}
-		fmt.Print(keptHint(r, vstate, kept, seqIDs))
+		slog.Info(keptHint(r, vstate, kept, seqIDs))
 	}
 	return nil
 }
@@ -68,14 +68,18 @@ func markRotation(cmd *cli.Command, r *repo.Repo, mark bool) error {
 // keptHint lists the secrets a resolve by seq id left alone, each with the
 // other entries that still flag it.
 func keptHint(r *repo.Repo, vstate *core.VerifiedState, kept []string, seqIDs []uint64) string {
-	out := termenv.NewOutput(os.Stdout)
-	msg := fmt.Sprintf("↻ Kept %d %s that other entries flag too:", len(kept), pluralize("secret", len(kept)))
+	msg := fmt.Sprintf("Kept %d %s that are marked by other audit log entries (use several --seq-id flags to match them too):", len(kept), pluralize("secret", len(kept)))
 
 	var b strings.Builder
-	b.WriteString(out.String(msg).Foreground(out.Color(colorYellow)).String() + "\n")
+	b.WriteString(msg + "\n")
 	for _, p := range kept {
 		sec, _ := vstate.SecretExists(p)
-		fmt.Fprintf(&b, "  %s %s\n", DisplayPath(r.SesamDir(), p), reasonRefs(sec.RotationReasons, seqIDs))
+		fmt.Fprintf(
+			&b,
+			"  %s %s\n",
+			reasonRefs(sec.RotationReasons, seqIDs),
+			DisplayPath(r.SesamDir(), p),
+		)
 	}
 	return b.String()
 }

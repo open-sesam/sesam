@@ -287,7 +287,7 @@ var flagsRotate = []cli.Flag{
 
 var flagsResolve = append(slices.Clone(flagsRotate), &cli.Uint64SliceFlag{
 	Name:  "seq-id",
-	Usage: "Resolve the secrets that only this audit entry flags, 12 for #12 in »sesam ls« (repeatable); without a path, in the whole repository",
+	Usage: "Resolve all secrets that were marked because of the audit log entry with this seq-id (repeatable; without a path, in the whole repository)",
 })
 
 var flagsRm = []cli.Flag{
