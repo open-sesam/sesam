@@ -18,15 +18,15 @@ import (
 
 // HandleRotateMark marks the secrets at the given paths as needing rotation.
 func HandleRotateMark(_ context.Context, cmd *cli.Command, r *repo.Repo) error {
-	return markRotation(cmd, r, (*repo.Stage).SecretMarkNeedsRotate)
+	return markRotation(cmd, r, true)
 }
 
 // HandleRotateUnmark clears the rotation need of the secrets at the given paths.
 func HandleRotateUnmark(_ context.Context, cmd *cli.Command, r *repo.Repo) error {
-	return markRotation(cmd, r, (*repo.Stage).SecretUnmarkNeedsRotate)
+	return markRotation(cmd, r, false)
 }
 
-func markRotation(cmd *cli.Command, r *repo.Repo, mark func(*repo.Stage, []string, string) ([]string, error)) error {
+func markRotation(cmd *cli.Command, r *repo.Repo, mark bool) error {
 	if cmd.Args().Len() == 0 {
 		return fmt.Errorf("missing secret path: pass a path argument")
 	}
@@ -39,7 +39,11 @@ func markRotation(cmd *cli.Command, r *repo.Repo, mark func(*repo.Stage, []strin
 	var noAccess []string
 	if err := r.Update(func(s *repo.Stage) error {
 		var err error
-		noAccess, err = mark(s, paths, cmd.String("note"))
+		if mark {
+			noAccess, err = s.SecretMarkNeedsRotate(paths, cmd.String("note"))
+		} else {
+			noAccess, err = s.SecretUnmarkNeedsRotate(paths, cmd.String("note"))
+		}
 		return err
 	}); err != nil {
 		return err
@@ -89,18 +93,12 @@ func rotationHint(vstate *core.VerifiedState) string {
 		}
 	}
 
-	var msg string
-	switch {
-	case n == 0:
+	if n == 0 {
 		return ""
-	case n == 1:
-		msg = "↻ 1 secret needs rotation"
-	default:
-		msg = fmt.Sprintf("↻ %d secrets need rotation", n)
 	}
 
 	out := termenv.NewOutput(os.Stdout)
-	msg += ", see »sesam ls --all --needs-rotate«."
+	msg := fmt.Sprintf("↻ %d %s to rotate, see »sesam ls --all --needs-rotate«.", n, pluralize("secret", n))
 	return out.String(msg).Foreground(out.Color(colorYellow)).String() + "\n"
 }
 
