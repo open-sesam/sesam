@@ -27,11 +27,11 @@ In reality there is therefore no way to not rotate and swap secrets from time to
 
 ## Tracking what needs rotation
 
-sesam flags a secret for rotation when someone who could read it loses access:
+sesam flags a secret for rotation when someone who could read it in the past loses access:
 
 - `sesam kick bob` flags every secret bob could read.
-- `sesam tell bob --group ops` flags what bob's dropped groups gave him.
-- Narrowing the access list of a secret flags it for every user it leaves out.
+- `sesam tell bob --group ops` flags all secrets of the groups he was in before.
+- Reducing the access list of a secret flags it for every user it leaves out.
 
 Any command that flags a secret, and `sesam status`, tells how many need
 rotation. `sesam ls` shows a *Rotation* column and lists the audit entries

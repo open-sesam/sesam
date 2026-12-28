@@ -476,15 +476,15 @@ List secrets below the current directory and their metadata
 \fB--json\fP: Print output as JSON
 
 .PP
-\fB--needs-rotate\fP: List only secrets that need rotation, including maybe rotated ones
+\fB--needs-rotate, -n\fP: List only secrets that need rotation, including maybe rotated ones
 
-.SS rotate
+.SS rotate, r
 Track which secrets need rotation
 
 .PP
 \fB--help, -h\fP: show help
 
-.SS rotate mark
+.SS rotate mark, m
 Mark secrets as needing rotation
 
 .PP
@@ -493,7 +493,7 @@ Mark secrets as needing rotation
 .PP
 \fB--note, -m\fP="": Record why in the audit log
 
-.SS rotate unmark
+.SS rotate unmark, u
 Mark secrets as rotated, or as not needing rotation
 
 .PP
@@ -560,7 +560,7 @@ Remove a recipient from an existing user (may not be the last one)
 \fB--help, -h\fP: show help
 
 .PP
-\fB--needs-rotate\fP: Mark every secret the user can read as needing rotation, e.g. for a lost key
+\fB--needs-rotate, -n\fP: Mark every secret the user can read as needing rotation, e.g. for a lost key
 
 .PP
 \fB--no-seal\fP: Do not run 'sesam seal' afterwards - useful when batching
@@ -1186,7 +1186,7 @@ sesam status --all
 ╰─ services/
    ├─ ✓ gateway.env (admin)
    ╰─ ✓ registry.env (admin)
-  M 1 modified · ✓ 3 in sync
+M 1 modified · ✓ 3 in sync
 
 .EE
 
@@ -2253,13 +2253,13 @@ For example, an ssh key that was rotated needs to be changed in \fIauthorized_ke
 In reality there is therefore no way to not rotate and swap secrets from time to time. We gave \fBsesam\fR therefore features that help with automating this tedious process.
 
 .SS Tracking what needs rotation
-sesam flags a secret for rotation when someone who could read it loses access:
+sesam flags a secret for rotation when someone who could read it in the past loses access:
 .IP \(bu 2
 \fBsesam kick bob\fR flags every secret bob could read.
 .IP \(bu 2
-\fBsesam tell bob --group ops\fR flags what bob's dropped groups gave him.
+\fBsesam tell bob --group ops\fR flags all secrets of the groups he was in before.
 .IP \(bu 2
-Narrowing the access list of a secret flags it for every user it leaves out.
+Reducing the access list of a secret flags it for every user it leaves out.
 
 .PP
 Any command that flags a secret, and \fBsesam status\fR, tells how many need

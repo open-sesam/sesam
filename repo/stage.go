@@ -770,7 +770,6 @@ func (s *Stage) rotationTargets(
 		}
 	}
 
-	// Overlapping paths name a secret twice; unmarking it twice would fail.
 	slices.Sort(targets)
 	slices.Sort(noAccess)
 	return slices.Compact(targets), slices.Compact(noAccess), nil

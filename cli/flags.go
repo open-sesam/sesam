@@ -354,8 +354,9 @@ var flagsListSecrets = []cli.Flag{
 		Usage:   "List every secret, not only those below the current directory",
 	},
 	&cli.BoolFlag{
-		Name:  "needs-rotate",
-		Usage: "List only secrets that need rotation, including maybe rotated ones",
+		Name:    "needs-rotate",
+		Aliases: []string{"n"},
+		Usage:   "List only secrets that need rotation, including maybe rotated ones",
 	},
 	flagJSON,
 }
@@ -375,8 +376,9 @@ var flagsUserRemoveRecipient = []cli.Flag{
 		Usage:   "Delete all except the recipients named by --recipient",
 	},
 	&cli.BoolFlag{
-		Name:  "needs-rotate",
-		Usage: "Mark every secret the user can read as needing rotation, e.g. for a lost key",
+		Name:    "needs-rotate",
+		Aliases: []string{"n"},
+		Usage:   "Mark every secret the user can read as needing rotation, e.g. for a lost key",
 	},
 }
 

@@ -319,15 +319,15 @@ List secrets below the current directory and their metadata
 
 **--json**: Print output as JSON
 
-**--needs-rotate**: List only secrets that need rotation, including maybe rotated ones
+**--needs-rotate, -n**: List only secrets that need rotation, including maybe rotated ones
 
-## rotate
+## rotate, r
 
 Track which secrets need rotation
 
 **--help, -h**: show help
 
-### mark
+### mark, m
 
 Mark secrets as needing rotation
 
@@ -335,7 +335,7 @@ Mark secrets as needing rotation
 
 **--note, -m**="": Record why in the audit log
 
-### unmark
+### unmark, u
 
 Mark secrets as rotated, or as not needing rotation
 
@@ -391,7 +391,7 @@ Remove a recipient from an existing user (may not be the last one)
 
 **--help, -h**: show help
 
-**--needs-rotate**: Mark every secret the user can read as needing rotation, e.g. for a lost key
+**--needs-rotate, -n**: Mark every secret the user can read as needing rotation, e.g. for a lost key
 
 **--no-seal**: Do not run 'sesam seal' afterwards - useful when batching
 

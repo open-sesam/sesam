@@ -20,7 +20,7 @@ exec git commit -m 'theirs: rotate s'
 # OURS removes bob, which flags s.
 exec git checkout master
 exec sesam kick bob
-stdout '^1 secret needs rotation'
+stdout '^↻ 1 secret needs rotation'
 exec git add -A
 exec git commit -m 'ours: kick bob'
 

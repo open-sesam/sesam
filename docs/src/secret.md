@@ -147,7 +147,7 @@ sesam status --all
 ╰─ services/
    ├─ ✓ gateway.env (admin)
    ╰─ ✓ registry.env (admin)
-  M 1 modified · ✓ 3 in sync
+M 1 modified · ✓ 3 in sync
 
 ```
 

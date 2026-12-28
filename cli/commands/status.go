@@ -257,7 +257,7 @@ func printStatusTree(w *strings.Builder, sesamDir string, status *repo.Status, a
 			Foreground(out.Color(color)).String())
 	}
 	if len(parts) > 0 {
-		fmt.Fprintln(w, "  "+strings.Join(parts, " · "))
+		fmt.Fprintln(w, strings.Join(parts, " · "))
 	}
 }
 

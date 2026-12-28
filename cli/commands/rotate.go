@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"os"
 	"slices"
 	"strconv"
 	"strings"
@@ -88,17 +89,22 @@ func rotationHint(vstate *core.VerifiedState) string {
 		}
 	}
 
+	var msg string
 	switch {
+	case n == 0:
+		return ""
 	case n == 1:
-		return "1 secret needs rotation, see »sesam ls --all --needs-rotate«.\n"
-	case n > 1:
-		return fmt.Sprintf("%d secrets need rotation, see »sesam ls --all --needs-rotate«.\n", n)
+		msg = "↻ 1 secret needs rotation"
+	default:
+		msg = fmt.Sprintf("↻ %d secrets need rotation", n)
 	}
-	return ""
+
+	out := termenv.NewOutput(os.Stdout)
+	msg += ", see »sesam ls --all --needs-rotate«."
+	return out.String(msg).Foreground(out.Color(colorYellow)).String() + "\n"
 }
 
-// rotationCell describes the rotation state of sec for a table cell, naming
-// the audit entries behind it.
+// rotationCell describes the rotation state of sec for a table cell
 func rotationCell(out *termenv.Output, sec core.VerifiedSecret) string {
 	var state, color string
 	switch sec.RotationState() {

@@ -172,10 +172,15 @@ type RotationState string
 
 const (
 	RotationNotNeeded = RotationState("")
-	RotationNeeded    = RotationState("needed")
 
-	// RotationMaybeDone: the content changed after every reason was
-	// recorded, but only an unmark says it was really rotated.
+	// RotationNeeded the secret had wider access in the past than now.
+	RotationNeeded = RotationState("needed")
+
+	// RotationMaybeDone means that the secret was in need for rotation,
+	// but the content changed afterwards. Sesam can't know if the content change
+	// was a rotation or not, therefore "maybe".
+	//
+	// Needs to be acknowledged by `sesam r unmark`.
 	RotationMaybeDone = RotationState("maybe_done")
 )
 

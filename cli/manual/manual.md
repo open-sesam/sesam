@@ -376,15 +376,15 @@ List secrets below the current directory and their metadata
 
 **--json**: Print output as JSON
 
-**--needs-rotate**: List only secrets that need rotation, including maybe rotated ones
+**--needs-rotate, -n**: List only secrets that need rotation, including maybe rotated ones
 
-### rotate
+### rotate, r
 
 Track which secrets need rotation
 
 **--help, -h**: show help
 
-### rotate mark
+### rotate mark, m
 
 Mark secrets as needing rotation
 
@@ -392,7 +392,7 @@ Mark secrets as needing rotation
 
 **--note, -m**="": Record why in the audit log
 
-### rotate unmark
+### rotate unmark, u
 
 Mark secrets as rotated, or as not needing rotation
 
@@ -448,7 +448,7 @@ Remove a recipient from an existing user (may not be the last one)
 
 **--help, -h**: show help
 
-**--needs-rotate**: Mark every secret the user can read as needing rotation, e.g. for a lost key
+**--needs-rotate, -n**: Mark every secret the user can read as needing rotation, e.g. for a lost key
 
 **--no-seal**: Do not run 'sesam seal' afterwards - useful when batching
 
@@ -951,7 +951,7 @@ sesam status --all
 ╰─ services/
    ├─ ✓ gateway.env (admin)
    ╰─ ✓ registry.env (admin)
-  M 1 modified · ✓ 3 in sync
+M 1 modified · ✓ 3 in sync
 
 ```
 
@@ -1845,11 +1845,11 @@ In reality there is therefore no way to not rotate and swap secrets from time to
 
 ### Tracking what needs rotation
 
-sesam flags a secret for rotation when someone who could read it loses access:
+sesam flags a secret for rotation when someone who could read it in the past loses access:
 
 - `sesam kick bob` flags every secret bob could read.
-- `sesam tell bob --group ops` flags what bob's dropped groups gave him.
-- Narrowing the access list of a secret flags it for every user it leaves out.
+- `sesam tell bob --group ops` flags all secrets of the groups he was in before.
+- Reducing the access list of a secret flags it for every user it leaves out.
 
 Any command that flags a secret, and `sesam status`, tells how many need
 rotation. `sesam ls` shows a *Rotation* column and lists the audit entries

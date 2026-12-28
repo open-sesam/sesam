@@ -537,34 +537,29 @@ Operation types:
 | `secret.unmark_needs_rotate` | RevealedPath, Note                | Clear all rotation reasons of a secret. Needs access. |
 | `seal`                     | RootHash, FilesSealed, Sealed, Kept, NoAccess, ContentChanged | Hash over all sorted signatures. The counts are informative only. |
 
+
 Initial group membership is part of the `user.tell` detail; later changes go
 through `user.change_groups`. Admin status is determined by membership in the
 "admin" group.
 
 ### Rotation tracking
 
-Replaying the log records on every secret why it needs rotation, each reason
-pointing at the entry that caused it:
+Replaying the log records on every secret if it needs rotation and why.
+Secrets are marked as "need to rotate" in the following cases:
 
-- `user.kill`: every secret the removed user could read.
-- `user.change_groups`: every secret the user could read before, but not after.
-- `secret.change_access`: one reason per user the new access list leaves out.
-- `secret.mark_needs_rotate`: an explicit reason.
+- `user.kill`: every secret the removed user could read. Typical case: Offboarding an colleague.
+- `user.change_groups`: every secret the user could read before, but not after. Typical case: Colleague switching departments.
+- `secret.change_access`: one reason per user the new access list leaves out. Typical case: 
+- `secret.mark_needs_rotate`: an explicit reason. Typical case: Anything that cannot be catched by `sesam` directly (lost key material e.g.)
 
-`user.rm_recipients` adds no reason on its own, as removing a key may just be
-an algorithm switch; `sesam user remove-recipient --needs-rotate` adds explicit
-marks for a lost key. A move keeps the reasons, a removal drops them.
+We don't automatically mark secrets for rotation when a user's recipient is removed.
+There are of course cases where this should happen (e.g. user lost/leaked their private key),
+but some others like algorithm switches don't need a rotation. Therefore the user has to decide during recipient removal
+via CLI flag (`--needs-rotate`) or do it later manually.
 
-A seal lists in `ContentChanged` the secrets whose plaintext it changed, which
-together with `secret.add` gives every secret the seq id of its last content
-change. Forced and `--all`
-seals do not compare content and list nothing, nor does a seal during a merge. Readers of the log learn when
-each secret changed, also for secrets they cannot decrypt.
-
-A secret whose content changed after its newest reason is "maybe rotated":
-new content does not prove a full rotation (think of one of ten values in an
-env file), so only `secret.unmark_needs_rotate` clears the reasons. It keeps
-the last change.
+During seal we will check if the content of a secret has changed and write it to the audit log entry as `ContentChanged`. If this happens after a secret
+was marked for rotation, then we will display the status as "maybe rotated" to give the user a hint.
+We do not know of course if the content change was really a rotation or an unrelated change.
 
 ### Merge specifics
 
