@@ -1,0 +1,26 @@
+# `git revert` of a vault commit is not supported, but the user is told that
+# the revert is the problem.
+
+env GIT_EDITOR=true
+sesam-repo admin
+
+exec sesam tell bob --recipient $BOB_PUBKEY --group dev
+exec git add -A
+exec git commit -m 'tell bob'
+
+# Latest commit: git runs no merge driver, so verify has to notice.
+exec git revert --no-edit HEAD
+! exec sesam verify --history
+stderr 'git revert of a commit that changed .sesam'
+exec git reset --hard HEAD^
+
+# Older commit: the audit log merge driver runs.
+exec sesam add extra.txt
+exec git add -A
+exec git commit -m 'add extra'
+exec git revert --no-edit HEAD^
+stderr 'this looks like a .git revert.'
+! stderr 'both sides changed the audit log'
+
+-- extra.txt --
+an unrelated secret

@@ -155,6 +155,11 @@ func sealAdvice(kind mergeKind, whenHooked string) string {
 	return advice
 }
 
+const revertWarning = `sesam: WARNING: this looks like a »git revert« of a commit that changed the vault.
+sesam: The audit log may only grow, so its entries stay while git reverts the other files.
+sesam: The vault is likely inconsistent now. Drop the revert and undo the change with sesam commands instead.
+`
+
 func HandleMergeAuditLog(ctx context.Context, cmd *cli.Command) error {
 	drv, err := openMergeDriver(ctx, cmd)
 	if err != nil {
@@ -184,6 +189,11 @@ func HandleMergeAuditLog(ctx context.Context, cmd *cli.Command) error {
 			code:  129,
 			print: true,
 		}
+	}
+
+	if cr.Reverted {
+		fmt.Fprint(os.Stderr, revertWarning)
+		return nil
 	}
 
 	// Exit 0: the merged log is written to %A, so git treats this path as

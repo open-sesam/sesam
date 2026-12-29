@@ -63,6 +63,9 @@ import (
 type ConflictResolution struct {
 	Resolutions []ConflictResolutionEntry
 	Conflicts   int
+
+	// Reverted is set if theirs is shorter than the base, as in a `git revert`.
+	Reverted bool
 }
 
 // mergeStates are the four states a resolver needs to place one of theirs'
@@ -257,7 +260,7 @@ func AuditMerge(ours, theirs, origin *AuditLog, signer Signer, pluginUI *PluginU
 		base:      baseState,
 	}
 
-	cr := &ConflictResolution{}
+	cr := &ConflictResolution{Reverted: len(theirs.Entries) < len(origin.Entries)}
 	var resolutions []ConflictResolutionEntry // conflict decisions, persisted in the merge entry
 	var applied, dropped int
 
