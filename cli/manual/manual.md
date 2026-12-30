@@ -1574,6 +1574,49 @@ $ git commit -am 'merge'
 - Secrets only the other side changed keep your plaintext until you finish: `sesam status` lists them as stale (S) and the finalize takes the incoming version. Edit one of them before finishing and it is diverged (!) - the finalize refuses, and you pick per secret: `sesam reveal <path>` takes the incoming version, `sesam seal <path>` keeps yours (`--force-diverged` for all of them).
 - A rebase or cherry-pick uses the same machinery, but `git` runs no hook when they finish. Check `sesam status` afterwards: it names the operation and what is left to do. Secrets that lag behind show as stale there; `sesam reveal` refreshes them and `sesam seal` leaves them alone until you do.
 
+### Undoing a sesam change
+
+`git revert` does not work for commits that changed the vault. It brings back an
+older audit log, but the log may only grow: undoing something is a
+new entry (e.g. a `kill` for a `tell`), never a removed one.
+
+Often the easiest way is to run the opposite command and commit:
+
+| To undo                 | Run                                                            |
+|-------------------------|----------------------------------------------------------------|
+| `sesam tell` (new user) | `sesam kill <user>`                                            |
+| `sesam kill`            | `sesam tell <user>` with the old recipients and groups         |
+| `sesam add`             | `sesam rm <path>`                                              |
+| `sesam rm`              | restore the file (see below), then `sesam add <path>`          |
+| `sesam mv <a> <b>`      | `sesam mv <b> <a>`                                             |
+| changed content         | restore the file (see below), then `sesam seal`                |
+
+The old content of a secret is still in `git`, if you had access to it back then:
+
+```shell
+$ git show --textconv '<commit>^:.sesam/objects/<path>.sesam' > <path>
+```
+
+If the commit also changed other files, let `git` revert those and `sesam` the vault:
+
+```shell
+$ git revert --no-commit <commit>
+# Put the audit log back, sesam will add to it:
+$ git checkout --no-overlay HEAD -- :/.sesam/audit :/.sesam/signkeys
+# Has to show what you want to undo. If not, edit sesam.yml:
+$ sesam config diff
+$ sesam apply
+$ git add -A
+$ git revert --continue
+```
+
+- If the commit removed a secret, restore its content before `sesam apply`.
+- If `sesam.yml` was changed again since, `git revert` leaves it alone and you have to edit it yourself.
+- If the vault did not change since the commit, `git` never asks `sesam` and a plain `git revert` goes through.
+  `sesam verify` and the next commit will complain about it. If you did not push yet, drop the commit
+  with `git reset --hard HEAD^` and use the steps above.
+- Undoing a `tell` or `add` does not take back what others have already seen. Rotate the affected secrets.
+
 # VERIFYING
 
 Since `sesam` is a tool focused on security, we need to constantly check whether we have been compromised
@@ -1930,6 +1973,7 @@ This can happen if you used `git` commands that reset the audit log to a previou
 
 - `git checkout -- .sesam`: This might checkout an older version of the audit log.
 - `git revert`: If the previous commit has changed the audit log, then the revert commit will truncate the log.
+  See Undoing a sesam change for what to do instead.
 
 Remember: The rule is that the audit log may only grow. To fix this, you have several options (assuming you're on a feature branch):
 

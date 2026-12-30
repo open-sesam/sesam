@@ -1,26 +1,84 @@
-# `git revert` of a vault commit is not supported, but the user is told that
-# the revert is the problem.
+# `git revert` of a vault commit cannot work, as the audit log may only grow.
+# The user is told so, and that the undo has to be recorded by sesam.
 
 env GIT_EDITOR=true
-sesam-repo admin
+sesam-repo admin one.txt two.txt
+
+cp $TMPDIR/one.txt s
+exec sesam add s
+exec git add -A
+exec git commit -m 'add s'
 
 exec sesam tell bob --recipient $BOB_PUBKEY --group dev
 exec git add -A
 exec git commit -m 'tell bob'
 
-# Latest commit: git runs no merge driver, so verify has to notice.
+# Latest vault commit: git runs no merge driver, so verify has to notice.
 exec git revert --no-edit HEAD
 ! exec sesam verify --history
 stderr 'git revert of a commit that changed .sesam'
 exec git reset --hard HEAD^
 
-# Older commit: the audit log merge driver runs.
-exec sesam add extra.txt
+# Older vault commit: the driver stops the revert before it is committed.
+cp $TMPDIR/two.txt s
+exec sesam seal
 exec git add -A
-exec git commit -m 'add extra'
-exec git revert --no-edit HEAD^
-stderr 'this looks like a .git revert.'
+exec git commit -m 'change s'
+! exec git revert --no-edit HEAD^
+stderr 'git revert cannot undo vault changes'
+stderr ':/.sesam/audit'
 ! stderr 'both sides changed the audit log'
 
--- extra.txt --
-an unrelated secret
+# Giving up leaves a valid repo.
+exec git revert --abort
+exec sesam verify --history --integrity
+exec git status --porcelain
+! stdout .
+
+# Following the advice records the undo as new entries.
+! exec git revert --no-edit HEAD^
+exec git checkout --no-overlay HEAD -- :/.sesam/audit :/.sesam/signkeys
+! exec sesam config diff
+stdout 'bob'
+exec sesam apply
+exec git add -A
+exec git revert --continue
+exec sesam user ls
+! stdout 'bob'
+! exists .sesam/signkeys/bob.age
+exec sesam verify --history --integrity
+exec git status --porcelain
+! stdout .
+
+# The same for a changed secret, with nothing on top of it.
+cp $TMPDIR/one.txt s
+exec sesam seal
+exec git add -A
+exec git commit -m 'change s back'
+exec git revert --no-commit HEAD
+exec git checkout --no-overlay HEAD -- :/.sesam/audit :/.sesam/signkeys
+exec sesam apply
+exec git add -A
+exec git revert --continue
+cmp s $TMPDIR/two.txt
+exec sesam verify --history --integrity
+
+# A removed secret needs its content back before apply.
+exec sesam rm s
+exec git add -A
+exec git commit -m 'rm s'
+exec git revert --no-commit HEAD
+exec git checkout --no-overlay HEAD -- :/.sesam/audit :/.sesam/signkeys
+exec git show --textconv HEAD^:.sesam/objects/s.sesam
+cp stdout s
+exec sesam apply
+exec git add -A
+exec git revert --continue
+exec sesam show s
+cmp stdout $TMPDIR/two.txt
+exec sesam verify --history --integrity
+
+-- one.txt --
+one
+-- two.txt --
+two

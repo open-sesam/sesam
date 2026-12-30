@@ -3,6 +3,7 @@ package commands
 import (
 	"context"
 	"encoding/json/v2"
+	"errors"
 	"fmt"
 	"log/slog"
 	"os"
@@ -155,10 +156,21 @@ func sealAdvice(kind mergeKind, whenHooked string) string {
 	return advice
 }
 
-const revertWarning = `sesam: WARNING: this looks like a »git revert« of a commit that changed the vault.
-sesam: The audit log may only grow, so its entries stay while git reverts the other files.
-sesam: The vault is likely inconsistent now. Drop the revert and undo the change with sesam commands instead.
-`
+// revertAdvice explains how to undo a vault change; `vault` is the .sesam dir
+// relative to the worktree root.
+func revertAdvice(vault string) string {
+	return fmt.Sprintf(`sesam: git revert cannot undo vault changes, the audit log may only grow.
+sesam: Put the log back, then let sesam record the undo as new entries:
+
+  git checkout --no-overlay HEAD -- ':/%[1]s/audit' ':/%[1]s/signkeys'
+  sesam config diff    # must show the undo; if not, edit sesam.yml
+  sesam apply
+
+sesam: Then »git add -A« and »git revert --continue«.
+sesam: Or give up with »git revert --abort« and then »sesam reveal --all«.
+sesam: See "Undoing a sesam change" in the documentation for details.
+`, vault)
+}
 
 func HandleMergeAuditLog(ctx context.Context, cmd *cli.Command) error {
 	drv, err := openMergeDriver(ctx, cmd)
@@ -181,6 +193,13 @@ func HandleMergeAuditLog(ctx context.Context, cmd *cli.Command) error {
 		drv.originPath,
 		drv.conflictMarkerSize,
 	)
+	if errors.Is(err, core.ErrMergeReverts) {
+		// A plain conflict: git would commit the half-reverted vault on 0, and
+		// leave no way to continue on > 128.
+		vault := strings.TrimSuffix(filepath.ToSlash(cmd.StringArg("path")), "/audit/log.jsonl")
+		fmt.Fprint(os.Stderr, revertAdvice(vault))
+		return &ExitCodeError{err: nil, print: false, code: 1}
+	}
 	if err != nil {
 		// git reads <= 128 as a plain conflict the user could `git add` away;
 		// only > 128 aborts the merge.
@@ -189,11 +208,6 @@ func HandleMergeAuditLog(ctx context.Context, cmd *cli.Command) error {
 			code:  129,
 			print: true,
 		}
-	}
-
-	if cr.Reverted {
-		fmt.Fprint(os.Stderr, revertWarning)
-		return nil
 	}
 
 	// Exit 0: the merged log is written to %A, so git treats this path as

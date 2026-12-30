@@ -63,10 +63,11 @@ import (
 type ConflictResolution struct {
 	Resolutions []ConflictResolutionEntry
 	Conflicts   int
-
-	// Reverted is set if theirs is shorter than the base, as in a `git revert`.
-	Reverted bool
 }
+
+// ErrMergeReverts is returned by AuditMerge if theirs only takes entries away
+// from the base, as in a `git revert`.
+var ErrMergeReverts = errors.New("their audit log drops entries of the merge base")
 
 // mergeStates are the four states a resolver needs to place one of theirs'
 // entries. They answer different questions:
@@ -180,13 +181,27 @@ func commonPrefix(a, b *AuditLog) *AuditLog {
 	return &AuditLog{Entries: append([]AuditEntrySigned(nil), a.Entries[:n]...)}
 }
 
+// revertsBase reports whether theirs is an older state of origin. Comparing
+// lengths is not enough: a squashed merge can leave a shorter log behind.
+func revertsBase(origin, theirs *AuditLog) bool {
+	originTip := &origin.Entries[len(origin.Entries)-1]
+	theirTip := &theirs.Entries[len(theirs.Entries)-1]
+	if originTip.Hash() == theirTip.Hash() {
+		return false
+	}
+
+	// Legacy merges are matched by content only, which might hit by accident.
+	return auditLogCovers(InitExtensions{DisableLegacyMergeVerify: true}, origin, theirs) == nil
+}
+
 // AuditMerge rebases 'theirs' entries onto 'ours', using 'origin' as the merge
 // base. `signer` is the merging admin. Every rebased entry is re-attributed to
 // and re-signed by them (their original author is preserved in
 // ChangedByBeforeMerge). A nil `origin` means git found no merge base for the
 // log; the entries both sides share stand in for it.
 func AuditMerge(ours, theirs, origin *AuditLog, signer Signer, pluginUI *PluginUI) (*AuditLog, *ConflictResolution, error) {
-	if origin == nil {
+	hasBase := origin != nil
+	if !hasBase {
 		origin = commonPrefix(ours, theirs)
 	}
 
@@ -204,6 +219,10 @@ func AuditMerge(ours, theirs, origin *AuditLog, signer Signer, pluginUI *PluginU
 	theirsState, err := VerifyChain(theirs, EmptyKeyring(), pluginUI)
 	if err != nil {
 		return nil, nil, fmt.Errorf("verify theirs: %w", err)
+	}
+
+	if hasBase && revertsBase(origin, theirs) {
+		return nil, nil, ErrMergeReverts
 	}
 
 	originCounts := make(map[string]int, len(origin.Entries))
@@ -260,7 +279,7 @@ func AuditMerge(ours, theirs, origin *AuditLog, signer Signer, pluginUI *PluginU
 		base:      baseState,
 	}
 
-	cr := &ConflictResolution{Reverted: len(theirs.Entries) < len(origin.Entries)}
+	cr := &ConflictResolution{}
 	var resolutions []ConflictResolutionEntry // conflict decisions, persisted in the merge entry
 	var applied, dropped int
 

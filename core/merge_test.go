@@ -608,6 +608,54 @@ func TestAuditMergeNonAdminRejected(t *testing.T) {
 	require.ErrorContains(t, err, "not an admin")
 }
 
+func TestAuditMergeReverts(t *testing.T) {
+	base, admin, bob := mergeBase(t)
+
+	addGroup := func(from *AuditLog, groups ...string) *AuditLog {
+		al := cloneLog(from)
+		feed(t, al, admin.Signer, "admin", &DetailUserChangeGroups{User: "bob", NewGroups: groups})
+		return al
+	}
+
+	changed := addGroup(base, "dev", "ops")
+	newer := addGroup(changed, "dev")
+
+	// A branch that merged its upstream, whose seals make it the longer log.
+	upstream := cloneLog(base)
+	for range 5 {
+		feed(t, upstream, admin.Signer, "admin", &DetailSeal{RootHash: buildRootHash(nil)})
+	}
+	squashed, _, err := AuditMerge(changed, upstream, base, admin.Signer, nil)
+	require.NoError(t, err)
+	require.Less(t, len(squashed.Entries), len(upstream.Entries))
+
+	tests := []struct {
+		name                 string
+		ours, theirs, origin *AuditLog
+		signer               Signer
+		reverts              bool
+	}{
+		{"older commit", newer, base, changed, admin.Signer, true},
+		{"older commit as non-admin", newer, base, changed, bob.Signer, true},
+		{"squash that took in upstream", addGroup(squashed, "dev"), upstream, squashed, admin.Signer, true},
+		{"pick of a squash shorter than its parent", addGroup(upstream, "dev"), squashed, upstream, admin.Signer, false},
+		{"theirs adds entries", changed, addGroup(base, "dev", "sec"), base, admin.Signer, false},
+		{"theirs equals base", changed, base, base, admin.Signer, false},
+		{"theirs behind ours without a base", changed, base, nil, admin.Signer, false},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			_, _, err := AuditMerge(cloneLog(tt.ours), cloneLog(tt.theirs), tt.origin, tt.signer, nil)
+			if tt.reverts {
+				require.ErrorIs(t, err, ErrMergeReverts)
+				return
+			}
+			require.NoError(t, err)
+		})
+	}
+}
+
 func TestAuditMergeDifferentInitRejected(t *testing.T) {
 	base, admin, _ := mergeBase(t)
 	other, _, _ := mergeBase(t) // independent init -> different init hash
