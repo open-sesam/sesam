@@ -1931,6 +1931,63 @@ Secrets only the other side changed keep your plaintext until you finish: \fBses
 .IP \(bu 2
 A rebase or cherry-pick uses the same machinery, but \fBgit\fR runs no hook when they finish. Check \fBsesam status\fR afterwards: it names the operation and what is left to do. Secrets that lag behind show as stale there; \fBsesam reveal\fR refreshes them and \fBsesam seal\fR leaves them alone until you do.
 
+.SS Undoing a sesam change
+\fBgit revert\fR does not work for commits that changed the vault. It brings back an
+older audit log, but the log may only grow: undoing something is a
+new entry (e.g. a \fBkill\fR for a \fBtell\fR), never a removed one.
+
+.PP
+Often the easiest way is to run the opposite command and commit:
+
+.TS
+allbox;
+l l 
+l l .
+\fBTo undo\fP	\fBRun\fP
+\fBsesam tell\fR (new user)	\fBsesam kill <user>\fR
+\fBsesam kill\fR	\fBsesam tell <user>\fR with the old recipients and groups
+\fBsesam add\fR	\fBsesam rm <path>\fR
+\fBsesam rm\fR	T{
+restore the file (see below), then \fBsesam add <path>\fR
+T}
+\fBsesam mv <a> <b>\fR	\fBsesam mv <b> <a>\fR
+changed content	T{
+restore the file (see below), then \fBsesam seal\fR
+T}
+.TE
+
+.PP
+The old content of a secret is still in \fBgit\fR, if you had access to it back then:
+
+.EX
+$ git show --textconv '<commit>^:.sesam/objects/<path>.sesam' > <path>
+.EE
+
+.PP
+If the commit also changed other files, let \fBgit\fR revert those and \fBsesam\fR the vault:
+
+.EX
+$ git revert --no-commit <commit>
+# Put the audit log back, sesam will add to it:
+$ git checkout --no-overlay HEAD -- :/.sesam/audit :/.sesam/signkeys
+# Has to show what you want to undo. If not, edit sesam.yml:
+$ sesam config diff
+$ sesam apply
+$ git add -A
+$ git revert --continue
+.EE
+
+.IP \(bu 2
+If the commit removed a secret, restore its content before \fBsesam apply\fR\&.
+.IP \(bu 2
+If \fBsesam.yml\fR was changed again since, \fBgit revert\fR leaves it alone and you have to edit it yourself.
+.IP \(bu 2
+If the vault did not change since the commit, \fBgit\fR never asks \fBsesam\fR and a plain \fBgit revert\fR goes through.
+\fBsesam verify\fR and the next commit will complain about it. If you did not push yet, drop the commit
+with \fBgit reset --hard HEAD^\fR and use the steps above.
+.IP \(bu 2
+Undoing a \fBtell\fR or \fBadd\fR does not take back what others have already seen. Rotate the affected secrets.
+
 
 .SH VERIFYING
 Since \fBsesam\fR is a tool focused on security, we need to constantly check whether we have been compromised
@@ -2360,6 +2417,7 @@ This can happen if you used \fBgit\fR commands that reset the audit log to a pre
 \fBgit checkout -- .sesam\fR: This might checkout an older version of the audit log.
 .IP \(bu 2
 \fBgit revert\fR: If the previous commit has changed the audit log, then the revert commit will truncate the log.
+See Undoing a sesam change for what to do instead.
 
 .PP
 Remember: The rule is that the audit log may only grow. To fix this, you have several options (assuming you're on a feature branch):

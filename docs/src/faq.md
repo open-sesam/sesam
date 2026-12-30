@@ -117,6 +117,7 @@ This can happen if you used `git` commands that reset the audit log to a previou
 
 - `git checkout -- .sesam`: This might checkout an older version of the audit log.
 - `git revert`: If the previous commit has changed the audit log, then the revert commit will truncate the log.
+  See [Undoing a sesam change](./git_integration.md#undoing-a-sesam-change) for what to do instead.
 
 Remember: The rule is that the audit log may only grow. To fix this, you have several options (assuming you're on a feature branch):
 
