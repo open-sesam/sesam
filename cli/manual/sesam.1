@@ -1731,12 +1731,11 @@ revealed files are up-to-date (and do not have their pre-merge content).
 When you commit you most likely want to make sure that all files you've edited in the worktree are sealed (i.e. so that \fBsesam status\fR shows nothing)
 and no accidental tampering was done. This is done by this hook before every commit:
 .IP \(bu 2
-Leave the vault alone if the commit stages files, but none under \fB\&.sesam\fR\&. A temporary edit to a secret
-does not sneak into an unrelated commit this way; the hook only warns about it. An empty index is sealed as usual.
-.IP \(bu 2
 Seal all files you edited.
 .IP \(bu 2
 Run the history, key reuse and integrity checks of \fBsesam verify\fR and refuse if any fails.
+.IP \(bu 2
+If the index is empty, it will ask the user to run \fBgit commit\fR twice if there were unsealed changes (\fBgit\fR sadly decides before the hook if there is something to commit).
 .IP \(bu 2
 Refuse when a secret changed on both sides - e.g. you edited it and \fBgit\fR replaced its object.
 .IP \(bu 2

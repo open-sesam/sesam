@@ -109,11 +109,13 @@ func HandleHookPreCommit(ctx context.Context, cmd *cli.Command) error {
 		// A commit that stages only files outside the vault leaves it alone, so a
 		// half-done secret edit does not ride along unnoticed. An empty index
 		// still seals: committing the vault is the only thing it can mean.
+		emptyIndex := false
 		if !merging {
 			anyStaged, err := stagedChanges(ctx, sesamDir)
 			if err != nil {
 				return err
 			}
+			emptyIndex = !anyStaged
 
 			vaultStaged, err := stagedChanges(ctx, sesamDir, core.SesamDir())
 			if err != nil {
@@ -206,7 +208,19 @@ func HandleHookPreCommit(ctx context.Context, cmd *cli.Command) error {
 			}
 		}
 
-		return r.GitAddDotSesam(ctx)
+		if err := r.GitAddDotSesam(ctx); err != nil {
+			return err
+		}
+
+		// git decides whether there is anything to commit before this hook runs
+		// and does not look again (--amend and --allow-empty do not check).
+		if emptyIndex {
+			if staged, err := stagedChanges(ctx, sesamDir); err == nil && staged {
+				fmt.Fprintln(os.Stderr, "sesam: sealed and staged your secret changes. If git says »nothing to commit«, then please run »git commit« again.")
+			}
+		}
+
+		return nil
 	})(ctx, cmd)
 }
 

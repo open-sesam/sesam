@@ -40,9 +40,11 @@ exec git diff --name-only HEAD~1 HEAD
 # With nothing staged the hook seals and stages the edit. git decides there is
 # nothing to commit before it runs the hook, so it takes a second commit.
 ! exec git commit -m 'seal readme'
+stderr 'sealed and staged your secret changes. If git says »nothing to commit«, then please run »git commit« again\.'
 exec git diff --cached --name-only
 stdout 'vault/\.sesam/objects/README\.md\.sesam'
 exec git commit -m 'seal readme'
+! stderr 'sealed and staged'
 exec git diff --name-only HEAD~1 HEAD
 stdout 'vault/\.sesam/objects/README\.md\.sesam'
 stdout 'vault/\.sesam/audit/log\.jsonl'

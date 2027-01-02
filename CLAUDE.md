@@ -54,6 +54,9 @@ Refer to the documentation under docs/ to see how the util should behave in gene
 Especially the design document at docs/src/design.md should contain the current architecture.
 If we change things written in there, alert the user and ask for explicit permission.
 
+Documentation changes should not be generated. You can propose what to change, but the documentation
+should be overall stay handwritten. Only overwrite those files if explicitly asked to or ask for permission.
+
 ### Naming
 
 - **tell** = add a user (`user.tell` operation, `DetailUserTell`)
