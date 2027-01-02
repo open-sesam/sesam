@@ -61,7 +61,7 @@ exec git add -f notes.txt
 exec sesam hook pre-commit
 stderr 'changes outside the sesam repo, but some revealed secrets contain changes'
 stderr 'the secrets in question are:'
-stderr 'app\.env'
+stderr 'sesam:   app\.env'
 stderr '»git add \.sesam«'
 exec git diff --cached --name-only
 stdout '^notes\.txt$'

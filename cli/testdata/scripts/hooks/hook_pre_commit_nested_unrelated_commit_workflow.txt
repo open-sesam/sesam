@@ -23,7 +23,7 @@ exec git add app/index.js
 exec sesam --sesam-dir vault hook pre-commit
 stderr 'changes outside the sesam repo, but some revealed secrets contain changes'
 stderr 'the secrets in question are:'
-stderr 'README\.md'
+stderr 'sesam:   vault/README\.md'
 stderr '»git add vault/\.sesam«'
 
 # Only the app change is staged; the vault was not touched.
@@ -51,9 +51,30 @@ stdout 'vault/\.sesam/audit/log\.jsonl'
 exec sesam --sesam-dir vault status --json
 ! stdout '"modified"'
 
+# The same holds for an amend at a rebase stop: only a merge finished by
+# »git commit« seals regardless. --exec false stops after the pick like »edit«.
+cp appfile app/index.js
+exec git add app/index.js
+exec git commit -m 'app: back to 1'
+! exec git rebase --exec false HEAD~1
+exists .git/rebase-merge
+cp changed2 vault/README.md
+cp appfile3 app/index.js
+exec git add app/index.js
+exec git commit --amend --no-edit
+stderr 'the secrets in question are:'
+exec git show --name-only --format= HEAD
+stdout 'app/index\.js'
+! stdout 'vault/'
+exec git rebase --continue
+
 -- appfile --
 console.log(1)
 -- appfile2 --
 console.log(2)
+-- appfile3 --
+console.log(3)
 -- changed --
 # changed readme
+-- changed2 --
+# half-done readme

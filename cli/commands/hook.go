@@ -108,9 +108,10 @@ func HandleHookPreCommit(ctx context.Context, cmd *cli.Command) error {
 
 		// A commit that stages only files outside the vault leaves it alone, so a
 		// half-done secret edit does not ride along unnoticed. An empty index
-		// still seals: committing the vault is the only thing it can mean.
+		// still seals: committing the vault is the only thing it can mean. A merge
+		// finished by »git commit« always seals: this hook is its finalize.
 		emptyIndex := false
-		if !merging {
+		if !kind.RunsPreCommit() {
 			anyStaged, err := stagedChanges(ctx, sesamDir)
 			if err != nil {
 				return err
@@ -252,11 +253,19 @@ func printUnsealedLeftOut(states repo.SyncStates, sesamDir string) {
 		return
 	}
 
-	dotSesam := filepath.Join(sesamDir, core.SesamDir())
-	if cwd, err := os.Getwd(); err == nil {
-		if rel, err := filepath.Rel(cwd, dotSesam); err == nil {
-			dotSesam = rel
+	// cwd-relative, like the »git add« below; a failed Getwd leaves them absolute.
+	cwd, _ := os.Getwd()
+	display := func(p string) string {
+		abs := filepath.Join(sesamDir, p)
+		if rel, err := filepath.Rel(cwd, abs); err == nil {
+			return rel
 		}
+		return abs
+	}
+
+	lines := make([]string, len(paths))
+	for i, p := range paths {
+		lines[i] = display(p)
 	}
 
 	printNote(
@@ -265,8 +274,8 @@ func printUnsealedLeftOut(states repo.SyncStates, sesamDir string) {
 			"to avoid letting them slip accidentally into a commit without you noticing we skipped them.",
 			"the secrets in question are:",
 		}, "\nsesam: "),
-		paths,
-		fmt.Sprintf("If you want to commit them: »sesam seal«, »git add %s« and »git commit«.", dotSesam),
+		lines,
+		fmt.Sprintf("If you want to commit them: »sesam seal«, »git add %s« and »git commit«.", display(core.SesamDir())),
 	)
 }
 
