@@ -1408,13 +1408,21 @@ revealed files are up-to-date (and do not have their pre-merge content).
 
 ### `pre-commit`
 
-When you commit you most likely want to make sure that all files you've edited in the worktree are sealed (i.e. `sesam status` shows nothing)
+When you commit you most likely want to make sure that all files you've edited in the worktree are sealed (i.e. so that `sesam status` shows nothing)
 and no accidental tampering was done. This is done by this hook before every commit:
 
-- Reveal secrets whose object changed while their plaintext did not (might happen on merge or single-file checkout)
+- Leave the vault alone if the commit stages files, but none under `.sesam`. A temporary edit to a secret
+  does not sneak into an unrelated commit this way; the hook only warns about it. An empty index is sealed as usual.
+
 - Seal all files you edited.
-- Refuse when a secret changed on both sides - you edited it and `git` replaced its object - and name both ways out.
 - Run the history, key reuse and integrity checks of `sesam verify` and refuse if any fails.
+- Refuse when a secret changed on both sides - e.g. you edited it and `git` replaced its object.
+- Reveal secrets whose object changed while their plaintext did not (might happen on merge or single-file checkout)
+
+> **Note**
+>
+> This hook  will not automatically seal files if there were changes outside the sesam repo and if there were no changes inside `.sesam`.
+> This is so that temporary edits to secrets are not accidentally packed into an unrelated commit without the author realizing.
 
 If errors happen the commit will be aborted and you can check if there is indeed something wrong.
 If you decide that all is good you can still continue with `git commit --no-verify` (this skips running the hook temporarily).

@@ -7,9 +7,11 @@ import (
 	"fmt"
 	"log/slog"
 	"os"
+	"path/filepath"
 	"strings"
 
 	"github.com/urfave/cli/v3"
+	"opensesam.org/sesam/core"
 	"opensesam.org/sesam/repo"
 	sesamConf "opensesam.org/sesam/repo/config"
 )
@@ -102,6 +104,26 @@ func HandleHookPreCommit(ctx context.Context, cmd *cli.Command) error {
 		states, err := r.SyncStates(ctx, syncOpts(ctx, sesamDir))
 		if err != nil {
 			return err
+		}
+
+		// A commit that stages only files outside the vault leaves it alone, so a
+		// half-done secret edit does not ride along unnoticed. An empty index
+		// still seals: committing the vault is the only thing it can mean.
+		if !merging {
+			anyStaged, err := stagedChanges(ctx, sesamDir)
+			if err != nil {
+				return err
+			}
+
+			vaultStaged, err := stagedChanges(ctx, sesamDir, core.SesamDir())
+			if err != nil {
+				return err
+			}
+
+			if anyStaged && !vaultStaged {
+				printUnsealedLeftOut(states, sesamDir)
+				return nil
+			}
 		}
 
 		if diverged := states.Paths(repo.SecretStateDiverged); len(diverged) > 0 {
@@ -208,6 +230,30 @@ func divergedError(paths []string, kind mergeKind) error {
 	}
 
 	return errors.New(b.String())
+}
+
+func printUnsealedLeftOut(states repo.SyncStates, sesamDir string) {
+	paths := states.Paths(repo.SecretStateNotInSync, repo.SecretStateDiverged, repo.SecretStateNoSealedPath)
+	if len(paths) == 0 {
+		return
+	}
+
+	dotSesam := filepath.Join(sesamDir, core.SesamDir())
+	if cwd, err := os.Getwd(); err == nil {
+		if rel, err := filepath.Rel(cwd, dotSesam); err == nil {
+			dotSesam = rel
+		}
+	}
+
+	printNote(
+		strings.Join([]string{
+			"the git index contained changes outside the sesam repo, but some secrets contain changes.",
+			"to avoid letting them slip accidentally into a commit we skipped them.",
+			"the files in question are:",
+		}, "\nsesam: "),
+		paths,
+		fmt.Sprintf("to commit them: »sesam seal«, »git add %s« and »git commit«.", dotSesam),
+	)
 }
 
 func HandleHookPostCheckout(ctx context.Context, cmd *cli.Command) error {
@@ -389,7 +435,7 @@ func HandleHookPreMergeCommit(ctx context.Context, cmd *cli.Command) error {
 		return nil
 	}
 
-	changed, err := mergeTouchedSesam(ctx, sesamDir)
+	changed, err := stagedChanges(ctx, sesamDir, core.SesamDir())
 	if err != nil {
 		slog.Warn("pre-merge-commit: sesam-change check failed; forcing manual finalize", slog.Any("err", err))
 		changed = true // fail safe: never auto-commit an unsealed sesam merge

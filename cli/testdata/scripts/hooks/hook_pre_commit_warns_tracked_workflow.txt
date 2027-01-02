@@ -30,9 +30,7 @@ exec git push origin HEAD
 cd $WORK/admin
 exec git pull origin HEAD
 cp $WORK/db2.env db.env
-cp $WORK/db2.env notes.txt
-exec git add -f notes.txt
-exec git commit -m 'rotate db'
+exec sesam hook pre-commit
 stderr 'tracked by git.*path=app.env'
 ! stderr 'path=db.env'
 
