@@ -44,14 +44,19 @@ exec git add -A
 exec git commit -m 'redo'
 exec sesam verify --all
 
-# Not staging the rollback does not help: verify reads the working tree, and the
-# hook stages .sesam itself before checking.
+# An unstaged rollback stays out of a commit that stages only other files: the
+# hook leaves the vault alone then. Verify reads the working tree, and the next
+# commit that takes the vault stages .sesam itself before checking.
 exec git checkout HEAD^^ -- .sesam
 exec git reset -q -- .sesam
 ! exec sesam verify --all
 stderr 'is not a prefix of the working tree'
 cp $TMPDIR/a.txt other
 exec git add -f other
+exec git commit -m 'other only'
+exec git diff --name-only HEAD~1 HEAD
+stdout '^other$'
+! stdout '\.sesam'
 ! exec git commit -m 'oops2'
 stderr 'is not a prefix of the staged changes'
 

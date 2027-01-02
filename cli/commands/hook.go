@@ -7,9 +7,11 @@ import (
 	"fmt"
 	"log/slog"
 	"os"
+	"path/filepath"
 	"strings"
 
 	"github.com/urfave/cli/v3"
+	"opensesam.org/sesam/core"
 	"opensesam.org/sesam/repo"
 	sesamConf "opensesam.org/sesam/repo/config"
 )
@@ -104,6 +106,29 @@ func HandleHookPreCommit(ctx context.Context, cmd *cli.Command) error {
 			return err
 		}
 
+		// A commit that stages only files outside the vault leaves it alone, so a
+		// half-done secret edit does not ride along unnoticed. An empty index
+		// still seals: committing the vault is the only thing it can mean. A merge
+		// finished by »git commit« always seals: this hook is its finalize.
+		emptyIndex := false
+		if !kind.RunsPreCommit() {
+			anyStaged, err := stagedChanges(ctx, sesamDir)
+			if err != nil {
+				return err
+			}
+			emptyIndex = !anyStaged
+
+			vaultStaged, err := stagedChanges(ctx, sesamDir, core.SesamDir())
+			if err != nil {
+				return err
+			}
+
+			if anyStaged && !vaultStaged {
+				printUnsealedLeftOut(states, sesamDir)
+				return nil
+			}
+		}
+
 		if diverged := states.Paths(repo.SecretStateDiverged); len(diverged) > 0 {
 			return divergedError(diverged, kind)
 		}
@@ -184,7 +209,19 @@ func HandleHookPreCommit(ctx context.Context, cmd *cli.Command) error {
 			}
 		}
 
-		return r.GitAddDotSesam(ctx)
+		if err := r.GitAddDotSesam(ctx); err != nil {
+			return err
+		}
+
+		// git decides whether there is anything to commit before this hook runs
+		// and does not look again (--amend and --allow-empty do not check).
+		if emptyIndex {
+			if staged, err := stagedChanges(ctx, sesamDir); err == nil && staged {
+				fmt.Fprintln(os.Stderr, "sesam: sealed and staged your secret changes. If git says »nothing to commit«, then please run »git commit« again.")
+			}
+		}
+
+		return nil
 	})(ctx, cmd)
 }
 
@@ -208,6 +245,38 @@ func divergedError(paths []string, kind mergeKind) error {
 	}
 
 	return errors.New(b.String())
+}
+
+func printUnsealedLeftOut(states repo.SyncStates, sesamDir string) {
+	paths := states.Paths(repo.SecretStateNotInSync, repo.SecretStateDiverged, repo.SecretStateNoSealedPath)
+	if len(paths) == 0 {
+		return
+	}
+
+	// cwd-relative, like the »git add« below; a failed Getwd leaves them absolute.
+	cwd, _ := os.Getwd()
+	display := func(p string) string {
+		abs := filepath.Join(sesamDir, p)
+		if rel, err := filepath.Rel(cwd, abs); err == nil {
+			return rel
+		}
+		return abs
+	}
+
+	lines := make([]string, len(paths))
+	for i, p := range paths {
+		lines[i] = display(p)
+	}
+
+	printNote(
+		strings.Join([]string{
+			"the git index contained changes outside the sesam repo, but some revealed secrets contain changes.",
+			"to avoid letting them slip accidentally into a commit without you noticing we skipped them.",
+			"the secrets in question are:",
+		}, "\nsesam: "),
+		lines,
+		fmt.Sprintf("If you want to commit them: »sesam seal«, »git add %s« and »git commit«.", display(core.SesamDir())),
+	)
 }
 
 func HandleHookPostCheckout(ctx context.Context, cmd *cli.Command) error {
@@ -389,7 +458,7 @@ func HandleHookPreMergeCommit(ctx context.Context, cmd *cli.Command) error {
 		return nil
 	}
 
-	changed, err := mergeTouchedSesam(ctx, sesamDir)
+	changed, err := stagedChanges(ctx, sesamDir, core.SesamDir())
 	if err != nil {
 		slog.Warn("pre-merge-commit: sesam-change check failed; forcing manual finalize", slog.Any("err", err))
 		changed = true // fail safe: never auto-commit an unsealed sesam merge

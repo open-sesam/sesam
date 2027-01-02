@@ -258,21 +258,22 @@ func gitProbe(ctx context.Context, dir string, args ...string) (string, bool) {
 	return sha, sha != ""
 }
 
-// mergeTouchedSesam reports whether an in-progress merge changed anything under
-// the sesam dir (staged index vs HEAD).
-func mergeTouchedSesam(ctx context.Context, sesamDir string) (bool, error) {
+// stagedChanges reports whether the index differs from HEAD under the given
+// sesam-relative paths, or anywhere when none are given. An unborn HEAD counts
+// as the empty tree.
+func stagedChanges(ctx context.Context, sesamDir string, paths ...string) (bool, error) {
 	worktreeRoot, prefix, err := worktreePrefix(ctx, sesamDir)
 	if err != nil {
 		return false, err
 	}
 
 	// `git diff --cached --quiet` exits 0 for no change, 1 for a change.
-	//nolint:gosec // fixed git subcommand; pathspec is derived from the repo layout.
-	cmd := exec.CommandContext(
-		ctx,
-		"git", "diff", "--cached", "--quiet", "HEAD", "--",
-		filepath.Join(prefix, core.SesamDir()),
-	)
+	args := []string{"--literal-pathspecs", "diff", "--cached", "--quiet", "--"}
+	for _, p := range paths {
+		args = append(args, filepath.Join(prefix, p))
+	}
+
+	cmd := exec.CommandContext(ctx, "git", args...)
 	cmd.Dir = worktreeRoot
 	cmd.Stderr = os.Stderr
 
@@ -286,7 +287,7 @@ func mergeTouchedSesam(ctx context.Context, sesamDir string) (bool, error) {
 		return true, nil
 	}
 
-	return false, fmt.Errorf("git diff for merge check: %w", err)
+	return false, fmt.Errorf("git diff --cached: %w", err)
 }
 
 // stagedSecretPaths returns the revealed paths whose object is about to be

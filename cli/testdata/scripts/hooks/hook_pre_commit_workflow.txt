@@ -51,6 +51,23 @@ exec git diff --cached --name-only
 ! stdout 'sesam\.yml'
 exec git status --short
 stdout '^ M sesam\.yml$'
+exec git restore sesam.yml
+
+# A commit that stages only files outside .sesam leaves the vault alone and
+# warns, also when sesam owns the whole worktree.
+cp secret.env app.env
+cp secret.env notes.txt
+exec git add -f notes.txt
+exec sesam hook pre-commit
+stderr 'changes outside the sesam repo, but some revealed secrets contain changes'
+stderr 'the secrets in question are:'
+stderr 'sesam:   app\.env'
+stderr '»git add \.sesam«'
+exec git diff --cached --name-only
+stdout '^notes\.txt$'
+! stdout '\.sesam'
+exec sesam status --json
+stdout '"modified"'
 
 # On a repo that was never initialized, the hook is a silent no-op so it never
 # blocks commits in non-sesam repos.
