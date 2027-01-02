@@ -247,12 +247,12 @@ func printUnsealedLeftOut(states repo.SyncStates, sesamDir string) {
 
 	printNote(
 		strings.Join([]string{
-			"the git index contained changes outside the sesam repo, but some secrets contain changes.",
-			"to avoid letting them slip accidentally into a commit we skipped them.",
-			"the files in question are:",
+			"the git index contained changes outside the sesam repo, but some revealed secrets contain changes.",
+			"to avoid letting them slip accidentally into a commit without you noticing we skipped them.",
+			"the secrets in question are:",
 		}, "\nsesam: "),
 		paths,
-		fmt.Sprintf("to commit them: »sesam seal«, »git add %s« and »git commit«.", dotSesam),
+		fmt.Sprintf("If you want to commit them: »sesam seal«, »git add %s« and »git commit«.", dotSesam),
 	)
 }
 

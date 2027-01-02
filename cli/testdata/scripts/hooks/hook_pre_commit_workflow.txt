@@ -59,8 +59,8 @@ cp secret.env app.env
 cp secret.env notes.txt
 exec git add -f notes.txt
 exec sesam hook pre-commit
-stderr 'changes outside the sesam repo, but some secrets contain changes'
-stderr 'the files in question are:'
+stderr 'changes outside the sesam repo, but some revealed secrets contain changes'
+stderr 'the secrets in question are:'
 stderr 'app\.env'
 stderr '»git add \.sesam«'
 exec git diff --cached --name-only

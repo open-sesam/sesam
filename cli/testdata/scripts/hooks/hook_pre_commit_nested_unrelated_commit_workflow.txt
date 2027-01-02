@@ -21,8 +21,8 @@ exec git add app/index.js
 
 # git would run this from the worktree root with the baked-in --sesam-dir.
 exec sesam --sesam-dir vault hook pre-commit
-stderr 'changes outside the sesam repo, but some secrets contain changes'
-stderr 'the files in question are:'
+stderr 'changes outside the sesam repo, but some revealed secrets contain changes'
+stderr 'the secrets in question are:'
 stderr 'README\.md'
 stderr '»git add vault/\.sesam«'
 
